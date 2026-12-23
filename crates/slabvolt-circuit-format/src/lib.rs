@@ -25,4 +25,5 @@ pub use error::CircuitError;
 pub use format::*;
 pub use parse::{parse, parse_unchecked};
 pub use save::{same_content, save};
+pub use toml::Spanned;
 pub use validate::diagnostics;

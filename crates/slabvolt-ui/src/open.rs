@@ -38,6 +38,45 @@ pub(crate) fn pick_circuit(ctx: &Context, dir: Option<PathBuf>) -> std::io::Resu
 pub(crate) fn pick_circuit(_ctx: &Context, _dir: Option<PathBuf>) -> std::io::Result<Receiver<Pick>> {
     Err(std::io::Error::other("Open circuit is desktop-only for now"))
 }
+
+/// Show the Save As dialog for `.circuit.toml` files, starting in `dir`
+/// with `suggested_name`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn save_circuit(
+    ctx: &Context,
+    dir: Option<PathBuf>,
+    suggested_name: &str,
+) -> std::io::Result<Receiver<Pick>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ctx = ctx.clone();
+    let suggested = suggested_name.to_owned();
+    let run = move || {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Save circuit as")
+            .add_filter("Slabvolt circuit", &["toml"])
+            .add_filter("All files", &["*"])
+            .set_file_name(&suggested);
+        if let Some(dir) = dir.filter(|d| d.is_dir()) {
+            dialog = dialog.set_directory(dir);
+        }
+        let _ = tx.send(dialog.save_file());
+        ctx.request_repaint();
+    };
+    #[cfg(target_os = "macos")]
+    run();
+    #[cfg(not(target_os = "macos"))]
+    std::thread::Builder::new().name("sv-save-circuit".into()).spawn(run)?;
+    Ok(rx)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn save_circuit(
+    _ctx: &Context,
+    _dir: Option<PathBuf>,
+    _suggested_name: &str,
+) -> std::io::Result<Receiver<Pick>> {
+    Err(std::io::Error::other("Save circuit is desktop-only for now"))
+}
 #[cfg(test)]
 pub(crate) mod tests {
     use std::path::{Path, PathBuf};
