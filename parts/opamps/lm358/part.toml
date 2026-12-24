@@ -1,0 +1,87 @@
+# TI LM358 dual general-purpose operational amplifier (DIP-8 / SOIC-8).
+# Analog model: lm358.lib (Slabvolt macromodel, original work, CC-BY-SA-4.0).
+# Datasheet: TI SLOS068X "LM158, LM258, LM358 Dual Operational Amplifiers":
+# supply 3 to 32 V, Aol 100 V/mV typ, GBW 1 MHz typ, VOH VCC - 1.5 V typ,
+# VOL 5 mV typ, IB 20-45 nA typ, ICC 0.5-0.7 mA typ at 5 V (no load).
+format = 1
+
+[part]
+id = "ti.lm358p"
+name = "LM358P dual operational amplifier"
+category = "ic/opamp"
+datasheet = "https://www.ti.com/lit/ds/symlink/lm358.pdf"
+model = "spice:lm358.lib"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.subckt", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "1OUT"
+kind = "output"
+[[pin]]
+number = "2"
+name = "1IN-"
+kind = "input"
+[[pin]]
+number = "3"
+name = "1IN+"
+kind = "input"
+[[pin]]
+number = "4"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "5"
+name = "2IN+"
+kind = "input"
+[[pin]]
+number = "6"
+name = "2IN-"
+kind = "input"
+[[pin]]
+number = "7"
+name = "2OUT"
+kind = "output"
+[[pin]]
+number = "8"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 3.0, max = 32.0, unit = "V", note = "SLOS068X Recommended Operating Conditions, single supply" }
+vio = { typ = 2e-3, max = 7e-3, unit = "V", note = "input offset voltage at 25 C" }
+ib = { typ = 20e-9, max = 150e-9, unit = "A", note = "input bias current, flows out of inputs" }
+aol = { min = 25e3, typ = 100e3, unit = "V/V", note = "large-signal differential voltage amplification" }
+gbw = { typ = 1.0e6, unit = "Hz", note = "unity-gain bandwidth" }
+voh = { min = 3.3, typ = 3.5, unit = "V", note = "VCC = 5 V, RL >= 2 kOhm (VCC - 1.5 V)" }
+vol = { typ = 5e-3, max = 20e-3, unit = "V", note = "RL <= 10 kOhm" }
+icc = { typ = 0.5e-3, max = 1.2e-3, unit = "A", note = "VCC = 5 V, no load, both channels" }
+
+[analog]
+kind = "subckt"
+pins = ["1OUT", "1IN-", "1IN+", "GND", "2IN+", "2IN-", "2OUT", "VCC"]
+file = "lm358.lib"
+subckt = "lm358"
+note = "Behavioural dual op-amp macromodel: 100 dB open-loop gain, 1 MHz single-pole GBW, VCC-1.5 V / 5 mV rail clamps, 40 ohm open-loop Rout, 20 nA input bias, 0.55 mA ICC at 5 V."
+
+[[variant]]
+label = "DIP-8"
+mpn = "LM358P"
+manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-8_W7.62mm"
+
+[[variant]]
+label = "SOIC-8"
+mpn = "LM358DR"
+manufacturer = "Texas Instruments"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "LM358"
+body = [0.0, 0.0, 104.0, 160.0]

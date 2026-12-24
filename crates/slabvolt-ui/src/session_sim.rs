@@ -338,12 +338,21 @@ pub(crate) fn parsed(kind: DemoKind) -> Result<&'static CircuitFile, String> {
         .map_err(Clone::clone)
 }
 
-/// The embedded demo parts, as the builder's index and the models' library.
+/// All embedded demo and editor-palette parts, as the builder's index and models' library.
 fn embedded_parts() -> Result<(PartsIndex, Arc<Library>), String> {
-    let files = demos::part_files()?;
+    let mut by_id = std::collections::BTreeMap::new();
+    for p in demos::part_files()? {
+        by_id.insert(p.part.id.clone(), p);
+    }
+    for (id, p) in crate::editor::palette::catalog().parts() {
+        by_id.entry(id.clone()).or_insert_with(|| p.clone());
+    }
+    let files: Vec<_> = by_id.into_values().collect();
     let mut lib = Library::new();
     for p in &files {
-        let spice = demos::spice_model(&p.part.model).map(str::to_owned);
+        let spice = crate::editor::palette::spice_model(&p.part.model)
+            .or_else(|| demos::spice_model(&p.part.model))
+            .map(str::to_owned);
         lib.add(p.clone(), spice).map_err(|e| e.to_string())?;
     }
     Ok((PartsIndex::new(files), Arc::new(lib)))
