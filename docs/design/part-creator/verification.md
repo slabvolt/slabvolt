@@ -12,7 +12,7 @@ A part is not done when TOML parses. Official parts on `main` already use two st
 
 **B. Oracle checks** (ngspice out of process). Pattern: `scripts/gen-ngspice-golden.sh` produces `crates/slabvolt-analog/tests/golden/*.csv`; `ngspice_compare.rs` compares Slabvolt to those goldens. The rustdoc and `LIMIT_PERCENT = 1.0` state the rule:
 
-- Transient and DC sweep signals: within **1 % of the reference signal’s span**, with a floor of `max(1e-3 * max|ref|, 1e-12)` so a flat signal does not divide by zero.
+- Transient and DC sweep signals: within **1 % of the reference signal's span**, with a floor of `max(1e-3 * max|ref|, 1e-12)` so a flat signal does not divide by zero.
 - Operating points: 1 % of the reference magnitude (floor `1e-12`).
 - AC magnitudes: point-by-point relative to the reference, with a floor of `1e-3` of the largest magnitude.
 - AC phases: as a percentage of 180°.
@@ -22,12 +22,12 @@ The golden script runs `ngspice -b`, pins `option numdgt=12`, `units=degrees`, a
 
 ## 2. What the creator should run
 
-“Check model” (C1 CLI and C2 UI) runs, in order:
+"Check model" (C1 CLI and C2 UI) runs, in order:
 
 1. `parse_part` + `PartFile::check` + official/personal licence rules + `analog.file` exists + unique id in the library being validated.
 2. Pack-local datasheet fixtures, if present (expected readings, conditions, relative/absolute band). Until pack-local TOML tests exist (open decision), official parts keep Rust tests next to `slabvolt-components` as they do today, and the CLI can invoke those by part id when they exist.
 3. If the model is a SPICE subcircuit or an exportable deck, and `ngspice` is on `PATH` (or `$NGSPICE`), export the fixture and run it externally. Compare selected nodes with the **same 1 %-of-span rule** unless the pack records a tighter, cited band (datasheet tests may be tighter; they must not be looser than 1 % of span without a written exception).
-4. If ngspice is missing, report `oracle skipped` and still return a pass/fail from steps 1–2. Official CI should run the oracle job where ngspice can be installed; a skip on a developer laptop is allowed.
+4. If ngspice is missing, report `oracle skipped` and still return a pass/fail from steps 1 to 2. Official CI should run the oracle job where ngspice can be installed; a skip on a developer laptop is allowed.
 
 Determinism:
 
@@ -41,7 +41,7 @@ A documented playbook, not an improvisation:
 
 1. Re-run both sides with the exact decks saved next to the report (`slabvolt` CSV/VCD and the ngspice log + `wrdata` file).
 2. Check for export replacements (LED model, `esr`/`esl`, `1M` suffixes, missing `.include`).
-3. If Slabvolt and ngspice disagree by more than the band on a *new* official model, the part does not merge. Either fix the macromodel, shrink the claim (note the limit in `[analog].note`), or add a reviewed, named exception with the same honesty as RFC 0003’s accepted parity exceptions.
+3. If Slabvolt and ngspice disagree by more than the band on a *new* official model, the part does not merge. Either fix the macromodel, shrink the claim (note the limit in `[analog].note`), or add a reviewed, named exception with the same honesty as RFC 0003's accepted parity exceptions.
 4. If they disagree on a *solver* device (primitives already in the 1 % suite), that is a `slabvolt-analog` bug, not a part-authoring waiver.
 5. Never raise `LIMIT_PERCENT` globally to make a part pass.
 
@@ -55,4 +55,4 @@ A documented playbook, not an improvisation:
 
 ## 5. Firmware / SoC parts
 
-`espressif.esp32-c3` has no `[analog]` section; its behaviour is a Rust component. “Check model” for such parts is not a SPICE deck. C1 can still validate pins, licence, variants, and, where tests exist, existing SoC tests (`crates/slabvolt-soc-esp32c3/tests/`). The creator should not pretend to emit a `.subckt` for the MCU.
+`espressif.esp32-c3` has no `[analog]` section; its behaviour is a Rust component. "Check model" for such parts is not a SPICE deck. C1 can still validate pins, licence, variants, and, where tests exist, existing SoC tests (`crates/slabvolt-soc-esp32c3/tests/`). The creator should not pretend to emit a `.subckt` for the MCU.

@@ -1,10 +1,10 @@
 # KiCad and fabrication export
 
-Status: proposed (design only, no code). The roadmap already has P3 “KiCad schematic/netlist export (`slabvolt-kicad`) and XLSX BOM export” and an item to explore Gerber, drill, BOM and pick-and-place via that export.
+Status: proposed (design only, no code). The roadmap already has P3 "KiCad schematic/netlist export (`slabvolt-kicad`) and XLSX BOM export" and an item to explore Gerber, drill, BOM and pick-and-place via that export.
 Date: 2026-11-25.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9 and §11; [`wire-routing.md`](wire-routing.md); [`engine-components.md`](engine-components.md) E6; [`parts-availability.md`](parts-availability.md); [`interconnects.md`](interconnects.md) (copper weight in the PCB export); [`part-creator.md`](part-creator.md) (import and export of a *part* symbol, C3; this note remains the *circuit* export); [`ecosystem-integrations.md`](ecosystem-integrations.md) (pinned official KiCad libraries, KiBot CI, KiCanvas companion).
 
-Slabvolt is not a PCB layout tool. Once a circuit is a real, orderable design, the user should be able to take it into KiCad as a schematic and netlist, with footprints and MPNs preserved, and from there to a fabricator. This note describes that export path and the limits of the “explore fabrication” item.
+Slabvolt is not a PCB layout tool. Once a circuit is a real, orderable design, the user should be able to take it into KiCad as a schematic and netlist, with footprints and MPNs preserved, and from there to a fabricator. This note describes that export path and the limits of the "explore fabrication" item.
 
 ## 1. Current state
 
@@ -17,7 +17,7 @@ Goals:
 - Export a KiCad schematic and netlist from an E4 circuit file, including symbols, reference designators, values, MPNs, and footprints when `part.toml` has them.
 - Export an XLSX BOM (and keep the CSV) that a human can send to a supplier, with the same rows as the in-app BOM.
 - Document a fabrication path: the user opens the export in KiCad, lays out the board there, and produces Gerber, drill, BOM and pick-and-place (CPL) with KiCad. Slabvolt may later write a starter `.kicad_pcb` with footprints unrouted if that stays small and lawful; it is not required for 0.2.
-- Keep licensing clean: we generate KiCad’s documented file formats; we do not copy KiCad source, and we do not link GPL code into the Slabvolt workspace. Official symbol and footprint libraries stay user-local (or in a CI image) and are referenced by name; they are not vendored into `parts/`.
+- Keep licensing clean: we generate KiCad's documented file formats; we do not copy KiCad source, and we do not link GPL code into the Slabvolt workspace. Official symbol and footprint libraries stay user-local (or in a CI image) and are referenced by name; they are not vendored into `parts/`.
 - After the exporter exists, KiBot may be run **out of process** in CI as a round-trip check. KiCanvas may be an optional MIT companion for viewing the export in a browser (P4). Neither is linked into the workspace as a copyleft dependency.
 
 Non-goals:
@@ -28,7 +28,7 @@ Non-goals:
 
 ## 3. User-facing behaviour
 
-File → Export → KiCad writes a folder with the schematic, the netlist, and the BOM (CSV and XLSX). The official blink or dimmer example, after E6, exports and opens in the pinned KiCad version with symbols and refs intact. A short guide (P3 illustrated guide, then the P6 user guide) shows “Export, open in KiCad, assign any missing footprints, lay out, plot Gerbers”. If a part has no footprint yet, the export lists it as missing rather than inventing one.
+File → Export → KiCad writes a folder with the schematic, the netlist, and the BOM (CSV and XLSX). The official blink or dimmer example, after E6, exports and opens in the pinned KiCad version with symbols and refs intact. A short guide (P3 illustrated guide, then the P6 user guide) shows "Export, open in KiCad, assign any missing footprints, lay out, plot Gerbers". If a part has no footprint yet, the export lists it as missing rather than inventing one.
 
 ## 4. Technical approach
 
@@ -39,7 +39,7 @@ File → Export → KiCad writes a folder with the schematic, the netlist, and t
 
 ## 5. Phasing
 
-- **P3 / 0.2:** schematic + netlist + XLSX/CSV BOM for official examples; documented KiCad version; missing-footprint reporting. Needs E4, E6, and the schematic router if exported wires follow those paths.
+- **P3b / 0.3:** schematic + netlist + XLSX/CSV BOM for official examples; documented KiCad version; missing-footprint reporting. Needs E4, E6, and the schematic router if exported wires follow those paths.
 - **P3 (explore) / later:** a written decision on starter `.kicad_pcb` and on whether Slabvolt ever emits Gerber itself. Copper weight and clearance (W2, W3) belong in that later slice, as already planned.
 
 ## 6. Acceptance criteria

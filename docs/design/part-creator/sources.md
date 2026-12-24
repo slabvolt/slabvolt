@@ -25,8 +25,8 @@ Before spending time on a model, check the official growth list in [`COMPONENTS.
 
 The existing D3 plan (MIT-licensed PDF crates in process; poppler out of process) remains the default for text. Two user-run helpers sit beside it:
 
-1. **Tabula** — extract a ratings table from a *local* PDF the author already has, to CSV. The creator proposes `[electrical]` min/typ/max and a citation `note` (document id, page or table, conditions). The author accepts field by field.
-2. **WebPlotDigitizer** — digitise a figure to a point file. The creator stores reviewed points only as a citation-backed typ/max or as a verification fixture, never as an automatic model fit. Slabvolt does not link the AGPL frontend and does not upload images to a third-party cloud.
+1. **Tabula**: extract a ratings table from a *local* PDF the author already has, to CSV. The creator proposes `[electrical]` min/typ/max and a citation `note` (document id, page or table, conditions). The author accepts field by field.
+2. **WebPlotDigitizer**: digitise a figure to a point file. The creator stores reviewed points only as a citation-backed typ/max or as a verification fixture, never as an automatic model fit. Slabvolt does not link the AGPL frontend and does not upload images to a third-party cloud.
 
 Both are proposal-only. Units are still raw SI in `part.toml` ([`units-and-numbers.md`](units-and-numbers.md)). Official packs still fail if a check-used rating has an empty `note`.
 
@@ -42,4 +42,4 @@ An SMD marking database, if a licence-clean or user-supplied source is chosen (e
 
 ## 6. Prices, stock and inventory are not pack fields
 
-Live offers, lifecycle and “I already own this” checks belong to [`../parts-availability.md`](../parts-availability.md) and the ecosystem note (§2.8, §2.9), not to `part.toml` snapshots as if they were current. The creator may write a dated BOM v1 `price_zar_cents` on a variant, labelled as a snapshot, following [`ratings-symbols-bom.md`](ratings-symbols-bom.md).
+Live offers, lifecycle and "I already own this" checks belong to [`../parts-availability.md`](../parts-availability.md) and the ecosystem note (§2.8, §2.9), not to `part.toml` snapshots as if they were current. The creator may write a dated BOM v1 `price_zar_cents` on a variant, labelled as a snapshot, following [`ratings-symbols-bom.md`](ratings-symbols-bom.md).

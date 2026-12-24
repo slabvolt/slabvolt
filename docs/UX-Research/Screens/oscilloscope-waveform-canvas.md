@@ -1,5 +1,5 @@
 ---
-title: Oscilloscope — GPU Waveform Renderer Surface Spec
+title: Oscilloscope: GPU Waveform Renderer Surface Spec
 type: screen-spec
 domain: ux
 status: stable
@@ -9,11 +9,10 @@ confidence: medium
 tags: [screen-spec, oscilloscope, gpu, wgpu, waveform-renderer, surface]
 ---
 
-# Oscilloscope — GPU Waveform Renderer Surface Spec
+# Oscilloscope: GPU waveform renderer surface spec
 
 > Buildable spec for the live oscilloscope waveform surface, for the P2 MVP. Covers the rendering pipeline, data flow, per-channel primitives, controls, and measurement outputs. Grounded in `d2`, `design-brief.md`, and `ux-research.md §3`.
 
----
 
 ## 1. Surface overview
 
@@ -21,7 +20,6 @@ tags: [screen-spec, oscilloscope, gpu, wgpu, waveform-renderer, surface]
 - GPU-rendered line primitives: **one wgpu texture per channel**, rendered at 60 fps; the CPU egui canvas is not the waveform surface.
 - Split surface: time-domain waveform (primary) + a toggleable **FFT / spectrum panel** (realfft) and a **measurement badges row**.
 
----
 
 ## 2. Rendering pipeline
 
@@ -49,10 +47,9 @@ frame N ──► copy B buffer slice (time, channel) into uniform buffer
           ──► egui composite texture + grid (background) + overlay (cursors, FFT, nav)
 ```
 
-- **Object-shape stability**: samples are written into a flat, fixed-layout struct so V8 does not deopt on inconsistent property ordering (see d2).
-- **Normalisation**: copy the numeric slice into one flat array before the GPU draw command; no per-frame deep cloning.
+- Object-shape stability: samples are written into a flat, fixed-layout struct so V8 does not deopt on inconsistent property ordering (see d2).
+- Normalisation: copy the numeric slice into one flat array before the GPU draw command; no per-frame deep cloning.
 
----
 
 ## 3. Channel model
 
@@ -65,10 +62,9 @@ frame N ──► copy B buffer slice (time, channel) into uniform buffer
 | `offset` | `f64` | Volt offset (scroll) |
 | `source` | `ChannelSource` | Analog pin, digital net, bus, PSU rail |
 
-- One texture per active channel; 4–8 channels max for the MVP.
+- One texture per active channel; 4 to 8 channels max for the MVP.
 - Textures are cleared/compacted on a hard clock epoch to avoid drift.
 
----
 
 ## 4. Controls
 
@@ -86,15 +82,14 @@ frame N ──► copy B buffer slice (time, channel) into uniform buffer
 
 ### Scale
 
-- V/div (vertical zoom) — auto-scale per channel on connect; manual override with a stepper/rotate.
+- V/div (vertical zoom): auto-scale per channel on connect; manual override with a stepper/rotate.
 - Units: mV/div, V/div, A/div (multi-meter context).
 
 ### Timebase
 
-- Sec/div with a stepper; supports `ns`–`ms` range.
+- Sec/div with a stepper; supports `ns` to `ms` range.
 - Trigger delay knob (horizontal offset).
 
----
 
 ## 5. Measurement outputs (auto badges)
 
@@ -104,14 +99,13 @@ Read from the data buffer (not the GPU), so they're cheap and consistent:
 |---|---|
 | `Vp-p` | Peak-to-peak voltage |
 | `Freq` | Frequency (fundamental) |
-| `Rise/fall` | Rise/fall time at 10–90% |
+| `Rise/fall` | Rise/fall time at 10 to 90% |
 | `Duty` | High-time / period |
 | `Crest` | Peak / RMS |
 | `Junction temp` | From the thermal model |
 
 Badges live near the waveform; a measurement panel (expanded) shows exact values + cursors.
 
----
 
 ## 6. FFT panel (toggle)
 
@@ -119,7 +113,6 @@ Badges live near the waveform; a measurement panel (expanded) shows exact values
 - Frequency spectrum with a cursor for the dominant peak.
 - Converters: `realfft` (Rust) → displayed as a chart in a side panel.
 
----
 
 ## 7. Interaction
 
@@ -132,7 +125,6 @@ Badges live near the waveform; a measurement panel (expanded) shows exact values
 | Cursor drag | Place measurement cursors |
 | Auto | Re-capture until a real trigger |
 
----
 
 ## 8. Validation plan (before EVT)
 
@@ -144,12 +136,11 @@ Badges live near the waveform; a measurement panel (expanded) shows exact values
 | Cross-channel | All 4+ channels on one synthetic waveform; simulate a known signal |
 | WASM build | Same renderer draws correctly in the web target |
 
----
 
 ## 9. Design decisions summary
 
-- **GPU-first rendering**: per-channel wgpu texture, 60 fps floor.
-- **Trigger as the defining control**: Auto fills the screen until a real edge.
-- **Badges + FFT as a toggle panel**, not a separate instrument.
-- **Data-driven**: measurements computed from the sampled buffer, not the GPU.
-- **Object-shape stability**: flat, fixed-layout buffers; single transformation layer.
+- GPU-first rendering: per-channel wgpu texture, 60 fps floor.
+- Trigger as the defining control: Auto fills the screen until a real edge.
+- Badges + FFT as a toggle panel, not a separate instrument.
+- Data-driven: measurements computed from the sampled buffer, not the GPU.
+- Object-shape stability: flat, fixed-layout buffers; single transformation layer.

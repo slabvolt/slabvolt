@@ -1,15 +1,15 @@
 ---
-title: d2 — Oscilloscope rendering: GPU per-channel (wgpu)
+title: d2: Oscilloscope rendering: GPU per-channel (wgpu)
 type: decision
 domain: ux
 status: stable
 updated: 2026-11-03
-source: phosphor-crt (n.d.) | webgl-plot (n.d.) | github.com — Rust desktop GUI ecosystem, measured (2026)
+source: phosphor-crt (n.d.) | webgl-plot (n.d.) | github.com: Rust desktop GUI ecosystem, measured (2026)
 confidence: high
 tags: [design, oscilloscope, gpu, wgpu, rendering]
 ---
 
-# d2 — Oscilloscope rendering: GPU per-channel (wgpu)
+# d2: Oscilloscope rendering: GPU per-channel (wgpu)
 
 ## Decision
 
