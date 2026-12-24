@@ -14,6 +14,10 @@ use super::canvas::{CanvasTool, EditorState, hit_test_ref, item_world_bounds};
 use super::doc::{CircuitDocument, GRID, snap_pt};
 use super::palette::{PaletteCategory, PaletteItemKind, catalog};
 use super::synth::{build_symbol_entry, synthesize_schematic};
+use super::wire::{
+    LABEL_HIT_RADIUS, PIN_HIT_RADIUS, WIRE_HIT_RADIUS, WireStart, autoroute_net, hit_test_label, hit_test_pin,
+    hit_test_wire_segment, label_preview_hint, route_document, wire_preview_polyline,
+};
 
 /// Minimum world-space canvas dimensions so a fresh "New" circuit has plenty
 /// of open space to place parts.
@@ -119,14 +123,74 @@ pub fn show_editor_canvas(
     let cat = catalog();
     let pal = crate::theme::current(ui.ctx());
 
-    // Build routed schematic from the live document (non-blocking on route error).
-    let board = match wiring::from_circuit(&doc.file, &|_, _| None) {
-        Ok(b) => b,
+    // Build routed schematic and verify invariants non-blockingly.
+    let (board, route_violations) = match route_document(&doc.file) {
+        Ok(report) => (report.schematic, report.violations),
         Err(e) => {
             *last_error = Some(e);
-            wiring::Schematic::default()
+            (wiring::Schematic::default(), Vec::new())
         }
     };
+
+    // Compact E3 tool strip: Select | Wire (W) | Label (L) | Autoroute net
+    ui.horizontal(|ui| {
+        let is_select = matches!(
+            editor.tool,
+            CanvasTool::Select
+                | CanvasTool::DragMove { .. }
+                | CanvasTool::BoxSelect { .. }
+                | CanvasTool::SegmentDrag { .. }
+        );
+        let is_wire = matches!(editor.tool, CanvasTool::WireDraw { .. });
+        let is_label = matches!(editor.tool, CanvasTool::LabelPlace { .. });
+
+        if ui.selectable_label(is_select, "Select").clicked() {
+            editor.cancel_tool();
+        }
+        if ui.selectable_label(is_wire, "Wire (W)").clicked() {
+            if is_wire {
+                editor.cancel_tool();
+            } else {
+                editor.arm_wire();
+            }
+        }
+        if ui.selectable_label(is_label, "Label (L)").clicked() {
+            if is_label {
+                editor.cancel_tool();
+            } else {
+                editor.arm_label("");
+            }
+        }
+        if let CanvasTool::LabelPlace { net_name, .. } = &mut editor.tool {
+            ui.separator();
+            ui.label("Net:");
+            ui.add(
+                egui::TextEdit::singleline(net_name)
+                    .hint_text("net name (optional)")
+                    .desired_width(120.0),
+            );
+        }
+        if doc.selection.nets.len() == 1 {
+            let sel_net = doc.selection.nets[0].clone();
+            let has_wps = doc
+                .file
+                .nets
+                .iter()
+                .find(|n| n.name().eq_ignore_ascii_case(&sel_net))
+                .is_some_and(|n| !n.waypoints.is_empty());
+            ui.separator();
+            if ui
+                .add_enabled(has_wps, egui::Button::new("Autoroute net"))
+                .on_hover_text("Clear manual waypoints on the selected net")
+                .clicked()
+            {
+                match autoroute_net(doc, &sel_net) {
+                    Ok(_) => *last_error = None,
+                    Err(e) => *last_error = Some(e.to_string()),
+                }
+            }
+        }
+    });
 
     // Compute world bounds with generous default workspace.
     let (max_x, max_y) = board.components.iter().fold((MIN_CANVAS_W, MIN_CANVAS_H), |(w, h), c| {
@@ -168,8 +232,28 @@ pub fn show_editor_canvas(
         let hover_world = response.hover_pos().map(to_world);
         let shift = ui.input(|i| i.modifiers.shift);
 
-        if response.secondary_clicked() {
+        if response.secondary_clicked() && editor.tool != CanvasTool::Select {
             editor.cancel_tool();
+        }
+
+        // Context menu on a selected net with waypoints in Select mode
+        if editor.tool == CanvasTool::Select && doc.selection.nets.len() == 1 {
+            let sel_net = doc.selection.nets[0].clone();
+            response.context_menu(|ui| {
+                let has_wps = doc
+                    .file
+                    .nets
+                    .iter()
+                    .find(|n| n.name().eq_ignore_ascii_case(&sel_net))
+                    .is_some_and(|n| !n.waypoints.is_empty());
+                if ui.add_enabled(has_wps, egui::Button::new("Autoroute net")).clicked() {
+                    match autoroute_net(doc, &sel_net) {
+                        Ok(_) => *last_error = None,
+                        Err(e) => *last_error = Some(e.to_string()),
+                    }
+                    ui.close();
+                }
+            });
         }
 
         match &mut editor.tool {
@@ -184,12 +268,51 @@ pub fn show_editor_canvas(
                     }
                 }
             }
+            CanvasTool::WireDraw { cursor, .. } => {
+                *cursor = hover_world.map(snap_pt);
+                if response.clicked()
+                    && let Some(pos) = response.interact_pointer_pos()
+                {
+                    match editor.click_wire(doc, &board, cat, to_world(pos)) {
+                        Ok(_) => *last_error = None,
+                        Err(e) => *last_error = Some(e.to_string()),
+                    }
+                }
+            }
+            CanvasTool::LabelPlace { cursor, .. } => {
+                *cursor = hover_world.map(snap_pt);
+                if response.clicked()
+                    && let Some(pos) = response.interact_pointer_pos()
+                {
+                    match editor.click_label(doc, &board, cat, to_world(pos)) {
+                        Ok(_) => *last_error = None,
+                        Err(e) => *last_error = Some(e.to_string()),
+                    }
+                }
+            }
             CanvasTool::Select => {
                 if response.clicked()
                     && let Some(pos) = response.interact_pointer_pos()
                 {
                     let w = to_world(pos);
-                    if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
+                    if !shift && let Some(pin_hit) = hit_test_pin(&doc.file, cat, w, PIN_HIT_RADIUS) {
+                        editor.tool = CanvasTool::WireDraw {
+                            start: Some(WireStart::Pin(pin_hit.pin)),
+                            waypoints: Vec::new(),
+                            cursor: Some(snap_pt(w)),
+                        };
+                    } else if let Some(lbl_idx) = hit_test_label(&doc.file, w, LABEL_HIT_RADIUS) {
+                        if shift {
+                            if let Some(i) = doc.selection.labels.iter().position(|&x| x == lbl_idx) {
+                                doc.selection.labels.remove(i);
+                            } else {
+                                doc.selection.labels.push(lbl_idx);
+                            }
+                        } else {
+                            doc.selection.clear();
+                            doc.selection.labels.push(lbl_idx);
+                        }
+                    } else if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
                         if shift {
                             if let Some(idx) = doc.selection.refs.iter().position(|r| r.eq_ignore_ascii_case(&hit)) {
                                 doc.selection.refs.remove(idx);
@@ -200,6 +323,9 @@ pub fn show_editor_canvas(
                             doc.selection.clear();
                             doc.selection.refs.push(hit);
                         }
+                    } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS) {
+                        doc.selection.clear();
+                        doc.selection.nets.push(seg.net);
                     } else if !shift {
                         doc.selection.clear();
                     }
@@ -207,12 +333,22 @@ pub fn show_editor_canvas(
                     && let Some(pos) = response.interact_pointer_pos()
                 {
                     let w = to_world(pos);
-                    if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
+                    if let Some(lbl_idx) = hit_test_label(&doc.file, w, LABEL_HIT_RADIUS) {
+                        if !doc.selection.labels.contains(&lbl_idx) {
+                            doc.selection.clear();
+                            doc.selection.labels.push(lbl_idx);
+                        }
+                        editor.begin_drag(doc, w);
+                    } else if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
                         if !doc.selection.refs.iter().any(|r| r.eq_ignore_ascii_case(&hit)) {
                             doc.selection.clear();
                             doc.selection.refs.push(hit);
                         }
                         editor.begin_drag(doc, w);
+                    } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS) {
+                        doc.selection.clear();
+                        doc.selection.nets.push(seg.net.clone());
+                        editor.begin_segment_drag(seg);
                     } else {
                         editor.begin_box_select(w);
                     }
@@ -227,6 +363,17 @@ pub fn show_editor_canvas(
                 }
                 if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
                     editor.finish_drag();
+                }
+            }
+            CanvasTool::SegmentDrag { .. } => {
+                if response.dragged()
+                    && let Some(pos) = response.interact_pointer_pos()
+                    && let Err(e) = editor.update_segment_drag(doc, &board, to_world(pos))
+                {
+                    *last_error = Some(e.to_string());
+                }
+                if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                    editor.finish_segment_drag();
                 }
             }
             CanvasTool::BoxSelect { .. } => {
@@ -250,15 +397,29 @@ pub fn show_editor_canvas(
 
         for net in &board.nets {
             let Some(route) = &net.route else { continue };
+            let net_selected = doc.selection.nets.iter().any(|n| n.eq_ignore_ascii_case(&net.id));
+            let net_stroke = if net_selected { lit } else { wire };
+            let j_color = if net_selected {
+                pal.data
+            } else {
+                pal.wire.unwrap_or(muted)
+            };
             for poly in &route.polylines {
                 for piece in wiring::poly_with_hops(poly, &route.hops) {
                     if piece.len() >= 2 {
-                        painter.add(Shape::line(piece.iter().map(|p| pt(*p)).collect(), wire));
+                        painter.add(Shape::line(piece.iter().map(|p| pt(*p)).collect(), net_stroke));
                     }
                 }
             }
             for j in &route.junctions {
-                painter.circle_filled(pt(*j), 3.0, pal.wire.unwrap_or(muted));
+                painter.circle_filled(pt(*j), 3.0, j_color);
+            }
+            if net_selected {
+                for wp in &net.waypoints {
+                    let c = pt(*wp);
+                    let r = Rect::from_center_size(c, vec2(6.0, 6.0));
+                    painter.rect_filled(r, 0.0, pal.data);
+                }
             }
         }
 
@@ -396,14 +557,30 @@ pub fn show_editor_canvas(
         }
 
         // Paint placed [[label]] entries
-        for l in &doc.file.labels {
-            painter.text(
-                to_screen(l.at[0], l.at[1]),
-                Align2::LEFT_BOTTOM,
+        for (idx, l) in doc.file.labels.iter().enumerate() {
+            let anchor = to_screen(l.at[0], l.at[1]);
+            let align = match l.rot {
+                90 => Align2::CENTER_TOP,
+                180 => Align2::RIGHT_BOTTOM,
+                270 => Align2::CENTER_BOTTOM,
+                _ => Align2::LEFT_BOTTOM,
+            };
+            let galley_rect = painter.text(
+                anchor + vec2(0.0, -2.0),
+                align,
                 l.net(),
                 FontId::monospace(10.0),
                 pal.data,
             );
+            painter.circle_filled(anchor, 2.0, pal.data);
+            if doc.selection.labels.contains(&idx) {
+                painter.rect_stroke(
+                    galley_rect.expand(2.0),
+                    1.0,
+                    Stroke::new(1.2, pal.data),
+                    StrokeKind::Outside,
+                );
+            }
         }
 
         // Paint selection highlights
@@ -434,15 +611,92 @@ pub fn show_editor_canvas(
             painter.rect_stroke(box_rect, 0.0, Stroke::new(1.0, pal.data), StrokeKind::Inside);
         }
 
+        // Paint live orthogonal rubber-band preview while drawing a wire
+        if let CanvasTool::WireDraw {
+            start,
+            waypoints,
+            cursor,
+        } = &editor.tool
+        {
+            if let Some(w) = hover_world {
+                if let Some(pin_hit) = hit_test_pin(&doc.file, cat, w, PIN_HIT_RADIUS) {
+                    painter.circle_stroke(
+                        to_screen(pin_hit.pos[0], pin_hit.pos[1]),
+                        5.0,
+                        Stroke::new(1.6, pal.data),
+                    );
+                } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS) {
+                    painter.circle_stroke(
+                        to_screen(seg.projected[0], seg.projected[1]),
+                        4.5,
+                        Stroke::new(1.4, pal.data),
+                    );
+                }
+            }
+            if let (Some(s), Some(cur)) = (start, cursor) {
+                let poly = wire_preview_polyline(&doc.file, cat, s, waypoints, *cur);
+                if poly.len() >= 2 {
+                    painter.add(Shape::line(
+                        poly.iter().map(|p| to_screen(p[0], p[1])).collect(),
+                        Stroke::new(1.6, pal.data),
+                    ));
+                }
+                for wp in waypoints {
+                    painter.circle_filled(to_screen(wp[0], wp[1]), 3.0, pal.data);
+                }
+            }
+        }
+
+        // Paint net label placement preview & "Joins net ..." hint
+        if let CanvasTool::LabelPlace { net_name, cursor } = &editor.tool
+            && let Some(cur) = cursor
+        {
+            let sp = to_screen(cur[0], cur[1]);
+            painter.circle_stroke(sp, 3.5, Stroke::new(1.4, pal.data));
+            if let Some(w) = hover_world
+                && let Some(hint) = label_preview_hint(&doc.file, &board, cat, w, net_name)
+            {
+                painter.text(
+                    sp + vec2(6.0, -6.0),
+                    Align2::LEFT_BOTTOM,
+                    hint,
+                    FontId::monospace(10.0),
+                    pal.data,
+                );
+            }
+        }
+
         // Non-blocking editor footer strip
         ui.horizontal(|ui| {
             let tool_text = match &editor.tool {
-                CanvasTool::Select => format!("Select ({} selected)", doc.selection.refs.len()),
+                CanvasTool::Select => {
+                    let n = doc.selection.refs.len() + doc.selection.nets.len() + doc.selection.labels.len();
+                    format!("Select ({n} selected)")
+                }
                 CanvasTool::PlaceGhost { entry_id, rot, .. } => {
                     let name = cat.by_id(entry_id).map_or(entry_id.as_str(), |e| e.name.as_str());
                     format!("Place: {name} · {rot}° (R rotate · Esc cancel)")
                 }
+                CanvasTool::WireDraw { start: None, .. } => {
+                    "Wire: click a pin or wire to start (Esc cancel)".to_owned()
+                }
+                CanvasTool::WireDraw {
+                    start: Some(_),
+                    waypoints,
+                    ..
+                } => format!(
+                    "Wire: click pin/wire to finish, grid for waypoint ({} wps · Esc cancel)",
+                    waypoints.len()
+                ),
+                CanvasTool::LabelPlace { net_name, .. } => {
+                    if net_name.trim().is_empty() {
+                        "Label: click a wire or pin (Esc cancel)".to_owned()
+                    } else {
+                        format!("Label '{net_name}': click a wire or pin (Esc cancel)")
+                    }
+                }
                 CanvasTool::DragMove { .. } => "Moving selection...".to_owned(),
+                CanvasTool::SegmentDrag { hit, .. } => format!("Dragging wire segment on {}...", hit.net),
                 CanvasTool::BoxSelect { .. } => "Box select...".to_owned(),
             };
             ui.label(egui::RichText::new(tool_text).small().strong());
@@ -453,6 +707,9 @@ pub fn show_editor_canvas(
             if let Some(err) = last_error.as_deref() {
                 ui.separator();
                 ui.colored_label(Color32::from_rgb(220, 80, 60), err);
+            } else if let Some(v) = route_violations.first() {
+                ui.separator();
+                ui.colored_label(Color32::from_rgb(220, 150, 50), format!("Routing check: {v}"));
             }
         });
     });
@@ -546,5 +803,42 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected editor canvas error: {err:?}");
+
+        // 3. Wire two parts with a waypoint, place a label, select net, and render in WireDraw & LabelPlace modes
+        let p1 =
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R1", "2")).unwrap();
+        let p2 =
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1")).unwrap();
+        let board = route_document(&doc.file).unwrap().schematic;
+        editor.arm_wire();
+        editor.click_wire(&mut doc, &board, cat, p1).unwrap();
+        editor.click_wire(&mut doc, &board, cat, [100.0, 96.0]).unwrap();
+        editor.click_wire(&mut doc, &board, cat, p2).unwrap();
+
+        let board2 = route_document(&doc.file).unwrap().schematic;
+        editor.arm_label("SIG_1");
+        editor.click_label(&mut doc, &board2, cat, p1).unwrap();
+
+        // Render with WireDraw preview active
+        editor.tool = CanvasTool::WireDraw {
+            start: Some(WireStart::Pin(crate::editor::doc::PinRef::new("R1", "1"))),
+            waypoints: vec![[20.0, 80.0]],
+            cursor: Some([40.0, 120.0]),
+        };
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+        });
+        out.textures_delta.clear();
+        assert!(err.is_none(), "unexpected wire preview canvas error: {err:?}");
+
+        // Render with LabelPlace active
+        editor.arm_label("SIG_1");
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+        });
+        out.textures_delta.clear();
+        assert!(err.is_none(), "unexpected label canvas error: {err:?}");
     }
 }

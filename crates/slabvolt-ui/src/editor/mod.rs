@@ -11,6 +11,7 @@ pub mod palette;
 pub mod synth;
 #[cfg(feature = "gui")]
 pub mod ui;
+pub mod wire;
 
 pub use canvas::{
     CanvasTool, EditorState, delete_selected, duplicate_selected, hit_test_box, hit_test_ref, item_world_bounds,
@@ -22,3 +23,9 @@ pub use doc::{
 };
 pub use palette::{PaletteCatalog, PaletteCategory, PaletteEntry, PaletteItemKind, catalog};
 pub use synth::{build_component_entry, build_symbol_entry, ref_prefix_from_ref, synthesize_schematic};
+pub use wire::{
+    LABEL_HIT_RADIUS, LabelPlaceOutcome, PIN_HIT_RADIUS, PinHit, RouteReport, WAYPOINT_HIT_RADIUS, WIRE_HIT_RADIUS,
+    WireClickOutcome, WireSegmentHit, WireStart, autoroute_net, hit_test_label, hit_test_pin, hit_test_waypoint,
+    hit_test_wire_segment, label_preview_hint, pin_world_pos, place_label_at, route_document, segment_drag_waypoints,
+    wire_click, wire_preview_polyline,
+};

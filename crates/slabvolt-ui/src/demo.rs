@@ -1656,25 +1656,28 @@ impl SlabvoltDemo {
     /// Handle document keyboard shortcuts (Ctrl+N/O/S/Shift+S/Z/Y/Shift+Z).
     fn handle_document_shortcuts(&mut self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
-        let (new, open, save, save_as, undo, redo, rot_cw, rot_ccw, del, dup, esc) = ctx.input(|i| {
-            let cmd = i.modifiers.command;
-            let shift = i.modifiers.shift;
-            (
-                cmd && !shift && i.key_pressed(egui::Key::N),
-                cmd && !shift && i.key_pressed(egui::Key::O),
-                cmd && !shift && i.key_pressed(egui::Key::S),
-                cmd && shift && i.key_pressed(egui::Key::S),
-                !typing && cmd && !shift && i.key_pressed(egui::Key::Z),
-                !typing
-                    && ((cmd && !shift && i.key_pressed(egui::Key::Y))
-                        || (cmd && shift && i.key_pressed(egui::Key::Z))),
-                !typing && !cmd && !shift && i.key_pressed(egui::Key::R),
-                !typing && !cmd && shift && i.key_pressed(egui::Key::R),
-                !typing && !cmd && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)),
-                !typing && cmd && !shift && i.key_pressed(egui::Key::D),
-                !typing && i.key_pressed(egui::Key::Escape),
-            )
-        });
+        let (new, open, save, save_as, undo, redo, rot_cw, rot_ccw, del, dup, esc, wire_key, label_key) =
+            ctx.input(|i| {
+                let cmd = i.modifiers.command;
+                let shift = i.modifiers.shift;
+                (
+                    cmd && !shift && i.key_pressed(egui::Key::N),
+                    cmd && !shift && i.key_pressed(egui::Key::O),
+                    cmd && !shift && i.key_pressed(egui::Key::S),
+                    cmd && shift && i.key_pressed(egui::Key::S),
+                    !typing && cmd && !shift && i.key_pressed(egui::Key::Z),
+                    !typing
+                        && ((cmd && !shift && i.key_pressed(egui::Key::Y))
+                            || (cmd && shift && i.key_pressed(egui::Key::Z))),
+                    !typing && !cmd && !shift && i.key_pressed(egui::Key::R),
+                    !typing && !cmd && shift && i.key_pressed(egui::Key::R),
+                    !typing && !cmd && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)),
+                    !typing && cmd && !shift && i.key_pressed(egui::Key::D),
+                    !typing && i.key_pressed(egui::Key::Escape),
+                    !typing && !cmd && !shift && i.key_pressed(egui::Key::W),
+                    !typing && !cmd && !shift && i.key_pressed(egui::Key::L),
+                )
+            });
         if save_as {
             self.start_save_as(ctx);
         } else if save {
@@ -1710,6 +1713,10 @@ impl SlabvoltDemo {
             && let Err(e) = crate::editor::duplicate_selected(&mut self.doc)
         {
             self.editor_error = Some(e.to_string());
+        } else if wire_key && self.is_editor_active() {
+            self.editor.arm_wire();
+        } else if label_key && self.is_editor_active() {
+            self.editor.arm_label("");
         }
     }
 

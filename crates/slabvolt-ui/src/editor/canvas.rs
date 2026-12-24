@@ -9,6 +9,10 @@ use slabvolt_circuit::{CircuitFile, spanned};
 use super::doc::{CircuitDocument, DocError, EditCommand, GRID, MergeKey, snap_pt};
 use super::palette::{PaletteCatalog, PaletteCategory, PaletteItemKind};
 use super::synth::{build_component_entry, build_symbol_entry, ref_prefix_from_ref, synthesize_schematic};
+use super::wire::{
+    LabelPlaceOutcome, WireClickOutcome, WireSegmentHit, WireStart, place_label_at, segment_drag_waypoints, wire_click,
+};
+use crate::wiring::Schematic;
 
 /// Active pointer tool on the schematic canvas (M0 §6.2).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -44,6 +48,31 @@ pub enum CanvasTool {
         start: [f32; 2],
         /// Current pointer in world coordinates.
         current: [f32; 2],
+    },
+    /// Interactive click-to-wire tool (`W` shortcut).
+    WireDraw {
+        /// Pin or wire segment where the current wire started, if any.
+        start: Option<WireStart>,
+        /// Grid-snapped intermediate waypoints dropped along the wire.
+        waypoints: Vec<[f32; 2]>,
+        /// Last snapped world cursor position, if inside the canvas.
+        cursor: Option<[f32; 2]>,
+    },
+    /// Dragging an orthogonal wire segment perpendicular to its axis.
+    SegmentDrag {
+        /// Segment captured on pointer-down.
+        hit: WireSegmentHit,
+        /// Coalescing key so the whole segment drag is one undo step.
+        merge_key: MergeKey,
+        /// True once the pointer moved at least one grid step.
+        moved: bool,
+    },
+    /// Armed to place a `[[label]]` on a wire or pin (`L` shortcut).
+    LabelPlace {
+        /// Net name typed by the user (empty uses the clicked net's existing name).
+        net_name: String,
+        /// Last snapped world cursor position, if inside the canvas.
+        cursor: Option<[f32; 2]>,
     },
 }
 
@@ -245,6 +274,113 @@ impl EditorState {
             }
         }
         self.tool = CanvasTool::Select;
+    }
+
+    /// Arm the interactive Wire tool (`W` shortcut).
+    pub fn arm_wire(&mut self) {
+        self.tool = CanvasTool::WireDraw {
+            start: None,
+            waypoints: Vec::new(),
+            cursor: None,
+        };
+    }
+
+    /// Handle a click in Wire tool mode, returning to `Select` once connected.
+    pub fn click_wire(
+        &mut self,
+        doc: &mut CircuitDocument,
+        board: &Schematic,
+        catalog: &PaletteCatalog,
+        world_pt: [f32; 2],
+    ) -> Result<WireClickOutcome, DocError> {
+        let CanvasTool::WireDraw { start, waypoints, .. } = &mut self.tool else {
+            return Ok(WireClickOutcome::Ignored);
+        };
+        let outcome = wire_click(doc, board, catalog, start, waypoints, world_pt)?;
+        if let WireClickOutcome::Connected { ref net } = outcome {
+            doc.selection.clear();
+            if !net.is_empty() {
+                doc.selection.nets.push(net.clone());
+            }
+            self.tool = CanvasTool::Select;
+        }
+        Ok(outcome)
+    }
+
+    /// Begin dragging an orthogonal wire segment.
+    pub fn begin_segment_drag(&mut self, hit: WireSegmentHit) {
+        let key = MergeKey::EditWaypoints(hit.net.clone());
+        self.tool = CanvasTool::SegmentDrag {
+            hit,
+            merge_key: key,
+            moved: false,
+        };
+    }
+
+    /// Update an active wire segment drag, coalescing waypoints into one undo step.
+    pub fn update_segment_drag(
+        &mut self,
+        doc: &mut CircuitDocument,
+        board: &Schematic,
+        current_world: [f32; 2],
+    ) -> Result<bool, DocError> {
+        let CanvasTool::SegmentDrag { hit, merge_key, moved } = &mut self.tool else {
+            return Ok(false);
+        };
+        let delta = if hit.horizontal {
+            (current_world[1] - hit.a[1]).abs()
+        } else {
+            (current_world[0] - hit.a[0]).abs()
+        };
+        if !*moved && delta < GRID * 0.5 {
+            return Ok(false);
+        }
+        let waypoints = segment_drag_waypoints(board, hit, current_world);
+        doc.apply_coalesced(
+            EditCommand::EditWaypoints {
+                net: hit.net.clone(),
+                waypoints,
+            },
+            Some(merge_key.clone()),
+        )?;
+        *moved = true;
+        Ok(true)
+    }
+
+    /// Finish an active wire segment drag and return to `Select`.
+    pub fn finish_segment_drag(&mut self) {
+        if matches!(self.tool, CanvasTool::SegmentDrag { .. }) {
+            self.tool = CanvasTool::Select;
+        }
+    }
+
+    /// Arm the Net Label tool (`L` shortcut).
+    pub fn arm_label(&mut self, net_name: impl Into<String>) {
+        self.tool = CanvasTool::LabelPlace {
+            net_name: net_name.into(),
+            cursor: None,
+        };
+    }
+
+    /// Place the armed net label at `world_pt` and return to `Select`.
+    pub fn click_label(
+        &mut self,
+        doc: &mut CircuitDocument,
+        board: &Schematic,
+        catalog: &PaletteCatalog,
+        world_pt: [f32; 2],
+    ) -> Result<LabelPlaceOutcome, DocError> {
+        let CanvasTool::LabelPlace { net_name, .. } = &self.tool else {
+            return Err(DocError::Invalid("label tool is not armed".to_owned()));
+        };
+        let name = net_name.clone();
+        let outcome = place_label_at(doc, board, catalog, world_pt, &name)?;
+        doc.selection.clear();
+        if !doc.file.labels.is_empty() {
+            doc.selection.labels.push(doc.file.labels.len() - 1);
+        }
+        self.tool = CanvasTool::Select;
+        Ok(outcome)
     }
 }
 
@@ -532,5 +668,122 @@ mod tests {
         assert!(delete_selected(&mut doc).expect("delete"));
         assert_eq!(doc.file.components.len(), 1);
         assert!(doc.selection.is_empty());
+    }
+
+    #[test]
+    fn wire_tool_state_machine_starts_adds_waypoint_connects_and_returns_to_select() {
+        let cat = catalog();
+        let mut doc = CircuitDocument::new_empty();
+        let mut state = EditorState::default();
+        state.arm_place("generic.resistor");
+        state.place_at(&mut doc, cat, [60.0, 60.0]).unwrap();
+        state.place_at(&mut doc, cat, [160.0, 60.0]).unwrap();
+        state.cancel_tool();
+
+        let board = crate::editor::wire::route_document(&doc.file).unwrap().schematic;
+        let p1 =
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R1", "2")).unwrap();
+        let p2 =
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R2", "1")).unwrap();
+
+        state.arm_wire();
+        assert!(matches!(state.tool, CanvasTool::WireDraw { start: None, .. }));
+        assert!(matches!(
+            state.click_wire(&mut doc, &board, cat, p1).unwrap(),
+            WireClickOutcome::Started(_)
+        ));
+        assert!(matches!(
+            state.click_wire(&mut doc, &board, cat, [112.0, 96.0]).unwrap(),
+            WireClickOutcome::WaypointAdded(_)
+        ));
+        assert!(matches!(
+            state.click_wire(&mut doc, &board, cat, p2).unwrap(),
+            WireClickOutcome::Connected { .. }
+        ));
+        assert_eq!(state.tool, CanvasTool::Select);
+    }
+
+    #[test]
+    fn segment_drag_tool_coalesces_waypoints_and_finishes_to_select() {
+        let cat = catalog();
+        let mut doc = CircuitDocument::new_empty();
+        let mut state = EditorState::default();
+        state.arm_place("generic.resistor");
+        state.place_at(&mut doc, cat, [60.0, 60.0]).unwrap();
+        state.place_at(&mut doc, cat, [160.0, 60.0]).unwrap();
+        state.cancel_tool();
+
+        doc.apply(EditCommand::ConnectPins {
+            from: crate::editor::doc::PinRef::new("R1", "2"),
+            to: crate::editor::doc::PinRef::new("R2", "1"),
+            waypoints: Vec::new(),
+        })
+        .unwrap();
+        let board = crate::editor::wire::route_document(&doc.file).unwrap().schematic;
+        let net_id = doc
+            .file
+            .nets
+            .iter()
+            .find(|n| n.pins.len() == 2)
+            .unwrap()
+            .name()
+            .to_owned();
+        let seg = board
+            .net(&net_id)
+            .unwrap()
+            .route
+            .as_ref()
+            .unwrap()
+            .polylines
+            .iter()
+            .flat_map(|p| p.windows(2))
+            .find(|w| (w[0].y - w[1].y).abs() <= 1e-3 && w[0].distance(w[1]) >= 8.0)
+            .unwrap();
+        let mid = [(seg[0].x + seg[1].x) * 0.5, seg[0].y];
+        let hit =
+            crate::editor::wire::hit_test_wire_segment(&board, mid, crate::editor::wire::WIRE_HIT_RADIUS).unwrap();
+
+        let pos_before = doc.position;
+        state.begin_segment_drag(hit);
+        assert!(matches!(state.tool, CanvasTool::SegmentDrag { .. }));
+        assert!(
+            state
+                .update_segment_drag(&mut doc, &board, [mid[0], mid[1] + 20.0])
+                .unwrap()
+        );
+        assert!(
+            state
+                .update_segment_drag(&mut doc, &board, [mid[0], mid[1] + 32.0])
+                .unwrap()
+        );
+        state.finish_segment_drag();
+        assert_eq!(state.tool, CanvasTool::Select);
+        assert_eq!(doc.position, pos_before + 1);
+    }
+
+    #[test]
+    fn label_tool_places_and_returns_to_select() {
+        let cat = catalog();
+        let mut doc = CircuitDocument::new_empty();
+        let mut state = EditorState::default();
+        state.arm_place("generic.resistor");
+        state.place_at(&mut doc, cat, [60.0, 60.0]).unwrap();
+        state.place_at(&mut doc, cat, [160.0, 60.0]).unwrap();
+        state.cancel_tool();
+
+        doc.apply(EditCommand::ConnectPins {
+            from: crate::editor::doc::PinRef::new("R1", "2"),
+            to: crate::editor::doc::PinRef::new("R2", "1"),
+            waypoints: Vec::new(),
+        })
+        .unwrap();
+        let board = crate::editor::wire::route_document(&doc.file).unwrap().schematic;
+        let p =
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R1", "2")).unwrap();
+
+        state.arm_label("CLK");
+        let res = state.click_label(&mut doc, &board, cat, p).unwrap();
+        assert_eq!(res.net, "CLK");
+        assert_eq!(state.tool, CanvasTool::Select);
     }
 }
