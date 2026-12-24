@@ -881,7 +881,7 @@ fn rotate_pt_around(pt: [f32; 2], centre: [f32; 2], steps: u16) -> [f32; 2] {
     snap_pt([centre[0] + dx, centre[1] + dy])
 }
 
-fn rotate_geometry(body: &mut [f32; 4], pins: &mut [slabvolt_circuit::SchematicPin], steps: u16) {
+pub(crate) fn rotate_geometry(body: &mut [f32; 4], pins: &mut [slabvolt_circuit::SchematicPin], steps: u16) {
     let steps = steps % 4;
     if steps == 0 {
         return;

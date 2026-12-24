@@ -24,7 +24,7 @@ slabvolt-component-api = { workspace = true, optional = true }
 slabvolt-engine = { workspace = true, optional = true }
 slabvolt-components = { workspace = true, optional = true }
 slabvolt-firmware = { workspace = true, optional = true }
-slabvolt-parts = { workspace = true, optional = true }
+slabvolt-parts.workspace = true
 slabvolt-bom = { workspace = true, optional = true }
 slabvolt-soc-esp32c3 = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
@@ -53,7 +53,6 @@ gui = [
     "dep:slabvolt-core",
     "dep:slabvolt-firmware",
     "dep:slabvolt-instruments",
-    "dep:slabvolt-parts",
     "dep:slabvolt-bom",
     "dep:slabvolt-soc-esp32c3",
     "dep:image",

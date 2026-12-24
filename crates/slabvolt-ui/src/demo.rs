@@ -143,6 +143,10 @@ pub struct SlabvoltDemo {
     allow_close: bool,
     /// Last window title pushed to the native viewport (to avoid redundant cmds).
     last_window_title: String,
+    /// Interactive schematic editor state (palette & canvas tool, E2).
+    editor: crate::editor::EditorState,
+    /// Last non-blocking editor canvas/command error (naming the component).
+    editor_error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -246,6 +250,8 @@ impl SlabvoltDemo {
             save_then_continue: None,
             allow_close: false,
             last_window_title: String::new(),
+            editor: crate::editor::EditorState::default(),
+            editor_error: None,
         };
         demo.log_loaded();
         demo
@@ -697,6 +703,9 @@ impl SlabvoltDemo {
         self.doc = fresh;
         self.bom = None;
         self.switch_to(DemoKind::Open);
+        self.editor.palette_open = true;
+        self.editor.cancel_tool();
+        self.editor_error = None;
     }
 
     /// Request the Open circuit... dialog (prompting if dirty).
@@ -881,10 +890,13 @@ impl SlabvoltDemo {
         self.open_error = None;
         self.pending_discard = None;
         self.save_then_continue = None;
+        self.editor.cancel_tool();
+        self.editor_error = None;
         if kind != DemoKind::Open
             && let Ok(file) = crate::session_sim::parsed(kind)
         {
             self.doc = crate::editor::CircuitDocument::from_demo(file.clone());
+            self.editor.palette_open = false;
         }
         self.kind = kind;
         self.rail = crate::session_sim::rail_parts(kind);
@@ -1213,6 +1225,10 @@ impl SlabvoltDemo {
         }
     }
 
+    fn is_editor_active(&self) -> bool {
+        self.kind == DemoKind::Open || !self.doc.is_demo() || self.editor.palette_open
+    }
+
     /// The Classic layout: one scrolling page per demo.
     fn classic_page(
         &mut self,
@@ -1221,6 +1237,14 @@ impl SlabvoltDemo {
         view_snap: &Snapshot,
         view_band: Option<profile::Readback>,
     ) {
+        if self.editor.palette_open {
+            egui::Panel::left("editor_palette_classic")
+                .resizable(true)
+                .default_size(210.0)
+                .min_size(170.0)
+                .max_size(320.0)
+                .show(ui, |ui| crate::editor::ui::show_palette(ui, &mut self.editor));
+        }
         // One page scroll per demo, so a switch starts at the top.
         egui::ScrollArea::vertical()
             .id_salt(("demo-page", self.kind.label()))
@@ -1296,6 +1320,7 @@ impl SlabvoltDemo {
                         bench: self.bench,
                         wires: wires.as_ref(),
                     };
+                    let editor_active = self.is_editor_active();
                     // While pinned, don't feed or update the live Hold
                     // buffer: the plot must stay on the snapshot.
                     let mut frozen_hold = None;
@@ -1304,16 +1329,40 @@ impl SlabvoltDemo {
                     } else {
                         &mut self.held_scope
                     };
-                    instruments(
-                        ui,
-                        view_snap,
-                        self.kind,
-                        &view,
-                        &mut self.time_div,
-                        &mut self.scope_hold,
-                        held,
-                        &self.session,
-                    )
+                    if editor_active {
+                        crate::editor::ui::show_editor_canvas(
+                            ui,
+                            &mut self.doc,
+                            &mut self.editor,
+                            view_snap.supply_status,
+                            &mut self.editor_error,
+                        );
+                        ui.add_space(12.0);
+                        scope_panel(
+                            ui,
+                            view_snap,
+                            self.kind,
+                            &mut self.time_div,
+                            &mut self.scope_hold,
+                            held,
+                            &self.session,
+                        );
+                        SchematicHit {
+                            button: view_snap.button,
+                            probe: None,
+                        }
+                    } else {
+                        instruments(
+                            ui,
+                            view_snap,
+                            self.kind,
+                            &view,
+                            &mut self.time_div,
+                            &mut self.scope_hold,
+                            held,
+                            &self.session,
+                        )
+                    }
                 };
                 self.log_scope_changes(prev, snap);
                 self.apply_hit(hit, snap, view_snap);
@@ -1385,7 +1434,11 @@ impl SlabvoltDemo {
             .show(ui, |ui| {
                 crate::kit::framed(ui, |ui| {
                     ui.set_min_size(ui.available_size());
-                    self.parts_library(ui);
+                    if self.is_editor_active() {
+                        crate::editor::ui::show_palette(ui, &mut self.editor);
+                    } else {
+                        self.parts_library(ui);
+                    }
                 });
             })
             .response
@@ -1482,7 +1535,21 @@ impl SlabvoltDemo {
                                 bench: self.bench,
                                 wires: wires.as_ref(),
                             };
-                            schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
+                            if self.is_editor_active() {
+                                crate::editor::ui::show_editor_canvas(
+                                    ui,
+                                    &mut self.doc,
+                                    &mut self.editor,
+                                    view_snap.supply_status,
+                                    &mut self.editor_error,
+                                );
+                                SchematicHit {
+                                    button: view_snap.button,
+                                    probe: None,
+                                }
+                            } else {
+                                schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
+                            }
                         };
                         self.apply_hit(hit, snap, view_snap);
                         ui.add_space(12.0);
@@ -1589,7 +1656,7 @@ impl SlabvoltDemo {
     /// Handle document keyboard shortcuts (Ctrl+N/O/S/Shift+S/Z/Y/Shift+Z).
     fn handle_document_shortcuts(&mut self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
-        let (new, open, save, save_as, undo, redo) = ctx.input(|i| {
+        let (new, open, save, save_as, undo, redo, rot_cw, rot_ccw, del, dup, esc) = ctx.input(|i| {
             let cmd = i.modifiers.command;
             let shift = i.modifiers.shift;
             (
@@ -1601,6 +1668,11 @@ impl SlabvoltDemo {
                 !typing
                     && ((cmd && !shift && i.key_pressed(egui::Key::Y))
                         || (cmd && shift && i.key_pressed(egui::Key::Z))),
+                !typing && !cmd && !shift && i.key_pressed(egui::Key::R),
+                !typing && !cmd && shift && i.key_pressed(egui::Key::R),
+                !typing && !cmd && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)),
+                !typing && cmd && !shift && i.key_pressed(egui::Key::D),
+                !typing && i.key_pressed(egui::Key::Escape),
             )
         });
         if save_as {
@@ -1615,6 +1687,29 @@ impl SlabvoltDemo {
             self.perform_undo();
         } else if redo {
             self.perform_redo();
+        } else if esc {
+            if self.editor.tool != crate::editor::CanvasTool::Select {
+                self.editor.cancel_tool();
+            } else {
+                self.doc.selection.clear();
+            }
+        } else if rot_cw || rot_ccw {
+            let delta = if rot_ccw { -90 } else { 90 };
+            if !self.editor.rotate_ghost(delta)
+                && self.is_editor_active()
+                && let Err(e) = crate::editor::rotate_selected(&mut self.doc, delta)
+            {
+                self.editor_error = Some(e.to_string());
+            }
+        } else if del && self.is_editor_active() {
+            if let Err(e) = crate::editor::delete_selected(&mut self.doc) {
+                self.editor_error = Some(e.to_string());
+            }
+        } else if dup
+            && self.is_editor_active()
+            && let Err(e) = crate::editor::duplicate_selected(&mut self.doc)
+        {
+            self.editor_error = Some(e.to_string());
         }
     }
 
@@ -1751,6 +1846,13 @@ impl SlabvoltDemo {
             .clicked()
         {
             self.perform_redo();
+        }
+        if ui
+            .selectable_label(self.editor.palette_open, "Parts")
+            .on_hover_text("Toggle the parts palette to place analog and logic parts")
+            .clicked()
+        {
+            self.editor.palette_open = !self.editor.palette_open;
         }
     }
 
