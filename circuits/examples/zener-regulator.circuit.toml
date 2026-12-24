@@ -1,0 +1,102 @@
+format = 1
+
+[circuit]
+name = "5.1 V Zener shunt regulator"
+ground = "gnd"
+description = "A 9 V bench supply feeds a 1N4733A 5.1 V Zener diode through a 220 ohm dropper resistor (R1), holding the regulated node (vreg) near 5.1 V across a 1 kohm load (R2). Try raising or lowering V1 in the Inspector to watch the Zener clamp the output."
+
+[sim]
+max_step = 1e-4
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+at = [40, 80]
+params = { current_limit = 0.5, on = true, series_r = 0.01, volts = 9 }
+
+[component.schematic]
+body = [0, 0, 76, 52]
+pins = [
+  { pin = "+", at = [76, 12], dir = "E" },
+  { pin = "-", at = [76, 40], dir = "E" },
+]
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+at = [176, 68]
+params = { resistance = 220 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "D1"
+part = "onsemi.1n4733a"
+at = [256, 128]
+
+[component.schematic]
+body = [0, 0, 20, 32]
+pins = [
+  { pin = "K", at = [12, 0], dir = "N" },
+  { pin = "A", at = [12, 32], dir = "S" },
+]
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+at = [336, 120]
+params = { resistance = 1000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[symbol]]
+ref = "GND1"
+kind = "ground"
+at = [268, 204]
+body = [0, 0, 24, 12]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+]
+
+[[net]]
+name = "vin"
+kind = "power"
+pins = ["V1.+", "R1.1"]
+
+[[net]]
+name = "vreg"
+kind = "signal"
+pins = ["R1.2", "D1.K", "R2.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "D1.A", "R2.2", "GND1.1"]
+
+[[label]]
+net = "vreg"
+at = [308, 108]
+
+[[probe]]
+name = "Regulated voltage"
+signal = "v(vreg)"
+
+[[probe]]
+name = "Load current"
+signal = "i(R2)"
+
+[[instrument]]
+ref = "XMM1"
+kind = "multimeter"
+mode = "dc_v"
+probes = ["Regulated voltage"]

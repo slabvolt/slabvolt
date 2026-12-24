@@ -1777,6 +1777,171 @@ pub fn show_checks(
     });
 }
 
+/// First-launch welcome and quick-start onboarding window (Editor E7, #170).
+///
+/// Renders cleanly in both Classic (default) and Cyber-Brutalist themes using
+/// the active `theme::palette`: sharp corners, 1 px borders, no shadows or
+/// gradients, and `#ff5a14` accent reserved for the primary action.
+pub fn show_onboarding(
+    ctx: &egui::Context,
+    state: &mut super::onboarding::OnboardingState,
+) -> super::onboarding::OnboardingAction {
+    use super::examples::EXAMPLES;
+    use super::onboarding::{OnboardingAction, QUICK_START_STEPS};
+
+    if !state.open {
+        return OnboardingAction::None;
+    }
+
+    let pal = crate::theme::current(ctx);
+    let accent = Color32::from_rgb(0xff, 0x5a, 0x14);
+    let mut action = OnboardingAction::None;
+    let mut window_open = state.open;
+
+    let frame = egui::Frame::window(&ctx.global_style())
+        .corner_radius(egui::CornerRadius::same(2))
+        .shadow(egui::Shadow::NONE)
+        .stroke(pal.rule)
+        .inner_margin(egui::Margin::same(16));
+
+    egui::Window::new(pal.caps("Welcome to Slabvolt™ 0.2"))
+        .open(&mut window_open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .fixed_size([560.0, 0.0])
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.label(
+                RichText::new(
+                    "Build analog and logic schematics, inspect real SPICE readings as you edit, and check every connection against datasheet ratings.",
+                )
+                .size(12.5),
+            );
+            ui.add_space(10.0);
+
+            // Primary actions row
+            ui.horizontal(|ui| {
+                let new_btn = egui::Button::new(
+                    RichText::new(pal.caps("New blank circuit"))
+                        .monospace()
+                        .strong()
+                        .color(Color32::WHITE),
+                )
+                .fill(accent)
+                .corner_radius(egui::CornerRadius::same(2));
+                if ui.add(new_btn).clicked() {
+                    action = OnboardingAction::NewBlankCircuit;
+                }
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("Open circuit...").monospace())
+                            .corner_radius(egui::CornerRadius::same(2)),
+                    )
+                    .clicked()
+                {
+                    action = OnboardingAction::OpenCircuitFile;
+                }
+            });
+
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(6.0);
+
+            // Four-step quick-start strip
+            ui.label(RichText::new(pal.caps("Quick start")).monospace().size(11.0).strong());
+            ui.add_space(4.0);
+            for step in &QUICK_START_STEPS {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("{}.", step.number))
+                            .monospace()
+                            .strong()
+                            .color(accent),
+                    );
+                    ui.label(RichText::new(step.title).strong().size(12.0));
+                    ui.label(RichText::new("—").weak().size(12.0));
+                    ui.label(RichText::new(step.hint).size(11.5).weak());
+                });
+            }
+
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(6.0);
+
+            // Five bundled editor examples
+            ui.label(
+                RichText::new(pal.caps("Starter examples (edits fork an unsaved copy)"))
+                    .monospace()
+                    .size(11.0)
+                    .strong(),
+            );
+            ui.add_space(6.0);
+            for ex in EXAMPLES {
+                egui::Frame::NONE
+                    .stroke(pal.rule)
+                    .corner_radius(egui::CornerRadius::same(2))
+                    .inner_margin(egui::Margin::symmetric(8, 6))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(ex.title).strong().size(12.0));
+                                    ui.label(
+                                        RichText::new(format!("[{}]", ex.difficulty.label()))
+                                            .monospace()
+                                            .size(10.5)
+                                            .color(pal.data),
+                                    );
+                                });
+                                ui.label(RichText::new(ex.summary).size(11.5).weak());
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui
+                                    .add(
+                                        egui::Button::new(RichText::new("Open").monospace().size(11.0))
+                                            .corner_radius(egui::CornerRadius::same(2)),
+                                    )
+                                    .clicked()
+                                {
+                                    action = OnboardingAction::OpenExample(ex);
+                                }
+                            });
+                        });
+                    });
+                ui.add_space(4.0);
+            }
+
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut state.show_on_startup, "Show this welcome panel on startup");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("Dismiss").monospace())
+                                .corner_radius(egui::CornerRadius::same(2)),
+                        )
+                        .clicked()
+                    {
+                        action = OnboardingAction::Dismiss {
+                            dont_show_again: !state.show_on_startup,
+                        };
+                    }
+                });
+            });
+        });
+
+    if !window_open && matches!(action, OnboardingAction::None) {
+        action = OnboardingAction::Dismiss {
+            dont_show_again: !state.show_on_startup,
+        };
+    }
+
+    action
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,153 @@
+format = 1
+
+[circuit]
+name = "LM358 non-inverting amplifier (x2)"
+ground = "gnd"
+description = "An LM358 dual op-amp powered from 9 V amplifies a 2.09 V divider input (R1 = 33 kohm, R2 = 10 kohm) by 1 + R4/R3 = 2 to about 4.19 V on vout. Channel 2 is wired as a unity-gain follower to ground."
+
+[sim]
+max_step = 1e-4
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+at = [36, 96]
+params = { current_limit = 0.5, on = true, series_r = 0.01, volts = 9 }
+
+[component.schematic]
+body = [0, 0, 76, 52]
+pins = [
+  { pin = "+", at = [76, 12], dir = "E" },
+  { pin = "-", at = [76, 40], dir = "E" },
+]
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+at = [164, 48]
+params = { resistance = 33000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+at = [164, 148]
+params = { resistance = 10000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "U1"
+part = "ti.lm358p"
+at = [248, 56]
+
+[component.schematic]
+body = [0, 0, 104, 160]
+pins = [
+  { pin = "VCC", at = [52, 0], dir = "N" },
+  { pin = "1IN+", at = [0, 48], dir = "W" },
+  { pin = "1IN-", at = [0, 88], dir = "W" },
+  { pin = "2IN+", at = [0, 128], dir = "W" },
+  { pin = "1OUT", at = [104, 64], dir = "E" },
+  { pin = "2IN-", at = [104, 112], dir = "E" },
+  { pin = "2OUT", at = [104, 136], dir = "E" },
+  { pin = "GND", at = [52, 160], dir = "S" },
+]
+
+[[component]]
+ref = "R3"
+part = "generic.resistor"
+at = [428, 164]
+params = { resistance = 10000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "R4"
+part = "generic.resistor"
+at = [428, 48]
+params = { resistance = 10000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[symbol]]
+ref = "GND1"
+kind = "ground"
+at = [300, 252]
+body = [0, 0, 24, 12]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+]
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["V1.+", "R1.1", "U1.VCC"]
+
+[[net]]
+name = "vin"
+kind = "signal"
+pins = ["R1.2", "R2.1", "U1.1IN+"]
+
+[[net]]
+name = "fb"
+kind = "signal"
+pins = ["U1.1IN-", "R4.2", "R3.1"]
+
+[[net]]
+name = "vout"
+kind = "signal"
+pins = ["U1.1OUT", "R4.1"]
+
+[[net]]
+name = "ch2_fb"
+kind = "signal"
+pins = ["U1.2IN-", "U1.2OUT"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "R2.2", "U1.GND", "U1.2IN+", "R3.2", "GND1.1"]
+
+[[label]]
+net = "vin"
+at = [208, 104]
+
+[[label]]
+net = "vout"
+at = [384, 120]
+
+[[probe]]
+name = "Input voltage"
+signal = "v(vin)"
+
+[[probe]]
+name = "Output voltage"
+signal = "v(vout)"
+
+[[instrument]]
+ref = "XMM1"
+kind = "multimeter"
+mode = "dc_v"
+probes = ["Output voltage"]
