@@ -6,8 +6,10 @@
 //! be unit-tested headlessly and reused on `wasm32` or in future crates.
 
 pub mod canvas;
+pub mod checks;
 pub mod doc;
 pub mod inspector;
+pub mod live_sim;
 pub mod palette;
 pub mod synth;
 #[cfg(feature = "gui")]
@@ -18,6 +20,7 @@ pub use canvas::{
     CanvasTool, EditorState, delete_selected, duplicate_selected, hit_test_box, hit_test_box_filtered, hit_test_ref,
     hit_test_ref_filtered, item_world_bounds, rotate_selected,
 };
+pub use checks::{CheckFinding, CheckSeverity, format_solver_error, run_checks, run_checks_with_parts};
 pub use doc::{
     CircuitDocument, DEFAULT_HISTORY_LIMIT, DocError, EditCommand, GRID, History, HistoryEntry, MergeKey, PinRef,
     Selection, snap, snap_pt,
@@ -29,6 +32,7 @@ pub use inspector::{
     select_component_variant, set_component_param_from_str, set_groups, set_item_rotation, set_label_rotation,
     set_symbol_net, update_label,
 };
+pub use live_sim::{EditKind, LIVE_SIM_DEBOUNCE, LiveSimScheduler, LiveSimStatus, SimMode};
 pub use palette::{PaletteCatalog, PaletteCategory, PaletteEntry, PaletteItemKind, catalog};
 pub use synth::{build_component_entry, build_symbol_entry, ref_prefix_from_ref, synthesize_schematic};
 pub use wire::{

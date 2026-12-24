@@ -521,6 +521,162 @@ pub(crate) fn build_session(kind: DemoKind, opts: StartOptions) -> Result<Sessio
     Ok(built.session)
 }
 
+/// Choose a real probe signal for an edited `CircuitFile`: an explicit load
+/// probe if present, else the first LED's current, else the first component's
+/// current, else the ground node voltage. Never invents fake readings.
+fn led_probe_for_file(file: &CircuitFile) -> Result<Signal, String> {
+    if let Some(probe) = file
+        .probes
+        .iter()
+        .find(|p| crate::ne555::LOAD_PROBES.contains(&p.name()))
+        && let Ok(sig) = probe.signal().parse::<Signal>()
+    {
+        return Ok(sig);
+    }
+    if let Some(led) = file
+        .components
+        .iter()
+        .find(|c| crate::pack_symbol::symbol(c.part_id()).is_some_and(|s| s.class == "led"))
+    {
+        return format!("i({})", led.reference())
+            .parse()
+            .map_err(|e| format!("{}: {e}", led.reference()));
+    }
+    if let Some(first) = file.components.first()
+        && let Ok(sig) = format!("i({})", first.reference()).parse::<Signal>()
+    {
+        return Ok(sig);
+    }
+    let gnd = file.circuit.ground.get_ref();
+    format!("v({gnd})")
+        .parse()
+        .map_err(|e| format!("ground probe '{gnd}': {e}"))
+}
+
+fn file_instruments_for_file(
+    file: &CircuitFile,
+    bench: &mut MeasurementService,
+) -> Result<(Vec<FileScope>, Vec<FileMeter>), String> {
+    let (mut scopes, mut meters) = (Vec::new(), Vec::new());
+    for i in &file.instruments {
+        let mut channels = Vec::new();
+        for p in &i.probes {
+            let (name, text) = file
+                .probe(p.get_ref())
+                .map_or((p.get_ref().as_str(), p.get_ref().as_str()), |q| (q.name(), q.signal()));
+            let signal: Signal = text.parse().map_err(|e| format!("{}: {e}", i.reference()))?;
+            channels.push((name.to_owned(), bench.watch_default(signal)));
+        }
+        match i.kind() {
+            "scope" => scopes.push(FileScope {
+                reference: i.reference().to_owned(),
+                channels,
+            }),
+            "multimeter" => {
+                let mode = i
+                    .mode
+                    .as_ref()
+                    .map_or_else(|| "dc_v".to_owned(), |m| m.get_ref().clone());
+                for (probe, channel) in channels {
+                    meters.push(FileMeter {
+                        reference: i.reference().to_owned(),
+                        mode: mode.clone(),
+                        probe,
+                        channel,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok((scopes, meters))
+}
+
+fn led_channels_for_file(
+    file: &CircuitFile,
+    bench: &mut MeasurementService,
+) -> Result<Vec<(String, ChannelId)>, String> {
+    file.components
+        .iter()
+        .filter(|c| crate::pack_symbol::symbol(c.part_id()).is_some_and(|s| s.class == "led"))
+        .map(|c| {
+            let signal: Signal = format!("i({})", c.reference())
+                .parse()
+                .map_err(|e| format!("{}: {e}", c.reference()))?;
+            Ok((c.reference().to_owned(), bench.watch_default(signal)))
+        })
+        .collect()
+}
+
+/// Supply settings read from an arbitrary `CircuitFile`'s `PSU` component.
+pub(crate) fn file_supply_for_doc(file: &CircuitFile) -> SupplySettings {
+    let mut s = SupplySettings::default();
+    let Some(psu) = file.components.iter().find(|c| c.reference() == "PSU") else {
+        return s;
+    };
+    let num = |k: &str| match psu.params.get(k) {
+        Some(ParamValue::Number(x)) => Some(*x),
+        Some(ParamValue::Bool(b)) => Some(if *b { 1.0 } else { 0.0 }),
+        _ => None,
+    };
+    if let Some(v) = num("volts") {
+        s.volts = v;
+    }
+    if let Some(r) = num("series_r") {
+        s.series_r = r;
+    }
+    if let Some(i) = num("current_limit") {
+        s.current_limit = i;
+    }
+    if let Some(on) = num("on") {
+        s.on = on != 0.0;
+    }
+    s.sanitized()
+}
+
+fn build_session_from_doc(
+    kind: DemoKind,
+    file: &CircuitFile,
+    src: &str,
+    base_dir: Option<&Path>,
+    opts: StartOptions,
+) -> Result<Session, String> {
+    let mut work = file.clone();
+    if let Some(s) = opts.supply {
+        let s = s.sanitized();
+        set_param(&mut work, "PSU", "volts", ParamValue::Number(s.volts));
+        set_param(&mut work, "PSU", "series_r", ParamValue::Number(s.series_r));
+        set_param(&mut work, "PSU", "current_limit", ParamValue::Number(s.current_limit));
+        set_param(&mut work, "PSU", "on", ParamValue::Bool(s.on));
+    }
+    if work.components.iter().any(|c| c.reference() == "RV1") {
+        set_param(
+            &mut work,
+            "RV1",
+            "position",
+            ParamValue::Number(opts.position.clamp(0.0, 1.0)),
+        );
+    }
+    let (index, lib) = parts_of(kind)?;
+    let reg = registry(&work, Arc::clone(lib));
+    let has_mcu = work
+        .components
+        .iter()
+        .any(|c| index.get(c.part_id()).is_some_and(|p| p.part.model == "rust:esp32c3"));
+    let built = if let Some(dir) = base_dir {
+        let res = FsResolver::for_file(dir).with_rom("espressif.esp32-c3", C3_ROM);
+        build(src, &work, index, &reg, &res)
+    } else if has_mcu && kind != DemoKind::Open {
+        let res = demos::resolver().with_booted(move |_, _, _| booted(kind));
+        build(src, &work, index, &reg, &res)
+    } else {
+        let res = demos::resolver();
+        build(src, &work, index, &reg, &res)
+    }
+    .map_err(|e| crate::editor::format_solver_error(&e.to_string(), &work))?;
+    Ok(built.session)
+}
+
 /// The sampling loop of a demo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Loop {
@@ -743,6 +899,91 @@ impl SessionSim {
         sim.position = opts.position.clamp(0.0, 1.0);
         sim.supply = opts.supply.unwrap_or_default().sanitized();
         Ok(sim)
+    }
+
+    /// Build and start a live simulation directly from an edited `CircuitFile`
+    /// without leaking memory on every edit (Editor E5, #168).
+    pub(crate) fn start_document(
+        kind: DemoKind,
+        file: &CircuitFile,
+        src: &str,
+        base_dir: Option<&Path>,
+        opts: StartOptions,
+    ) -> Result<Self, String> {
+        let supply = opts.supply.unwrap_or_else(|| file_supply_for_doc(file)).sanitized();
+        let opts = StartOptions {
+            supply: Some(supply),
+            ..opts
+        };
+        let s = build_session_from_doc(kind, file, src, base_dir, opts)?;
+        let has_mcu = file.components.iter().any(|c| c.part_id() == "espressif.esp32-c3");
+        let style = if has_mcu {
+            if kind == DemoKind::Open {
+                Loop::Blink
+            } else {
+                Loop::of(kind)
+            }
+        } else {
+            Loop::Analog
+        };
+        let headroom =
+            crate::trace::checked_event_headroom(opts.event_headroom).unwrap_or(crate::trace::EVENT_HEADROOM);
+        let probe_sig = led_probe_for_file(file)?;
+        let mut meas = MeasurementService::with_event_headroom(SamplePlan::default(), headroom);
+        let led = meas.watch_default(probe_sig.clone());
+        let scope = Scope {
+            channel: led,
+            scale: 1e3,
+            mode: if style == Loop::Pwm {
+                ScopeTrace::PeriodAverage {
+                    high: trace::PWM_EDGE_HIGH,
+                    periods: trace::PWM_AVG_PERIODS,
+                    fallback: PWM_AVG_WINDOW,
+                }
+            } else {
+                ScopeTrace::Raw
+            },
+        };
+        let mut meters = MeasurementService::with_event_headroom(SamplePlan::default(), headroom);
+        let meter_ref = meters.watch_default(probe_sig);
+        let mut settled = MeasurementService::with_event_headroom(SamplePlan::default(), headroom);
+        let psu = PsuReadout::watch(&mut settled, "PSU");
+        let mut bench = MeasurementService::with_event_headroom(SamplePlan::default(), headroom);
+        let (file_scopes, file_meters) = file_instruments_for_file(file, &mut bench)?;
+        let led_glow = led_channels_for_file(file, &mut bench)?;
+        let mut d = Self {
+            kind,
+            s,
+            style,
+            meas,
+            led,
+            scope,
+            meters,
+            meter_ref,
+            settled,
+            psu,
+            next_sample: SimTime::ZERO,
+            closed: false,
+            bounce: BounceSettings::default(),
+            position: opts.position.clamp(0.0, 1.0),
+            supply,
+            supply_status: SupplyStatus::default(),
+            digital: digital_bench(file)?,
+            bench,
+            file_scopes,
+            file_meters,
+            led_glow,
+        };
+        d.record_sample()
+            .map_err(|e| crate::editor::format_solver_error(&e, file))?;
+        if matches!(style, Loop::Blink | Loop::Analog) {
+            d.meas.take_due(d.time());
+        }
+        if style == Loop::Button {
+            d.meas.take_due(d.time());
+            d.next_sample = SimTime::from_secs_f64(d.meas.next_due().max(0.0));
+        }
+        Ok(d)
     }
 
     /// Run an already built `Session` of `kind`.
