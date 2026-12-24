@@ -372,10 +372,102 @@ pub struct BuiltEngine {
     pub ground: String,
 }
 
+/// Result of an unpowered DC test-current resistance measurement.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ResistanceOutcome {
+    /// Measured resistance (Ω).
+    Ohms(f64),
+    /// Exceeded every range or open-circuit voltage compliance (`OL`).
+    OpenCircuit,
+    /// The circuit still carried a live voltage across the probed nets.
+    LiveCircuit {
+        /// Open-circuit voltage seen before injecting test current (V).
+        volts: f64,
+    },
+}
+
 impl BuiltEngine {
     /// Run a DC operating point.
     pub fn operating_point(&mut self) -> Result<OpPoint, String> {
         analysis::operating_point(&mut self.circuit, &analysis::Options::default()).map_err(|e| e.to_string())
+    }
+
+    /// Measure the DC resistance between `net_a` and `net_b` by injecting each
+    /// `(full_scale_ohms, short_circuit_current_amps)` step in `test_plan` through
+    /// a Norton test source with open-circuit compliance `open_circuit_volts`
+    /// (`R_src = V_oc / I_sc`), just as a real DMM's ohms source behaves.
+    pub fn measure_resistance(
+        &mut self,
+        net_a: &str,
+        net_b: &str,
+        test_plan: &[(f64, f64)],
+        open_circuit_volts: f64,
+    ) -> Result<ResistanceOutcome, EngineError> {
+        let va = self
+            .circuit
+            .find_node(net_a)
+            .ok_or_else(|| EngineError::Invariant(format!("no net '{net_a}'")))?;
+        let vb = self
+            .circuit
+            .find_node(net_b)
+            .ok_or_else(|| EngineError::Invariant(format!("no net '{net_b}'")))?;
+        if va == vb {
+            return Ok(ResistanceOutcome::Ohms(0.0));
+        }
+        const PROBE_I: &str = "__ohm_probe_i";
+        const PROBE_R: &str = "__ohm_probe_r";
+        // CurrentSource flows out of `p` into `n`, so `p = vb, n = va` injects +I into `net_a`.
+        self.circuit
+            .add(slabvolt_analog::devices::CurrentSource::new(
+                PROBE_I,
+                vb,
+                va,
+                slabvolt_analog::devices::SourceValue::dc(0.0),
+            ))
+            .map_err(|e| EngineError::Invariant(format!("ohmmeter current source: {e}")))?;
+        self.circuit
+            .add(slabvolt_analog::devices::Resistor::new(PROBE_R, va, vb, 1e12))
+            .map_err(|e| EngineError::Invariant(format!("ohmmeter source resistance: {e}")))?;
+
+        let opts = analysis::Options::default();
+        let node_v = |op: &OpPoint, net: &str, var: slabvolt_analog::Var| -> f64 {
+            if var == slabvolt_analog::GROUND {
+                0.0
+            } else {
+                let v_name = format!("v({net})");
+                op.names
+                    .iter()
+                    .zip(&op.values)
+                    .find(|(n, _)| n.eq_ignore_ascii_case(&v_name) || n.eq_ignore_ascii_case(net))
+                    .map_or(0.0, |(_, &v)| v)
+            }
+        };
+        let op0 = analysis::operating_point(&mut self.circuit, &opts)
+            .map_err(|e| EngineError::Invariant(format!("ohmmeter check: {e}")))?;
+        let v_live = node_v(&op0, net_a, va) - node_v(&op0, net_b, vb);
+        if v_live.abs() > 1e-2 {
+            return Ok(ResistanceOutcome::LiveCircuit { volts: v_live });
+        }
+        for &(full_scale, i_sc) in test_plan {
+            let r_src = open_circuit_volts / i_sc;
+            if let Some(dev) = self.circuit.device_mut(PROBE_I) {
+                dev.set_dc(i_sc);
+            }
+            if let Some(dev) = self.circuit.device_mut(PROBE_R) {
+                dev.set_param("r", r_src);
+            }
+            let op = analysis::operating_point(&mut self.circuit, &opts)
+                .map_err(|e| EngineError::Invariant(format!("ohmmeter solve: {e}")))?;
+            let v = node_v(&op, net_a, va) - node_v(&op, net_b, vb);
+            let i_actual = i_sc - v / r_src;
+            if v.is_finite() && v >= 0.0 && i_actual > 1e-12 * i_sc {
+                let r = v / i_actual;
+                if r <= full_scale {
+                    return Ok(ResistanceOutcome::Ohms(r));
+                }
+            }
+        }
+        Ok(ResistanceOutcome::OpenCircuit)
     }
 
     /// Each component's terminal currents must sum to zero within `tol`.

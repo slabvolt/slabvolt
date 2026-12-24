@@ -66,3 +66,55 @@ fn validate_parts_accepts_the_library() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn runs_ohms_multimeter_instrument_on_circuit_file() {
+    let dir = std::env::temp_dir().join(format!("slabvolt-cli-ohms-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let circuit = dir.join("ohm.circuit.toml");
+    std::fs::write(
+        &circuit,
+        r#"format = 1
+
+[circuit]
+name = "ohm-cli"
+ground = "gnd"
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 330.0 }
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["R1.2"]
+
+[[net]]
+name = "a"
+pins = ["R1.1"]
+
+[[instrument]]
+ref = "XMM1"
+kind = "multimeter"
+profile = "fluke.87v"
+mode = "ohms"
+probes = ["v(a,gnd)"]
+"#,
+    )
+    .unwrap();
+    let parts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../parts");
+    let out = slabvolt()
+        .args(["run"])
+        .arg(&circuit)
+        .args(["--ohms", "--parts"])
+        .arg(&parts)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("XMM1"), "{stdout}");
+    assert!(stdout.contains("330.0"), "{stdout}");
+    assert!(stdout.contains("Fluke 87V"), "{stdout}");
+    std::fs::remove_dir_all(&dir).ok();
+}

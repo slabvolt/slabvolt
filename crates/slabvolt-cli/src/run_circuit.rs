@@ -30,10 +30,12 @@ use std::sync::Arc;
 use slabvolt_analog::Waveforms;
 use slabvolt_circuit::build::{Built, build, corner};
 use slabvolt_circuit::fs::{FsResolver, RomSource, load_parts_dirs, read_circuit};
+use slabvolt_circuit::resistance::{ResistanceReading, measure_resistance};
 use slabvolt_components::analog::{Env, Library};
 use slabvolt_core::{SimTime, Stop};
 use slabvolt_engine::Registry;
-use slabvolt_instruments::{LogicInput, Probeable, Signal, UartDecoder, UartEvent};
+use slabvolt_instruments::profile::{AmpInput, Profile, lookup};
+use slabvolt_instruments::{LogicInput, Probeable, Reading, Signal, UartDecoder, UartEvent};
 use slabvolt_soc_esp32c3::Esp32c3Engine;
 
 /// The pinned ESP32-C3 ROM release (`scripts/fetch-esp-rom-elfs.sh`).
@@ -55,6 +57,8 @@ pub struct Args {
     pub vcd: Option<PathBuf>,
     pub log: Option<PathBuf>,
     pub uart: bool,
+    /// Measure unpowered `mode = "ohms"` multimeter instruments and print their readings.
+    pub ohms: bool,
     /// `--parts` folders, merged (default `parts`).
     pub parts: Vec<PathBuf>,
 }
@@ -92,6 +96,7 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
         vcd: None,
         log: None,
         uart: false,
+        ohms: false,
         parts: Vec::new(),
     };
     let mut it = rest.iter();
@@ -109,6 +114,7 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
             }
             "--parts" => a.parts.push(value("a directory")?.into()),
             "--uart" => a.uart = true,
+            "--ohms" => a.ohms = true,
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
             s => return Err(format!("unexpected argument '{s}'")),
         }
@@ -282,6 +288,12 @@ pub fn run(a: &Args) -> Result<(), String> {
     let parts = load_parts_dirs(&a.parts).map_err(|e| format!("parts library: {e} (use --parts DIR)"))?;
     let reg = registry(&a.parts, &file)?;
     let res = FsResolver::for_file(&a.file).with_rom("espressif.esp32-c3", C3_ROM);
+    if a.ohms {
+        run_ohms(&src, &file, &parts, &reg, &res)?;
+        if a.out.is_none() && a.vcd.is_none() && a.log.is_none() && !a.uart {
+            return Ok(());
+        }
+    }
     let mut b = build(&src, &file, &parts, &reg, &res).map_err(|e| e.with_path(&a.file).to_string())?;
 
     let names = signals(&b.file);
@@ -369,7 +381,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     let waves = Waveforms::from_columns("time", x, names, columns);
     match &a.out {
         Some(p) => write(p, |w| waves.write_csv(w))?,
-        None if !a.uart => waves.write_csv(&mut io::stdout().lock()).map_err(|e| e.to_string())?,
+        None if !a.uart && !a.ohms => waves.write_csv(&mut io::stdout().lock()).map_err(|e| e.to_string())?,
         None => {}
     }
     if let Some(p) = &a.vcd {
@@ -479,4 +491,65 @@ fn uart_consoles(file: &slabvolt_circuit::CircuitFile) -> Result<Vec<UartConsole
         });
     }
     Ok(out)
+}
+
+/// Measure every `[[instrument]]` with `kind = "multimeter"` and `mode = "ohms"`.
+fn run_ohms(
+    src: &str,
+    file: &slabvolt_circuit::CircuitFile,
+    parts: &slabvolt_circuit::library::PartsIndex,
+    reg: &Registry,
+    res: &dyn slabvolt_circuit::library::Resolver,
+) -> Result<(), String> {
+    let ground = file.circuit.ground.get_ref().as_str();
+    let mut out = io::stdout().lock();
+    let mut found = false;
+    for i in file
+        .instruments
+        .iter()
+        .filter(|i| i.kind() == "multimeter" && i.mode() == Some("ohms"))
+    {
+        found = true;
+        let probe = i
+            .probes
+            .first()
+            .ok_or_else(|| format!("{}: ohms multimeter needs a probe", i.reference()))?
+            .get_ref();
+        let text = file.probe(probe).map_or(probe.as_str(), |q| q.signal());
+        let sig: Signal = text
+            .parse()
+            .map_err(|e| format!("{}: invalid probe '{text}': {e}", i.reference()))?;
+        let (net_a, net_b) = match &sig {
+            Signal::NetVolts(n) => (n.as_str(), ground),
+            Signal::DiffVolts(a, b) => (a.as_str(), b.as_str()),
+            _ => {
+                return Err(format!(
+                    "{}: ohms mode needs a voltage probe v(net) or v(a,b), got '{sig}'",
+                    i.reference()
+                ));
+            }
+        };
+        let profile = match lookup(i.profile()) {
+            Some(Profile::Dmm(d)) => Some(d),
+            _ => None,
+        };
+        let reading =
+            measure_resistance(src, file, parts, reg, res, net_a, net_b, profile).map_err(|e| e.to_string())?;
+        let formatted = match reading {
+            ResistanceReading::Ohms(r) => match profile {
+                Some(p) => Reading::Ohms(r)
+                    .on(p, AmpInput::Milli)
+                    .map_or_else(|| Reading::Ohms(r).display(), |d| d.to_string()),
+                None => Reading::Ohms(r).display(),
+            },
+            ResistanceReading::OpenCircuit => "OL".into(),
+            ResistanceReading::LiveCircuit { volts } => format!("live circuit ({volts:.3} V)"),
+        };
+        let label = profile.map_or("ideal", |p| p.name.as_str());
+        writeln!(out, "{} ({sig}, {label}): {formatted}", i.reference()).map_err(|e| e.to_string())?;
+    }
+    if !found {
+        return Err("no [[instrument]] with kind = 'multimeter' and mode = 'ohms' in circuit".into());
+    }
+    Ok(())
 }

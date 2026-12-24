@@ -107,6 +107,8 @@ mod tests {
         };
         assert_eq!(b.meter_text(&amps), "22.98 \u{b1} 0.09 mA");
         assert_eq!(b.meter_text(&Reading::Volts(2000.0)), "OL (1000 V)");
+        assert_eq!(b.meter_text(&Reading::Ohms(330.0)), "330.0 \u{b1} 0.9 \u{3a9}");
+        assert_eq!(b.meter_text(&Reading::Ohms(f64::INFINITY)), "OL (50.00 M\u{3a9})");
         assert_eq!(b.meter_text(&Reading::Missing), "\u{2014}");
         // 2 mA/div: 0.08 mA per code; 1.23 mA -> 15 codes = 1.20 mA.
         let mut t = vec![(0.0, 1.23), (1.0, 100.0)];

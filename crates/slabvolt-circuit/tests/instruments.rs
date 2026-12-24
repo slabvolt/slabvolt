@@ -146,9 +146,9 @@ fn structural_instrument_errors_point_at_the_value() {
             "needs a mode",
         ),
         (
-            &["kind = \"multimeter\"", "mode = \"ohms\"", "probes = [\"Rail\"]"],
-            "\"ohms\"",
-            "unknown multimeter mode 'ohms'",
+            &["kind = \"multimeter\"", "mode = \"ac_v\"", "probes = [\"Rail\"]"],
+            "\"ac_v\"",
+            "unknown multimeter mode 'ac_v'",
         ),
         (
             &["kind = \"scope\"", "mode = \"dc_v\"", "probes = [\"Rail\"]"],

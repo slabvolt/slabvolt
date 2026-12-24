@@ -51,6 +51,8 @@ pub struct EngineConfig {
     pub ic: BTreeMap<String, f64>,
     /// Keep every accepted point (for plots and tests).
     pub record: bool,
+    /// Initial simulation time (s); non-zero when resuming after mid-run re-elaboration.
+    pub start_time: f64,
 }
 
 impl Default for EngineConfig {
@@ -62,6 +64,7 @@ impl Default for EngineConfig {
             uic: false,
             ic: BTreeMap::new(),
             record: false,
+            start_time: 0.0,
         }
     }
 }
@@ -157,10 +160,11 @@ impl AnalogEngine {
             uic: cfg.uic,
             ic: cfg.ic.clone(),
         };
-        let st = Stepper::start(&mut ckt, &opts, &req, f64::INFINITY)?;
+        let t0 = cfg.start_time.max(0.0);
+        let st = Stepper::start_at(&mut ckt, &opts, &req, f64::INFINITY, t0)?;
         let rec = cfg.record.then(|| {
             let mut w = Waveforms::new(&ckt, "time".into());
-            w.push(&ckt, 0.0, &st.x);
+            w.push(&ckt, t0, &st.x);
             w
         });
         Ok(Self {
@@ -168,7 +172,7 @@ impl AnalogEngine {
             ckt,
             opts,
             st,
-            time: SimTime::ZERO,
+            time: SimTime::from_secs_f64(t0),
             resolution: cfg.resolution,
             watches: Vec::new(),
             active_watches: Vec::new(),
@@ -183,6 +187,18 @@ impl AnalogEngine {
     /// The circuit (read-only; change parameters through [`Self::set`]).
     pub fn circuit(&self) -> &Circuit {
         &self.ckt
+    }
+
+    /// Snapshot every unknown (node voltages, device-internal nodes such as
+    /// capacitor ESR/ESL nodes, and branch currents) for mid-run re-elaboration `ic`.
+    pub fn node_voltages(&self) -> BTreeMap<String, f64> {
+        self.ckt
+            .vars()
+            .iter()
+            .enumerate()
+            .skip(1)
+            .map(|(i, info)| (info.name.clone(), self.st.x[i]))
+            .collect()
     }
 
     /// A node voltage `v(n)` (or bare node name) or branch current `i(x)`

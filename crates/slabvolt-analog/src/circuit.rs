@@ -375,6 +375,11 @@ impl Circuit {
         self.node_names.get(&name.to_ascii_lowercase()).copied()
     }
 
+    /// Every named node and its variable index (including ground aliases).
+    pub fn node_names(&self) -> impl Iterator<Item = (&str, Var)> {
+        self.node_names.iter().map(|(k, &v)| (k.as_str(), v))
+    }
+
     /// Add a device. Names must be unique.
     pub fn add(&mut self, device: impl Device + 'static) -> Result<(), CircuitError> {
         self.add_boxed(Box::new(device))
