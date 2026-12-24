@@ -260,6 +260,13 @@ pub enum EditCommand {
         /// Optional explicit net name to bind the symbol's pin to.
         net: Option<String>,
     },
+    /// Change a `power` symbol's target net name and rebind its pin.
+    SetSymbolNet {
+        /// Target power symbol reference.
+        refdes: String,
+        /// New power net name (e.g. `"+3V3"`, `"+5V"`, `"VCC"`).
+        net: String,
+    },
     /// Update `[circuit]` metadata (name and/or description).
     SetCircuitMeta {
         /// Optional new display name.
@@ -338,6 +345,7 @@ impl EditCommand {
                 }
             }
             EditCommand::PlaceSymbol { entry, .. } => format!("Place {}", entry.reference()),
+            EditCommand::SetSymbolNet { refdes, net } => format!("Set {refdes} net to {net}"),
             EditCommand::SetCircuitMeta { .. } => "Edit circuit info".to_owned(),
             EditCommand::Batch { label, .. } => label.clone(),
         }
@@ -1449,6 +1457,59 @@ fn execute_command(file: &mut CircuitFile, cmd: &EditCommand) -> Result<(), DocE
                 }
             }
             ensure_unwired_pins_have_nets(file, &refdes);
+            Ok(())
+        }
+        EditCommand::SetSymbolNet { refdes, net } => {
+            let trimmed = net.trim();
+            if trimmed.is_empty() {
+                return Err(DocError::Invalid(format!("{refdes}: power net name must not be empty")));
+            }
+            let Some(sym) = file
+                .symbols
+                .iter_mut()
+                .find(|s| s.reference().eq_ignore_ascii_case(refdes))
+            else {
+                return Err(DocError::NotFound(format!("unknown symbol '{refdes}'")));
+            };
+            if sym.kind.get_ref().as_str() != "power" {
+                return Err(DocError::Invalid(format!(
+                    "{}: only power symbols can change their target net",
+                    sym.reference()
+                )));
+            }
+            let sym_ref = sym.reference().to_owned();
+            let first_pin = sym.pins.first().map(|p| p.pin.get_ref().clone());
+            sym.net = Some(trimmed.to_owned());
+
+            if let Some(pin_name) = first_pin {
+                let terminal = format!("{sym_ref}.{pin_name}");
+                let ground_name = file.circuit.ground.get_ref().clone();
+                // Detach from any previous net (pruning empty non-ground nets)
+                for n in &mut file.nets {
+                    n.pins.retain(|p| !p.get_ref().eq_ignore_ascii_case(&terminal));
+                }
+                file.nets
+                    .retain(|n| !n.pins.is_empty() || n.name().eq_ignore_ascii_case(&ground_name));
+                // Attach to target net, creating it as a Power net if absent
+                if let Some(existing) = file.nets.iter_mut().find(|n| n.name().eq_ignore_ascii_case(trimmed)) {
+                    if !existing
+                        .pins
+                        .iter()
+                        .any(|p| p.get_ref().eq_ignore_ascii_case(&terminal))
+                    {
+                        existing.pins.push(spanned(terminal));
+                    }
+                } else {
+                    file.nets.push(NetEntry {
+                        name: spanned(trimmed.to_owned()),
+                        label: None,
+                        label_hidden: false,
+                        kind: NetKind::Power,
+                        pins: vec![spanned(terminal)],
+                        waypoints: Vec::new(),
+                    });
+                }
+            }
             Ok(())
         }
         EditCommand::SetCircuitMeta { name, description } => {

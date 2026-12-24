@@ -1245,6 +1245,25 @@ impl SlabvoltDemo {
                 .max_size(320.0)
                 .show(ui, |ui| crate::editor::ui::show_palette(ui, &mut self.editor));
         }
+        if self.is_editor_active() {
+            egui::Panel::right("editor_inspector_classic")
+                .resizable(true)
+                .default_size(250.0)
+                .min_size(210.0)
+                .max_size(340.0)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("editor_inspector_classic_scroll")
+                        .show(ui, |ui| {
+                            crate::editor::ui::show_inspector(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                &mut self.editor_error,
+                            );
+                        });
+                });
+        }
         // One page scroll per demo, so a switch starts at the top.
         egui::ScrollArea::vertical()
             .id_salt(("demo-page", self.kind.label()))
@@ -1469,6 +1488,15 @@ impl SlabvoltDemo {
                 egui::ScrollArea::vertical()
                     .id_salt(("dash-right", self.kind.label()))
                     .show(ui, |ui| {
+                        if self.is_editor_active() {
+                            crate::editor::ui::show_inspector(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                &mut self.editor_error,
+                            );
+                            ui.add_space(DASH_GAP);
+                        }
                         let live = if view_snap.playing {
                             pal.ok
                         } else {
@@ -2346,8 +2374,12 @@ impl SlabvoltDemo {
     /// The dashboard's BOM, from the current demo's circuit file and the
     /// bundled part library, with a tick box per line (this session only).
     fn bom_panel(&mut self, ui: &mut Ui) {
-        if self.bom.as_ref().map(|b| b.kind) != Some(self.kind) {
-            self.bom = Some(if self.kind == DemoKind::Open {
+        let live_rev = self.is_editor_active().then_some(self.doc.revision);
+        let stale = self.bom.as_ref().map(|b| (b.kind, b.doc_revision)) != Some((self.kind, live_rev));
+        if stale {
+            self.bom = Some(if let Some(rev) = live_rev {
+                BomView::from_document(self.kind, &self.doc.file, rev)
+            } else if self.kind == DemoKind::Open {
                 BomView::opened(self.kind)
             } else {
                 BomView::build(self.kind)
@@ -2514,6 +2546,7 @@ impl BomView {
     fn opened(kind: DemoKind) -> Self {
         Self {
             kind,
+            doc_revision: None,
             rows: Vec::new(),
             ticked: Vec::new(),
             notes: vec![format!(
@@ -2537,6 +2570,7 @@ struct BomRow {
 /// The current demo's BOM for the dashboard.
 struct BomView {
     kind: DemoKind,
+    doc_revision: Option<u64>,
     rows: Vec<BomRow>,
     ticked: Vec<bool>,
     /// Parts left off, each naming its component (for example
@@ -2548,11 +2582,62 @@ struct BomView {
 }
 
 impl BomView {
+    /// Build live from the editable `CircuitFile` and the editor's bundled parts catalog.
+    fn from_document(kind: DemoKind, file: &slabvolt_circuit::CircuitFile, revision: u64) -> Self {
+        let lib = match slabvolt_circuit::demos::parts() {
+            Ok(p) => p,
+            Err(e) => {
+                return Self {
+                    kind,
+                    doc_revision: Some(revision),
+                    rows: Vec::new(),
+                    ticked: Vec::new(),
+                    notes: vec![format!("Part library: {e}")],
+                    total: String::new(),
+                    csv: String::new(),
+                };
+            }
+        };
+        let (bom, errors) = slabvolt_circuit::bom::bom_lenient(file, &lib);
+        let notes = errors.iter().map(ToString::to_string).collect();
+        let csv = bom.to_csv();
+        let priced = bom.lines.iter().filter(|l| l.unit_price_zar_cents.is_some()).count();
+        let total = format!(
+            "{} ({priced} of {} lines priced)",
+            slabvolt_bom::Bom::format_zar(bom.total_zar_cents()),
+            bom.lines.len()
+        );
+        let rows: Vec<BomRow> = bom
+            .lines
+            .into_iter()
+            .map(|l| BomRow {
+                references: l.references.join(", "),
+                price: l
+                    .unit_price_zar_cents
+                    .map(|p| slabvolt_bom::Bom::format_zar(p * u64::from(l.quantity)))
+                    .unwrap_or_else(|| "\u{2014}".to_owned()),
+                mpn: l.mpn,
+                quantity: l.quantity,
+            })
+            .collect();
+        let ticked = vec![false; rows.len()];
+        Self {
+            kind,
+            doc_revision: Some(revision),
+            rows,
+            ticked,
+            notes,
+            total,
+            csv,
+        }
+    }
+
     /// Build from the demo's circuit file and the bundled part library.
     /// Bench instruments (the PSU) are not bought for the board.
     fn build(kind: DemoKind) -> Self {
         let mut view = Self {
             kind,
+            doc_revision: None,
             rows: Vec::new(),
             ticked: Vec::new(),
             notes: Vec::new(),

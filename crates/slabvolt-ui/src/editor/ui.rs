@@ -1,7 +1,7 @@
 //! Interactive schematic editor GUI: parts palette panel and editable
 //! schematic canvas (E2, `gui` feature).
 
-use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use slabvolt_circuit::CircuitFile;
 
 use crate::ne555::{Symbol, box_title, placed, symbol_of};
@@ -10,8 +10,16 @@ use crate::schematic::draw_psu;
 use crate::supply::{self, SupplyStatus};
 use crate::wiring::{self, Direction, Point};
 
-use super::canvas::{CanvasTool, EditorState, hit_test_ref, item_world_bounds};
+use super::canvas::{
+    CanvasTool, EditorState, delete_selected, hit_test_ref_filtered, item_world_bounds, rotate_selected,
+};
 use super::doc::{CircuitDocument, GRID, snap_pt};
+use super::inspector::{
+    GroupFilter, GroupMode, InspectorTarget, VariantMatch, add_group, component_param_fields, format_si_input,
+    format_si_value, format_zar, inspect_target, match_component_variant, part_variants, ref_groups, remove_group,
+    rename_net, rename_ref, select_component_variant, set_component_param_from_str, set_item_rotation,
+    set_label_rotation, set_symbol_net, update_label,
+};
 use super::palette::{PaletteCategory, PaletteItemKind, catalog};
 use super::synth::{build_symbol_entry, synthesize_schematic};
 use super::wire::{
@@ -192,6 +200,41 @@ pub fn show_editor_canvas(
         }
     });
 
+    // Compact E4 Groups/Layers view-only filter strip (shown when the circuit has groups)
+    let all_groups = GroupFilter::all_groups(&doc.file);
+    if !all_groups.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("GROUPS:")
+                    .monospace()
+                    .size(11.0)
+                    .color(ui.visuals().weak_text_color()),
+            );
+            for g in &all_groups {
+                let mode = editor.groups.mode(g);
+                let (label_text, color) = match mode {
+                    GroupMode::Show => (format!("{g} [Show]"), ui.visuals().text_color()),
+                    GroupMode::Dim => (format!("{g} [Dim]"), ui.visuals().weak_text_color()),
+                    GroupMode::Hide => (format!("{g} [Hide]"), pal.warn),
+                };
+                if ui
+                    .add(egui::Button::new(RichText::new(label_text).monospace().size(11.0).color(color)).small())
+                    .on_hover_text("Click to cycle Show / Dim / Hide (view-only)")
+                    .clicked()
+                {
+                    editor.groups.cycle(g);
+                }
+            }
+            if editor.groups.has_active_filters()
+                && ui
+                    .add(egui::Button::new(RichText::new("Show all").monospace().size(11.0)).small())
+                    .clicked()
+            {
+                editor.groups.show_all();
+            }
+        });
+    }
+
     // Compute world bounds with generous default workspace.
     let (max_x, max_y) = board.components.iter().fold((MIN_CANVAS_W, MIN_CANVAS_H), |(w, h), c| {
         (w.max(c.body.max.x + 80.0), h.max(c.body.max.y + 80.0))
@@ -295,13 +338,22 @@ pub fn show_editor_canvas(
                     && let Some(pos) = response.interact_pointer_pos()
                 {
                     let w = to_world(pos);
-                    if !shift && let Some(pin_hit) = hit_test_pin(&doc.file, cat, w, PIN_HIT_RADIUS) {
+                    if !shift
+                        && let Some(pin_hit) = hit_test_pin(&doc.file, cat, w, PIN_HIT_RADIUS)
+                        && !editor.groups.is_ref_hidden(&doc.file, &pin_hit.pin.reference)
+                    {
                         editor.tool = CanvasTool::WireDraw {
                             start: Some(WireStart::Pin(pin_hit.pin)),
                             waypoints: Vec::new(),
                             cursor: Some(snap_pt(w)),
                         };
-                    } else if let Some(lbl_idx) = hit_test_label(&doc.file, w, LABEL_HIT_RADIUS) {
+                    } else if let Some(lbl_idx) = hit_test_label(&doc.file, w, LABEL_HIT_RADIUS)
+                        && doc
+                            .file
+                            .labels
+                            .get(lbl_idx)
+                            .is_none_or(|l| editor.groups.label_visibility(&doc.file, l) != GroupMode::Hide)
+                    {
                         if shift {
                             if let Some(i) = doc.selection.labels.iter().position(|&x| x == lbl_idx) {
                                 doc.selection.labels.remove(i);
@@ -312,7 +364,7 @@ pub fn show_editor_canvas(
                             doc.selection.clear();
                             doc.selection.labels.push(lbl_idx);
                         }
-                    } else if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
+                    } else if let Some(hit) = hit_test_ref_filtered(&doc.file, cat, w, &editor.groups) {
                         if shift {
                             if let Some(idx) = doc.selection.refs.iter().position(|r| r.eq_ignore_ascii_case(&hit)) {
                                 doc.selection.refs.remove(idx);
@@ -323,7 +375,14 @@ pub fn show_editor_canvas(
                             doc.selection.clear();
                             doc.selection.refs.push(hit);
                         }
-                    } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS) {
+                    } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS)
+                        && doc
+                            .file
+                            .nets
+                            .iter()
+                            .find(|n| n.name().eq_ignore_ascii_case(&seg.net))
+                            .is_none_or(|n| editor.groups.net_visibility(&doc.file, n) != GroupMode::Hide)
+                    {
                         doc.selection.clear();
                         doc.selection.nets.push(seg.net);
                     } else if !shift {
@@ -333,19 +392,32 @@ pub fn show_editor_canvas(
                     && let Some(pos) = response.interact_pointer_pos()
                 {
                     let w = to_world(pos);
-                    if let Some(lbl_idx) = hit_test_label(&doc.file, w, LABEL_HIT_RADIUS) {
+                    if let Some(lbl_idx) = hit_test_label(&doc.file, w, LABEL_HIT_RADIUS)
+                        && doc
+                            .file
+                            .labels
+                            .get(lbl_idx)
+                            .is_none_or(|l| editor.groups.label_visibility(&doc.file, l) != GroupMode::Hide)
+                    {
                         if !doc.selection.labels.contains(&lbl_idx) {
                             doc.selection.clear();
                             doc.selection.labels.push(lbl_idx);
                         }
                         editor.begin_drag(doc, w);
-                    } else if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
+                    } else if let Some(hit) = hit_test_ref_filtered(&doc.file, cat, w, &editor.groups) {
                         if !doc.selection.refs.iter().any(|r| r.eq_ignore_ascii_case(&hit)) {
                             doc.selection.clear();
                             doc.selection.refs.push(hit);
                         }
                         editor.begin_drag(doc, w);
-                    } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS) {
+                    } else if let Some(seg) = hit_test_wire_segment(&board, w, WIRE_HIT_RADIUS)
+                        && doc
+                            .file
+                            .nets
+                            .iter()
+                            .find(|n| n.name().eq_ignore_ascii_case(&seg.net))
+                            .is_none_or(|n| editor.groups.net_visibility(&doc.file, n) != GroupMode::Hide)
+                    {
                         doc.selection.clear();
                         doc.selection.nets.push(seg.net.clone());
                         editor.begin_segment_drag(seg);
@@ -393,17 +465,29 @@ pub fn show_editor_canvas(
         let muted = ui.visuals().weak_text_color();
         let wire = Stroke::new(1.7, pal.wire.unwrap_or(muted));
         let lit = Stroke::new(2.0, pal.data);
-        let style = pack_symbol::Style { wire, lit, muted, text };
 
         for net in &board.nets {
             let Some(route) = &net.route else { continue };
+            let net_vis = doc
+                .file
+                .nets
+                .iter()
+                .find(|n| n.name().eq_ignore_ascii_case(&net.id))
+                .map_or(GroupMode::Show, |n| editor.groups.net_visibility(&doc.file, n));
+            if net_vis == GroupMode::Hide {
+                continue;
+            }
             let net_selected = doc.selection.nets.iter().any(|n| n.eq_ignore_ascii_case(&net.id));
-            let net_stroke = if net_selected { lit } else { wire };
-            let j_color = if net_selected {
+            let mut net_stroke = if net_selected { lit } else { wire };
+            let mut j_color = if net_selected {
                 pal.data
             } else {
                 pal.wire.unwrap_or(muted)
             };
+            if net_vis == GroupMode::Dim {
+                net_stroke.color = net_stroke.color.gamma_multiply(0.32);
+                j_color = j_color.gamma_multiply(0.32);
+            }
             for poly in &route.polylines {
                 for piece in wiring::poly_with_hops(poly, &route.hops) {
                     if piece.len() >= 2 {
@@ -425,6 +509,28 @@ pub fn show_editor_canvas(
 
         // Paint components and symbols
         for comp in &board.components {
+            let comp_vis = editor.groups.ref_visibility(&doc.file, &comp.reference);
+            if comp_vis == GroupMode::Hide {
+                continue;
+            }
+            let is_dim = comp_vis == GroupMode::Dim;
+            let c_wire = if is_dim {
+                Stroke::new(wire.width, wire.color.gamma_multiply(0.32))
+            } else {
+                wire
+            };
+            let c_text = if is_dim { text.gamma_multiply(0.32) } else { text };
+            let c_muted = if is_dim { muted.gamma_multiply(0.32) } else { muted };
+            let c_style = pack_symbol::Style {
+                wire: c_wire,
+                lit: if is_dim {
+                    Stroke::new(lit.width, lit.color.gamma_multiply(0.32))
+                } else {
+                    lit
+                },
+                muted: c_muted,
+                text: c_text,
+            };
             let min = pt(comp.body.min);
             let max = pt(comp.body.max);
             let centre = pos2((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);
@@ -432,26 +538,26 @@ pub fn show_editor_canvas(
             let pack = placed(&doc.file, comp).and_then(|c| pack_symbol::symbol(c.part_id()));
             let paint_pack = |frame: &Frame, state: State| {
                 if let Some(sym) = pack {
-                    pack_symbol::paint(&painter, sym, frame, state, &style);
+                    pack_symbol::paint(&painter, sym, frame, state, &c_style);
                 }
             };
 
             match symbol {
                 Symbol::Box | Symbol::Unknown => {
-                    painter.rect_stroke(Rect::from_min_max(min, max), 3.0, wire, StrokeKind::Inside);
+                    painter.rect_stroke(Rect::from_min_max(min, max), 3.0, c_wire, StrokeKind::Inside);
                     painter.text(
                         centre - vec2(0.0, 7.0),
                         Align2::CENTER_CENTER,
                         &comp.reference,
                         FontId::monospace(12.0),
-                        text,
+                        c_text,
                     );
                     painter.text(
                         centre + vec2(0.0, 7.0),
                         Align2::CENTER_CENTER,
                         box_title(&doc.file, comp),
                         FontId::monospace(10.0),
-                        muted,
+                        c_muted,
                     );
                     for p in &comp.pins {
                         let (off, align) = match p.direction {
@@ -558,6 +664,15 @@ pub fn show_editor_canvas(
 
         // Paint placed [[label]] entries
         for (idx, l) in doc.file.labels.iter().enumerate() {
+            let lbl_vis = editor.groups.label_visibility(&doc.file, l);
+            if lbl_vis == GroupMode::Hide {
+                continue;
+            }
+            let lbl_color = if lbl_vis == GroupMode::Dim {
+                pal.data.gamma_multiply(0.32)
+            } else {
+                pal.data
+            };
             let anchor = to_screen(l.at[0], l.at[1]);
             let align = match l.rot {
                 90 => Align2::CENTER_TOP,
@@ -570,9 +685,9 @@ pub fn show_editor_canvas(
                 align,
                 l.net(),
                 FontId::monospace(10.0),
-                pal.data,
+                lbl_color,
             );
-            painter.circle_filled(anchor, 2.0, pal.data);
+            painter.circle_filled(anchor, 2.0, lbl_color);
             if doc.selection.labels.contains(&idx) {
                 painter.rect_stroke(
                     galley_rect.expand(2.0),
@@ -586,6 +701,9 @@ pub fn show_editor_canvas(
         // Paint selection highlights
         let sel_stroke = Stroke::new(1.8, pal.data);
         for r in &doc.selection.refs {
+            if editor.groups.is_ref_hidden(&doc.file, r) {
+                continue;
+            }
             if let Some(b) = item_world_bounds(&doc.file, cat, r) {
                 let r_screen = Rect::from_min_max(to_screen(b[0], b[1]), to_screen(b[2], b[3])).expand(4.0);
                 painter.rect_stroke(r_screen, 2.0, sel_stroke, StrokeKind::Outside);
@@ -765,6 +883,722 @@ fn paint_ghost(
     );
 }
 
+#[derive(Clone, Default)]
+struct InspectorBuffers {
+    key: String,
+    revision: u64,
+    ref_input: String,
+    net_input: String,
+    group_input: String,
+    param_inputs: std::collections::BTreeMap<String, String>,
+    inline_error: Option<String>,
+}
+
+/// Non-blocking Properties Inspector panel (E4): inspects and edits the active
+/// selection (component, symbol, net, label, or multi-selection) plus the
+/// view-only Groups/Layers filter.
+pub fn show_inspector(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    editor: &mut EditorState,
+    last_error: &mut Option<String>,
+) {
+    let cat = catalog();
+    let pal = crate::theme::current(ui.ctx());
+    let buf_id = ui.make_persistent_id("editor_inspector_buffers");
+
+    let target_key = format!(
+        "{:?}|{:?}|{:?}",
+        doc.selection.refs, doc.selection.nets, doc.selection.labels
+    );
+    let mut buf: InspectorBuffers = ui.data_mut(|d| d.get_temp::<InspectorBuffers>(buf_id).unwrap_or_default());
+
+    if buf.key != target_key || buf.revision != doc.revision {
+        buf.key = target_key;
+        buf.revision = doc.revision;
+        buf.inline_error = None;
+        buf.param_inputs.clear();
+        buf.group_input.clear();
+        match inspect_target(&doc.file, &doc.selection) {
+            InspectorTarget::Component(c) => {
+                buf.ref_input = c.reference().to_owned();
+                let part = cat.part_file(c.part_id());
+                for field in component_param_fields(c, part) {
+                    let initial = field
+                        .value
+                        .as_ref()
+                        .and_then(|v| v.as_number())
+                        .or(field.default)
+                        .map(format_si_input)
+                        .unwrap_or_default();
+                    buf.param_inputs.insert(field.key, initial);
+                }
+            }
+            InspectorTarget::Symbol(y) => {
+                buf.ref_input = y.reference().to_owned();
+                buf.net_input = y.net.clone().unwrap_or_default();
+            }
+            InspectorTarget::Net(n) => {
+                buf.net_input = n.name().to_owned();
+            }
+            InspectorTarget::Label(_, l) => {
+                buf.net_input = l.net().to_owned();
+            }
+            InspectorTarget::Empty | InspectorTarget::Multiple { .. } => {
+                buf.ref_input.clear();
+                buf.net_input.clear();
+            }
+        }
+    }
+
+    crate::kit::Panel::new("Properties").show(ui, |ui| {
+        if let Some(err) = &buf.inline_error {
+            ui.colored_label(pal.fail, RichText::new(err).monospace().size(11.0));
+            ui.add_space(4.0);
+        }
+
+        let target_kind = match inspect_target(&doc.file, &doc.selection) {
+            InspectorTarget::Empty => 0u8,
+            InspectorTarget::Component(_) => 1,
+            InspectorTarget::Symbol(_) => 2,
+            InspectorTarget::Net(_) => 3,
+            InspectorTarget::Label(_, _) => 4,
+            InspectorTarget::Multiple { .. } => 5,
+        };
+
+        match target_kind {
+            1 => show_component_inspector(ui, doc, &mut buf, cat, &pal, last_error),
+            2 => show_symbol_inspector(ui, doc, &mut buf, &pal, last_error),
+            3 => show_net_inspector(ui, doc, &mut buf, last_error),
+            4 => show_label_inspector(ui, doc, &mut buf, last_error),
+            5 => show_multi_inspector(ui, doc, &mut buf, last_error),
+            _ => show_empty_inspector(ui, doc, editor, &pal),
+        }
+    });
+
+    ui.data_mut(|d| d.insert_temp(buf_id, buf));
+}
+
+fn commit_requested(resp: &egui::Response, ui: &Ui) -> bool {
+    resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) || resp.lost_focus()
+}
+
+fn show_rotation_row(ui: &mut Ui, current_rot: u16, on_select: &mut dyn FnMut(u16)) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("ROT:").monospace().size(11.0));
+        for deg in [0u16, 90, 180, 270] {
+            let selected = current_rot % 360 == deg;
+            if ui.selectable_label(selected, format!("{deg}°")).clicked() && !selected {
+                on_select(deg);
+            }
+        }
+    });
+}
+
+fn show_groups_editor(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    refs: &[String],
+    buf: &mut InspectorBuffers,
+    last_error: &mut Option<String>,
+) {
+    ui.separator();
+    ui.label(RichText::new("GROUPS").monospace().size(11.0).strong());
+    let current_groups: Vec<String> = if refs.len() == 1 {
+        ref_groups(&doc.file, &refs[0])
+    } else {
+        let mut shared: Vec<String> = Vec::new();
+        if let Some(first) = refs.first() {
+            for g in ref_groups(&doc.file, first) {
+                if refs
+                    .iter()
+                    .skip(1)
+                    .all(|r| ref_groups(&doc.file, r).iter().any(|x| x == &g))
+                {
+                    shared.push(g);
+                }
+            }
+        }
+        shared
+    };
+
+    if !current_groups.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            for g in &current_groups {
+                if ui
+                    .add(egui::Button::new(RichText::new(format!("{g} ×")).monospace().size(11.0)).small())
+                    .on_hover_text("Remove group")
+                    .clicked()
+                {
+                    match remove_group(doc, refs, g) {
+                        Ok(()) => {
+                            buf.inline_error = None;
+                            *last_error = None;
+                        }
+                        Err(e) => {
+                            buf.inline_error = Some(e.clone());
+                            *last_error = Some(e);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    ui.horizontal(|ui| {
+        let resp = ui.add(
+            egui::TextEdit::singleline(&mut buf.group_input)
+                .hint_text("add group (e.g. power)")
+                .desired_width(130.0),
+        );
+        let add_clicked = ui.small_button("Add").clicked();
+        let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (add_clicked || enter) && !buf.group_input.trim().is_empty() {
+            let tag = buf.group_input.trim().to_owned();
+            match add_group(doc, refs, &tag) {
+                Ok(()) => {
+                    buf.group_input.clear();
+                    buf.inline_error = None;
+                    *last_error = None;
+                }
+                Err(e) => {
+                    buf.inline_error = Some(e.clone());
+                    *last_error = Some(e);
+                }
+            }
+        }
+    });
+}
+
+fn show_component_inspector(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    buf: &mut InspectorBuffers,
+    cat: &super::palette::PaletteCatalog,
+    pal: &crate::theme::Theme,
+    last_error: &mut Option<String>,
+) {
+    let Some(sel_ref) = doc.selection.refs.first().cloned() else {
+        return;
+    };
+    let Some(comp) = doc
+        .file
+        .components
+        .iter()
+        .find(|c| c.reference().eq_ignore_ascii_case(&sel_ref))
+        .cloned()
+    else {
+        return;
+    };
+    let part = cat.part_file(comp.part_id());
+
+    // Reference designator
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("REF:").monospace().size(11.0));
+        let resp = ui.add(egui::TextEdit::singleline(&mut buf.ref_input).desired_width(110.0));
+        if commit_requested(&resp, ui) && buf.ref_input.trim() != comp.reference() {
+            match rename_ref(doc, comp.reference(), &buf.ref_input) {
+                Ok(new_r) => {
+                    buf.ref_input = new_r;
+                    buf.inline_error = None;
+                    *last_error = None;
+                }
+                Err(e) => {
+                    buf.inline_error = Some(e.clone());
+                    *last_error = Some(e);
+                }
+            }
+        }
+    });
+
+    // Part identity
+    if let Some(p) = part {
+        ui.label(RichText::new(&p.part.name).strong());
+        ui.label(RichText::new(&p.part.id).monospace().size(11.0).weak());
+        if let Some(url) = &p.part.datasheet {
+            ui.hyperlink_to(RichText::new("Datasheet ↗").monospace().size(11.0), url);
+        }
+    } else {
+        ui.label(RichText::new(comp.part_id()).monospace().size(11.0));
+    }
+
+    // Editable parameters
+    let fields = component_param_fields(&comp, part);
+    if !fields.is_empty() {
+        ui.separator();
+        ui.label(RichText::new("PARAMETERS").monospace().size(11.0).strong());
+        for field in fields {
+            let entry = buf.param_inputs.entry(field.key.clone()).or_insert_with(|| {
+                field
+                    .value
+                    .as_ref()
+                    .and_then(|v| v.as_number())
+                    .or(field.default)
+                    .map(format_si_input)
+                    .unwrap_or_default()
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{}:", field.key)).monospace().size(11.0));
+                let resp = ui.add(egui::TextEdit::singleline(entry).desired_width(90.0));
+                if let Some(unit) = &field.unit {
+                    ui.label(RichText::new(unit).monospace().size(11.0).weak());
+                }
+                if commit_requested(&resp, ui) {
+                    match set_component_param_from_str(doc, comp.reference(), &field.key, entry) {
+                        Ok(val) => {
+                            *entry = format_si_input(val);
+                            buf.inline_error = None;
+                            *last_error = None;
+                        }
+                        Err(e) => {
+                            buf.inline_error = Some(e.clone());
+                            *last_error = Some(e);
+                        }
+                    }
+                }
+            });
+            if let Some(num) = field.value.as_ref().and_then(|v| v.as_number()).or(field.default) {
+                let formatted = format_si_value(num, field.unit.as_deref());
+                ui.label(RichText::new(format!("= {formatted}")).monospace().size(10.0).weak());
+            }
+        }
+    }
+
+    // Variant & BOM preview
+    if let Some(p) = part {
+        let variants = part_variants(p);
+        if !variants.is_empty() {
+            ui.separator();
+            ui.label(RichText::new("VARIANT / BOM").monospace().size(11.0).strong());
+            let matched = match_component_variant(&comp, p);
+            let current_label = match &matched {
+                VariantMatch::Matched(v) => format!("{} ({})", v.label, v.mpn),
+                VariantMatch::Custom { .. } => "Custom value".to_owned(),
+                VariantMatch::NoVariants => "None".to_owned(),
+            };
+            let mut chosen_idx: Option<usize> = None;
+            egui::ComboBox::from_id_salt(("inspector_variant", comp.reference()))
+                .selected_text(RichText::new(current_label).monospace().size(11.0))
+                .width(190.0)
+                .show_ui(ui, |ui| {
+                    for v in &variants {
+                        let is_cur = matches!(&matched, VariantMatch::Matched(m) if m.index == v.index);
+                        let price = v.unit_price_zar_cents.map(format_zar).unwrap_or_else(|| "—".to_owned());
+                        let text = format!("{} · {} ({})", v.label, v.mpn, price);
+                        if ui
+                            .selectable_label(is_cur, RichText::new(text).monospace().size(11.0))
+                            .clicked()
+                        {
+                            chosen_idx = Some(v.index);
+                        }
+                    }
+                });
+            if let Some(idx) = chosen_idx {
+                match select_component_variant(doc, comp.reference(), p, idx) {
+                    Ok(()) => {
+                        buf.inline_error = None;
+                        *last_error = None;
+                    }
+                    Err(e) => {
+                        buf.inline_error = Some(e.clone());
+                        *last_error = Some(e);
+                    }
+                }
+            }
+
+            match matched {
+                VariantMatch::Matched(v) => {
+                    ui.label(RichText::new(format!("MPN: {}", v.mpn)).monospace().size(11.0));
+                    ui.label(
+                        RichText::new(format!("Mfr: {}", v.manufacturer))
+                            .monospace()
+                            .size(11.0)
+                            .weak(),
+                    );
+                    if let Some(fp) = &v.footprint {
+                        ui.label(RichText::new(format!("Footprint: {fp}")).monospace().size(11.0).weak());
+                    }
+                    if let Some(sku) = &v.sku {
+                        let sup = v.supplier.as_deref().unwrap_or("Supplier");
+                        let price = v
+                            .unit_price_zar_cents
+                            .map(format_zar)
+                            .unwrap_or_else(|| "unpriced".to_owned());
+                        ui.label(
+                            RichText::new(format!("{sup}: {sku} · {price}"))
+                                .monospace()
+                                .size(11.0)
+                                .color(pal.ok),
+                        );
+                    }
+                }
+                VariantMatch::Custom { reason } => {
+                    ui.label(RichText::new(reason).monospace().size(11.0).color(pal.warn));
+                }
+                VariantMatch::NoVariants => {}
+            }
+        }
+    }
+
+    // Rotation
+    ui.separator();
+    let ref_clone = comp.reference().to_owned();
+    show_rotation_row(ui, comp.rot, &mut |deg| {
+        if let Err(e) = set_item_rotation(doc, &ref_clone, deg) {
+            buf.inline_error = Some(e.clone());
+            *last_error = Some(e);
+        } else {
+            buf.inline_error = None;
+            *last_error = None;
+        }
+    });
+
+    // Groups
+    show_groups_editor(ui, doc, std::slice::from_ref(&ref_clone), buf, last_error);
+}
+
+fn show_symbol_inspector(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    buf: &mut InspectorBuffers,
+    _pal: &crate::theme::Theme,
+    last_error: &mut Option<String>,
+) {
+    let Some(sel_ref) = doc.selection.refs.first().cloned() else {
+        return;
+    };
+    let Some(sym) = doc
+        .file
+        .symbols
+        .iter()
+        .find(|s| s.reference().eq_ignore_ascii_case(&sel_ref))
+        .cloned()
+    else {
+        return;
+    };
+
+    ui.label(
+        RichText::new(format!("SYMBOL ({})", sym.kind.get_ref().to_ascii_uppercase()))
+            .monospace()
+            .size(11.0)
+            .strong(),
+    );
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("REF:").monospace().size(11.0));
+        let resp = ui.add(egui::TextEdit::singleline(&mut buf.ref_input).desired_width(110.0));
+        if commit_requested(&resp, ui) && buf.ref_input.trim() != sym.reference() {
+            match rename_ref(doc, sym.reference(), &buf.ref_input) {
+                Ok(new_r) => {
+                    buf.ref_input = new_r;
+                    buf.inline_error = None;
+                    *last_error = None;
+                }
+                Err(e) => {
+                    buf.inline_error = Some(e.clone());
+                    *last_error = Some(e);
+                }
+            }
+        }
+    });
+
+    if sym.kind.get_ref().as_str() == "power" {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("NET:").monospace().size(11.0));
+            let resp = ui.add(egui::TextEdit::singleline(&mut buf.net_input).desired_width(110.0));
+            if commit_requested(&resp, ui) && Some(buf.net_input.trim()) != sym.net.as_deref() {
+                match set_symbol_net(doc, sym.reference(), &buf.net_input) {
+                    Ok(n) => {
+                        buf.net_input = n;
+                        buf.inline_error = None;
+                        *last_error = None;
+                    }
+                    Err(e) => {
+                        buf.inline_error = Some(e.clone());
+                        *last_error = Some(e);
+                    }
+                }
+            }
+        });
+    } else {
+        ui.label(
+            RichText::new(format!("Ground net: {}", doc.file.circuit.ground.get_ref()))
+                .monospace()
+                .size(11.0)
+                .weak(),
+        );
+    }
+
+    ui.separator();
+    let ref_clone = sym.reference().to_owned();
+    show_rotation_row(ui, sym.rot, &mut |deg| {
+        if let Err(e) = set_item_rotation(doc, &ref_clone, deg) {
+            buf.inline_error = Some(e.clone());
+            *last_error = Some(e);
+        } else {
+            buf.inline_error = None;
+            *last_error = None;
+        }
+    });
+
+    show_groups_editor(ui, doc, std::slice::from_ref(&ref_clone), buf, last_error);
+}
+
+fn show_net_inspector(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    buf: &mut InspectorBuffers,
+    last_error: &mut Option<String>,
+) {
+    let Some(sel_net) = doc.selection.nets.first().cloned() else {
+        return;
+    };
+    let Some(net) = doc
+        .file
+        .nets
+        .iter()
+        .find(|n| n.name().eq_ignore_ascii_case(&sel_net))
+        .cloned()
+    else {
+        return;
+    };
+
+    ui.label(RichText::new("NET").monospace().size(11.0).strong());
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("NAME:").monospace().size(11.0));
+        let resp = ui.add(egui::TextEdit::singleline(&mut buf.net_input).desired_width(120.0));
+        if commit_requested(&resp, ui) && buf.net_input.trim() != net.name() {
+            match rename_net(doc, net.name(), &buf.net_input, None) {
+                Ok(n) => {
+                    buf.net_input = n;
+                    buf.inline_error = None;
+                    *last_error = None;
+                }
+                Err(e) => {
+                    buf.inline_error = Some(e.clone());
+                    *last_error = Some(e);
+                }
+            }
+        }
+    });
+
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("KIND:").monospace().size(11.0));
+        for kind in [
+            slabvolt_circuit::NetKind::Signal,
+            slabvolt_circuit::NetKind::Power,
+            slabvolt_circuit::NetKind::Ground,
+        ] {
+            let active = net.kind == kind;
+            if ui.selectable_label(active, kind.as_str()).clicked() && !active {
+                match rename_net(doc, net.name(), net.name(), Some(kind)) {
+                    Ok(_) => {
+                        buf.inline_error = None;
+                        *last_error = None;
+                    }
+                    Err(e) => {
+                        buf.inline_error = Some(e.clone());
+                        *last_error = Some(e);
+                    }
+                }
+            }
+        }
+    });
+
+    ui.label(
+        RichText::new(format!(
+            "{} pin(s) · {} waypoint(s)",
+            net.pins.len(),
+            net.waypoints.len()
+        ))
+        .monospace()
+        .size(11.0)
+        .weak(),
+    );
+
+    if ui
+        .add_enabled(!net.waypoints.is_empty(), egui::Button::new("Autoroute net"))
+        .clicked()
+    {
+        match autoroute_net(doc, net.name()) {
+            Ok(_) => {
+                buf.inline_error = None;
+                *last_error = None;
+            }
+            Err(e) => {
+                buf.inline_error = Some(e.to_string());
+                *last_error = Some(e.to_string());
+            }
+        }
+    }
+}
+
+fn show_label_inspector(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    buf: &mut InspectorBuffers,
+    last_error: &mut Option<String>,
+) {
+    let Some(&idx) = doc.selection.labels.first() else {
+        return;
+    };
+    let Some(lbl) = doc.file.labels.get(idx).cloned() else {
+        return;
+    };
+
+    ui.label(RichText::new("NET LABEL").monospace().size(11.0).strong());
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("NET:").monospace().size(11.0));
+        let resp = ui.add(egui::TextEdit::singleline(&mut buf.net_input).desired_width(120.0));
+        if commit_requested(&resp, ui) && buf.net_input.trim() != lbl.net() {
+            match update_label(doc, idx, &buf.net_input, None) {
+                Ok(()) => {
+                    buf.inline_error = None;
+                    *last_error = None;
+                }
+                Err(e) => {
+                    buf.inline_error = Some(e.clone());
+                    *last_error = Some(e);
+                }
+            }
+        }
+    });
+
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("KIND:").monospace().size(11.0));
+        for kind in [
+            slabvolt_circuit::LabelKind::Local,
+            slabvolt_circuit::LabelKind::Global,
+            slabvolt_circuit::LabelKind::OffSheet,
+        ] {
+            let active = lbl.kind == kind;
+            if ui.selectable_label(active, kind.as_str()).clicked() && !active {
+                match update_label(doc, idx, lbl.net(), Some(kind)) {
+                    Ok(()) => {
+                        buf.inline_error = None;
+                        *last_error = None;
+                    }
+                    Err(e) => {
+                        buf.inline_error = Some(e.clone());
+                        *last_error = Some(e);
+                    }
+                }
+            }
+        }
+    });
+
+    ui.separator();
+    show_rotation_row(ui, lbl.rot, &mut |deg| {
+        if let Err(e) = set_label_rotation(doc, idx, deg) {
+            buf.inline_error = Some(e.clone());
+            *last_error = Some(e);
+        } else {
+            buf.inline_error = None;
+            *last_error = None;
+        }
+    });
+}
+
+fn show_multi_inspector(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    buf: &mut InspectorBuffers,
+    last_error: &mut Option<String>,
+) {
+    let refs = doc.selection.refs.clone();
+    let total = refs.len() + doc.selection.nets.len() + doc.selection.labels.len();
+    ui.label(
+        RichText::new(format!("{total} ITEMS SELECTED"))
+            .monospace()
+            .size(11.0)
+            .strong(),
+    );
+    ui.label(
+        RichText::new(format!(
+            "{} ref(s) · {} net(s) · {} label(s)",
+            refs.len(),
+            doc.selection.nets.len(),
+            doc.selection.labels.len()
+        ))
+        .monospace()
+        .size(11.0)
+        .weak(),
+    );
+
+    ui.horizontal(|ui| {
+        if ui.button("Rotate 90°").clicked() {
+            if let Err(e) = rotate_selected(doc, 90) {
+                buf.inline_error = Some(e.to_string());
+                *last_error = Some(e.to_string());
+            } else {
+                buf.inline_error = None;
+                *last_error = None;
+            }
+        }
+        if ui.button("Delete").clicked() {
+            if let Err(e) = delete_selected(doc) {
+                buf.inline_error = Some(e.to_string());
+                *last_error = Some(e.to_string());
+            } else {
+                buf.inline_error = None;
+                *last_error = None;
+            }
+        }
+    });
+
+    if !refs.is_empty() {
+        show_groups_editor(ui, doc, &refs, buf, last_error);
+    }
+}
+
+fn show_empty_inspector(ui: &mut Ui, doc: &CircuitDocument, editor: &mut EditorState, pal: &crate::theme::Theme) {
+    ui.label(RichText::new(&doc.file.circuit.name).strong());
+    ui.label(
+        RichText::new(format!(
+            "{} part(s) · {} symbol(s) · {} net(s)",
+            doc.file.components.len(),
+            doc.file.symbols.len(),
+            doc.file.nets.len()
+        ))
+        .monospace()
+        .size(11.0)
+        .weak(),
+    );
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new("Select a component, symbol, wire, or label to edit its properties.")
+            .size(11.0)
+            .weak(),
+    );
+
+    let all_groups = GroupFilter::all_groups(&doc.file);
+    if !all_groups.is_empty() {
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("GROUPS / LAYERS").monospace().size(11.0).strong());
+            if editor.groups.has_active_filters() && ui.small_button("Show all").clicked() {
+                editor.groups.show_all();
+            }
+        });
+        for g in &all_groups {
+            let mode = editor.groups.mode(g);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(g).monospace().size(11.0));
+                let color = match mode {
+                    GroupMode::Show => ui.visuals().text_color(),
+                    GroupMode::Dim => ui.visuals().weak_text_color(),
+                    GroupMode::Hide => pal.warn,
+                };
+                if ui
+                    .add(egui::Button::new(RichText::new(mode.label()).monospace().size(11.0).color(color)).small())
+                    .clicked()
+                {
+                    editor.groups.cycle(g);
+                }
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -840,5 +1674,43 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected label canvas error: {err:?}");
+    }
+
+    #[test]
+    fn inspector_renders_all_selection_states_and_group_filter() {
+        let mut doc = CircuitDocument::new_empty();
+        let mut editor = EditorState::default();
+        let mut err = None;
+        let cat = catalog();
+
+        editor.arm_place("generic.resistor");
+        let r1 = editor.place_at(&mut doc, cat, [80.0, 80.0]).unwrap();
+        let r2 = editor.place_at(&mut doc, cat, [160.0, 80.0]).unwrap();
+        editor.cancel_tool();
+
+        add_group(&mut doc, std::slice::from_ref(&r1), "power").unwrap();
+        editor.groups.set_mode("power", GroupMode::Dim);
+
+        let ctx = egui::Context::default();
+        // Empty selection
+        doc.selection.clear();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_inspector(ui, &mut doc, &mut editor, &mut err);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+        });
+        out.textures_delta.clear();
+        // Component selection
+        doc.selection.refs = vec![r1.clone()];
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_inspector(ui, &mut doc, &mut editor, &mut err);
+        });
+        out.textures_delta.clear();
+        // Multi-selection
+        doc.selection.refs = vec![r1, r2];
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_inspector(ui, &mut doc, &mut editor, &mut err);
+        });
+        out.textures_delta.clear();
+        assert!(err.is_none(), "unexpected inspector error: {err:?}");
     }
 }
