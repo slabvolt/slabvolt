@@ -64,7 +64,7 @@ A file that cannot be opened shows an error in the status strip and the log cons
 | `slabvolt circuit check <FILE\|DIR>...` | Validate structure, parts, firmware hashes and probe signals. |
 | `slabvolt circuit fmt [--check] [--update-hashes] <FILE\|DIR>...` | Write the canonical file form, or check that files already match it. |
 | `slabvolt bom <FILE.circuit.toml\|demo> [--out FILE.csv] [--checklist FILE.md]` | Build the BOM and an optional build checklist. |
-| `slabvolt validate-parts <parts-dir>` | Check every part pack: format, capabilities, symbol, licence and BOM data. |
+| `slabvolt validate-parts <parts-dir>` | Check every part pack: format, capabilities, symbol, licence, pin kinds and BOM data; `--run` also simulates the packs' `[[test]]` benches. |
 
 `--parts DIR` can be repeated on the `run`, `bom` and `circuit` commands to add part directories.
 

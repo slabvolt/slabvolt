@@ -8,6 +8,11 @@ Add a line under **Unreleased** in every pull request with a user-visible change
 
 Nothing has been released yet. Everything below is on `main` and will ship in 0.1.
 
+### Added
+
+- **Pack `[[test]]` bench runner (E6, #50):** `slabvolt validate-parts <parts-dir> --run` checks every pack as before, then builds each pack's `[[test]]` bench through the circuit-file path and reads `expect.signal`. A `dc` bench reads the operating point; a `tran` bench reads at `at` seconds (a new optional `[[test]]` field). The reading must be inside every stated bound (`min`, `max`, and `typ` within the relative `tol`), and the test's `params` apply to every placement of the part under test. Each failure names the part, the test, the signal and the reading, and the command exits non-zero. No library pack ships a bench yet.
+- **Pin kinds checked:** `validate-parts` reports a `[[pin]]` whose `kind` is not `power`, `ground`, `input`, `output`, `io` or `passive`.
+
 ### Fixed
 
 - **Gui tests wait on simulated time, not a wall clock:** `pinned_view_freezes_serial_output` failed on a slow CI runner after TR-BDF2 became the default, because it capped the wait at 300 s of wall time even while the clock demo was still advancing. The test now fails only if simulated time stops advancing for 60 s, and still requires UART to grow within 0.5 s of sim time.
