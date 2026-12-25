@@ -49,8 +49,16 @@ pub mod reg {
     pub const CONF0: u32 = 0x20;
     /// FIFO thresholds and `RX_TOUT_EN` (bit 21).
     pub const CONF1: u32 = 0x24;
+    /// Software flow control configuration.
+    pub const FLOW_CONF: u32 = 0x34;
     /// Light-sleep wake-up threshold.
     pub const SLEEP_CONF: u32 = 0x38;
+    /// Software flow control XOFF threshold and character (default 0x13).
+    pub const SWFC_CONF0: u32 = 0x3c;
+    /// Software flow control XON threshold and character (default 0x11).
+    pub const SWFC_CONF1: u32 = 0x40;
+    /// RS-485 half-duplex direction control configuration.
+    pub const RS485_CONF: u32 = 0x44;
     /// Idle and TX break timing.
     pub const IDLE_CONF: u32 = 0x48;
     /// FIFO memory allocation and `RX_TOUT_THRHD` (bits 25:16).
@@ -71,8 +79,16 @@ pub const APB_HZ: u64 = 80_000_000;
 pub const RXFIFO_FULL: u32 = 1 << 0;
 /// `INT_RAW.TXFIFO_EMPTY` (bit 1).
 pub const TXFIFO_EMPTY: u32 = 1 << 1;
+/// `INT_RAW.PARITY_ERR` (bit 2): received frame parity mismatch.
+pub const PARITY_ERR: u32 = 1 << 2;
+/// `INT_RAW.FRM_ERR` (bit 3): received frame stop bit was low.
+pub const FRM_ERR: u32 = 1 << 3;
 /// `INT_RAW.RXFIFO_OVF` (bit 4): a received byte was lost.
 pub const RXFIFO_OVF: u32 = 1 << 4;
+/// `INT_RAW.BRK_DET` (bit 7): break condition detected on RX.
+pub const BRK_DET: u32 = 1 << 7;
+/// `INT_RAW.TX_DONE` (bit 14): transmitter finished shifting the last byte.
+pub const TX_DONE: u32 = 1 << 14;
 /// `INT_RAW.RXFIFO_TOUT` (bit 8): RX timeout.
 pub const RXFIFO_TOUT: u32 = 1 << 8;
 
@@ -84,20 +100,50 @@ const CONF0_PARITY_EN: u32 = 1 << 1;
 const CONF0_RXFIFO_RST: u32 = 1 << 17;
 const CONF0_TXFIFO_RST: u32 = 1 << 18;
 const CONF1_DIS_RX_DAT_OVF: u32 = 1 << 18;
+const CONF0_TX_FLOW_EN: u32 = 1 << 15;
+const CONF1_RX_FLOW_EN: u32 = 1 << 20;
 const CONF1_RX_TOUT_EN: u32 = 1 << 21;
+const FLOW_SW_FLOW_CON_EN: u32 = 1 << 0;
+const RS485_EN: u32 = 1 << 0;
 
 /// Configured registers, by offset, with their reset values.
-const CONFIG_RESET: [(u32, u32); 9] = [
+const CONFIG_RESET: [(u32, u32); 13] = [
     (reg::INT_ENA, 0),
     (reg::CLKDIV, 0x2b6),
     (reg::CONF0, 0x1000_001c),
     (reg::CONF1, 0xc060),
+    (reg::FLOW_CONF, 0),
     (reg::SLEEP_CONF, 0xf0),
+    (reg::SWFC_CONF0, 0x0013_0000),
+    (reg::SWFC_CONF1, 0x0011_0000),
+    (reg::RS485_CONF, 0),
     (reg::IDLE_CONF, 0x0004_0100),
     (reg::MEM_CONF, 0x000a_0012),
     (reg::CLK_CONF, 0x0370_1000),
     (reg::ID, 0x4000_0500),
 ];
+
+/// Configured UART line framing parameters (for virtual serial ports and decoders).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UartLineSettings {
+    /// Baud rate in bits per second.
+    pub baud: f64,
+    /// Data bits per frame (`5..=8`).
+    pub data_bits: u8,
+    /// Parity: `None`, `Some(false)` = even, `Some(true)` = odd.
+    pub parity: Option<bool>,
+    /// Stop bits (`1.0`, `1.5`, or `2.0`).
+    pub stop_bits: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct RxPinFrame {
+    start_s: f64,
+    step: u32,
+    data: u8,
+    parity_ok: bool,
+    stop_ok: bool,
+}
 
 /// UART0 configuration, interrupt state, receive FIFO and pending RX.
 #[derive(Debug, Clone, PartialEq)]
@@ -125,6 +171,18 @@ pub struct Uart {
     /// Whether frames are shifted out on the TX line at all (see
     /// [`Self::set_tx_line`]).
     tx_line_on: bool,
+    /// Buffered TX bytes waiting for CTS/XON or timed TX drain.
+    tx_fifo: VecDeque<u8>,
+    /// Hardware CTS input (`true` = high/deasserted = pause TX when TX_FLOW_EN).
+    cts_high: bool,
+    /// Software XON/XOFF pause state.
+    sw_tx_paused: bool,
+    /// Whether a TX frame is currently in flight on the wire (for TX_DONE).
+    tx_in_flight: bool,
+    /// Pin-level RX line state (idle high).
+    rx_pin_level: bool,
+    /// In-flight pin-level RX frame.
+    rx_pin_frame: Option<RxPinFrame>,
 }
 
 /// A change of the UART0 TX line (`U0TXD`) at an exact time.
@@ -162,6 +220,12 @@ impl Uart {
             tx_free_at: SimTime::ZERO,
             tx_level: true,
             tx_line_on: false,
+            tx_fifo: VecDeque::new(),
+            cts_high: false,
+            sw_tx_paused: false,
+            tx_in_flight: false,
+            rx_pin_level: true,
+            rx_pin_frame: None,
         }
     }
 
@@ -186,7 +250,11 @@ impl Uart {
     }
 
     fn status(&self) -> u32 {
-        (STATUS_IDLE & !0x3ff) | (self.rx.len() as u32 & 0x3ff)
+        let rx_cnt = (self.rx.len() as u32) & 0x3ff;
+        let tx_cnt = ((self.tx_fifo.len() as u32) & 0x3ff) << 16;
+        let cts = u32::from(!self.cts_high) << 14;
+        let rts = u32::from(!self.rts_high()) << 30;
+        (STATUS_IDLE & !(0x3ff | (0x3ff << 16) | (1 << 14) | (1 << 30))) | rx_cnt | tx_cnt | cts | rts
     }
 
     fn rxfifo_full_thrhd(&self) -> usize {
@@ -248,6 +316,15 @@ impl Uart {
     }
 
     fn deposit(&mut self, byte: u8, at: SimTime) {
+        if self.cfg(reg::FLOW_CONF) & FLOW_SW_FLOW_CON_EN != 0 {
+            let xoff = ((self.cfg(reg::SWFC_CONF0) >> 16) & 0xff) as u8;
+            let xon = ((self.cfg(reg::SWFC_CONF1) >> 16) & 0xff) as u8;
+            if byte == xoff {
+                self.sw_tx_paused = true;
+            } else if byte == xon {
+                self.sw_tx_paused = false;
+            }
+        }
         if self.rx.len() == Self::RX_CAPACITY {
             if !self.dis_rx_ovf() {
                 self.int_raw |= RXFIFO_OVF;
@@ -267,7 +344,11 @@ impl Uart {
         } else {
             self.int_raw &= !RXFIFO_FULL;
         }
-        self.int_raw |= TXFIFO_EMPTY;
+        if self.tx_fifo.is_empty() {
+            self.int_raw |= TXFIFO_EMPTY;
+        } else {
+            self.int_raw &= !TXFIFO_EMPTY;
+        }
         if self.rx.is_empty() {
             self.int_raw &= !RXFIFO_TOUT;
         }
@@ -311,7 +392,78 @@ impl Uart {
     /// The FIFO is not throttled: writes are never refused, so a burst of
     /// writes leaves the line later than it was written. Nothing is sent
     /// while the baud divider is invalid.
+    /// Whether TX is currently paused by hardware CTS or software XON/XOFF.
+    #[must_use]
+    pub fn tx_paused(&self) -> bool {
+        let hw = (self.cfg(reg::CONF0) & CONF0_TX_FLOW_EN != 0) && self.cts_high;
+        let sw = (self.cfg(reg::FLOW_CONF) & FLOW_SW_FLOW_CON_EN != 0) && self.sw_tx_paused;
+        hw || sw
+    }
+
+    /// Update the hardware CTS input (`true` = high/deasserted).
+    pub fn set_cts(&mut self, high: bool, now: SimTime, apb_hz: u64) {
+        self.cts_high = high;
+        self.now = self.now.max(now);
+        self.drain_tx_fifo(self.now, apb_hz);
+    }
+
+    /// Active RTS / RS-485 direction pin output (`true` = high).
+    ///
+    /// In RS-485 mode (`RS485_CONF.RS485_EN`), high while transmitting and
+    /// low when idle; with hardware RX flow control (`CONF1.RX_FLOW_EN`),
+    /// high when the RX FIFO is near full.
+    #[must_use]
+    pub fn rts_high(&self) -> bool {
+        if self.cfg(reg::RS485_CONF) & RS485_EN != 0 {
+            return self.tx_in_flight || !self.tx_fifo.is_empty() || self.now < self.tx_free_at;
+        }
+        if self.cfg(reg::CONF1) & CONF1_RX_FLOW_EN != 0 {
+            return self.rx.len() >= 100;
+        }
+        false
+    }
+
+    /// Current line settings decoded from `CLKDIV`, `CLK_CONF`, and `CONF0`.
+    #[must_use]
+    pub fn line_settings(&self, apb_hz: u64) -> Option<UartLineSettings> {
+        let baud = self.baud(apb_hz)?;
+        let conf0 = self.cfg(reg::CONF0);
+        let data_bits = (5 + ((conf0 >> 2) & 3)) as u8;
+        let parity = if conf0 & CONF0_PARITY_EN != 0 {
+            Some(conf0 & CONF0_PARITY_ODD != 0)
+        } else {
+            None
+        };
+        let stop_bits = match (conf0 >> 4) & 3 {
+            2 => 1.5,
+            3 => 2.0,
+            _ => 1.0,
+        };
+        Some(UartLineSettings {
+            baud,
+            data_bits,
+            parity,
+            stop_bits,
+        })
+    }
+
+    /// Queue `byte` for transmission at the configured baud (honouring CTS/XON-XOFF).
     pub fn queue_tx(&mut self, now: SimTime, byte: u8, apb_hz: u64) {
+        if !self.tx_line_on {
+            return;
+        }
+        self.now = self.now.max(now);
+        if self.tx_paused() {
+            if self.tx_fifo.len() < Self::RX_CAPACITY {
+                self.tx_fifo.push_back(byte);
+            }
+            self.refresh_level_irqs();
+            return;
+        }
+        self.emit_tx_frame(now, byte, apb_hz);
+    }
+
+    fn emit_tx_frame(&mut self, now: SimTime, byte: u8, apb_hz: u64) {
         let Some(baud) = self.baud(apb_hz).filter(|&b| b > 0.0 && self.tx_line_on) else {
             return;
         };
@@ -336,7 +488,120 @@ impl Uart {
             }
         }
         self.tx_free_at = at(self.bits_per_frame());
+        self.tx_in_flight = true;
         self.release_tx(now);
+    }
+
+    fn drain_tx_fifo(&mut self, now: SimTime, apb_hz: u64) {
+        if self.tx_paused() {
+            return;
+        }
+        while let Some(b) = self.tx_fifo.pop_front() {
+            self.emit_tx_frame(now, b, apb_hz);
+        }
+        self.refresh_level_irqs();
+    }
+
+    /// Feed one pin-level RX sample `(t, level)` at this UART's configured
+    /// baud and framing (`CONF0`). Valid bytes land in the RX FIFO; framing,
+    /// parity, and break errors raise `FRM_ERR`, `PARITY_ERR`, and `BRK_DET`.
+    pub fn feed_rx_pin(&mut self, t: SimTime, level: bool, apb_hz: u64) {
+        let Some(ls) = self.line_settings(apb_hz).filter(|s| s.baud > 0.0) else {
+            self.rx_pin_level = level;
+            return;
+        };
+        let t_s = t.as_secs_f64();
+        let bit = 1.0 / ls.baud;
+        let data_bits = u32::from(ls.data_bits);
+        let has_parity = ls.parity.is_some();
+        let parity_step = if has_parity { Some(1 + data_bits) } else { None };
+        let first_stop_step = 1 + data_bits + u32::from(has_parity);
+        let stop_checks = if ls.stop_bits >= 1.9 { 2u32 } else { 1u32 };
+        let last_step = first_stop_step + stop_checks - 1;
+
+        while let Some(mut st) = self.rx_pin_frame {
+            let offset_bits = if st.step == first_stop_step && (ls.stop_bits - 1.5).abs() < 0.1 {
+                f64::from(st.step) + 0.75
+            } else {
+                f64::from(st.step) + 0.5
+            };
+            let centre = st.start_s + offset_bits * bit;
+            if t_s < centre {
+                break;
+            }
+            let held = if (t_s - centre).abs() < 1e-15 {
+                level
+            } else {
+                self.rx_pin_level
+            };
+            if st.step == 0 {
+                if held {
+                    self.rx_pin_frame = None;
+                    continue;
+                }
+                st.step = 1;
+                self.rx_pin_frame = Some(st);
+            } else if st.step <= data_bits {
+                if held {
+                    st.data |= 1u8 << (st.step - 1);
+                }
+                st.step += 1;
+                self.rx_pin_frame = Some(st);
+            } else if Some(st.step) == parity_step {
+                let ones = st.data.count_ones() + u32::from(held);
+                st.parity_ok = match ls.parity {
+                    None => true,
+                    Some(false) => ones.is_multiple_of(2),
+                    Some(true) => !ones.is_multiple_of(2),
+                };
+                st.step += 1;
+                self.rx_pin_frame = Some(st);
+            } else {
+                if !held {
+                    st.stop_ok = false;
+                }
+                if st.step < last_step {
+                    st.step += 1;
+                    self.rx_pin_frame = Some(st);
+                } else {
+                    if !st.stop_ok {
+                        self.int_raw |= FRM_ERR;
+                        if st.data == 0 {
+                            self.int_raw |= BRK_DET;
+                        }
+                    } else if !st.parity_ok {
+                        self.int_raw |= PARITY_ERR;
+                    } else {
+                        self.deposit(st.data, t);
+                    }
+                    self.rx_pin_frame = None;
+                }
+            }
+        }
+
+        if self.rx_pin_frame.is_none() && self.rx_pin_level && !level {
+            self.rx_pin_frame = Some(RxPinFrame {
+                start_s: t_s,
+                step: 0,
+                data: 0,
+                parity_ok: true,
+                stop_ok: true,
+            });
+        }
+        self.rx_pin_level = level;
+    }
+
+    /// Advance any in-flight pin-level RX frame assuming the line stays at its current level.
+    pub fn flush_rx_pin(&mut self, apb_hz: u64) {
+        let Some(st) = self.rx_pin_frame else {
+            return;
+        };
+        let Some(ls) = self.line_settings(apb_hz).filter(|s| s.baud > 0.0) else {
+            return;
+        };
+        let total_bits = 1.0 + f64::from(ls.data_bits) + f64::from(u8::from(ls.parity.is_some())) + ls.stop_bits;
+        let end = SimTime::from_secs_f64(st.start_s + (total_bits + 1.0) / ls.baud);
+        self.feed_rx_pin(end, self.rx_pin_level, apb_hz);
     }
 
     fn release_tx(&mut self, now: SimTime) {
@@ -353,7 +618,12 @@ impl Uart {
     /// Deliver due RX bytes and raise a timeout that has elapsed by `now`.
     pub fn advance(&mut self, now: SimTime, apb_hz: u64) {
         self.now = now.max(self.now);
+        self.drain_tx_fifo(self.now, apb_hz);
         self.release_tx(self.now);
+        if self.tx_in_flight && self.now >= self.tx_free_at && self.tx_fifo.is_empty() {
+            self.tx_in_flight = false;
+            self.int_raw |= TX_DONE;
+        }
         while let Some(at) = self.next_byte_at
             && at <= self.now
         {
@@ -462,7 +732,7 @@ impl Uart {
         let sclk = src / (f64::from(num) + 1.0 + frac);
         let div = self.cfg(reg::CLKDIV);
         let div = f64::from(div & 0xfff) + f64::from((div >> 20) & 0xf) / 16.0;
-        (div >= 1.0).then(|| sclk / div)
+        (div >= 1.0).then_some(sclk / div)
     }
 }
 

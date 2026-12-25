@@ -336,6 +336,9 @@ impl Esp32c3 {
             // The same byte leaves on U0TXD, bit by bit.
             self.bus.uart0.queue_tx(now, byte, crate::uart::APB_HZ);
         }
+        for byte in self.bus.take_uart1_tx() {
+            self.bus.uart1.queue_tx(now, byte, crate::uart::APB_HZ);
+        }
         if self.apply_output_changes() {
             self.bus.inputs_changed();
         }

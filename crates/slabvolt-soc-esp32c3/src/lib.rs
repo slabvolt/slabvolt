@@ -62,6 +62,7 @@ pub mod rtc_cntl;
 pub mod saradc;
 pub mod sha;
 pub mod soc;
+pub mod spi;
 pub mod spi_mem;
 pub mod system;
 pub mod systimer;

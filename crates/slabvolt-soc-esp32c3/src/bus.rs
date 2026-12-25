@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::spi::Gpspi2;
+
 use slabvolt_core::SimTime;
 use slabvolt_cpu_riscv::{AccessKind, Bus, BusError, Size};
 
@@ -76,11 +78,17 @@ pub struct SocBus {
     pub ledc: Ledc,
     /// I2C controller 0.
     pub i2c: I2c,
+    /// General-purpose SPI2 (GPSPI2) controller.
+    pub spi2: Gpspi2,
     /// SAR ADC digital controller (one-time sampling).
     pub saradc: SarAdc,
     /// UART0 configuration (the bytes it sends are in `uart_tx`).
     pub uart0: Uart,
+    /// UART1 controller (`0x6001_0000`).
+    pub uart1: Uart,
     uart_tx: Vec<u8>,
+    /// Bytes written to the UART1 FIFO since the last drain.
+    uart1_tx: Vec<u8>,
     /// Writes to timed peripherals, applied at the next [`Self::settle`].
     deferred: Vec<(u32, u32)>,
     regs: BTreeMap<u32, u32>,
@@ -136,9 +144,12 @@ impl SocBus {
             intmatrix: IntMatrix::new(),
             ledc: Ledc::new(),
             i2c: I2c::new(),
+            spi2: Gpspi2::new(),
             saradc: SarAdc::new(),
             uart0: Uart::new(),
+            uart1: Uart::new(),
             uart_tx: Vec::new(),
+            uart1_tx: Vec::new(),
             deferred: Vec::new(),
             regs: BTreeMap::new(),
             unmodelled: BTreeMap::new(),
@@ -287,6 +298,11 @@ impl SocBus {
         std::mem::take(&mut self.uart_tx)
     }
 
+    /// Bytes written to UART1 since the last call.
+    pub fn take_uart1_tx(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.uart1_tx)
+    }
+
     /// LEDC output changes since the last call, in time order (the pins
     /// they drive are not updated yet; see [`Self::apply_signal`]).
     pub fn take_signal_changes(&mut self) -> Vec<SignalChange> {
@@ -349,6 +365,9 @@ impl SocBus {
         // With the GPIO matrix (its signal levels are cleared too).
         self.ledc = Ledc::new();
         self.i2c.reset();
+        self.spi2 = Gpspi2::new();
+        self.uart1 = Uart::new();
+        self.uart1_tx.clear();
         self.sync_i2c_signals();
         self.saradc.reset();
         self.deferred.clear();
@@ -369,6 +388,7 @@ impl SocBus {
             self.i2c.next_event(),
             self.saradc.next_event(),
             self.uart0.next_event(uart::APB_HZ),
+            self.uart1.next_event(uart::APB_HZ),
         ]
         .into_iter()
         .flatten()
@@ -383,6 +403,8 @@ impl SocBus {
         self.i2c.advance(lim);
         self.saradc.advance(now);
         self.uart0.advance(now, uart::APB_HZ);
+        self.uart1.advance(now, uart::APB_HZ);
+        self.spi2.complete_pending_master(now);
         let mut resets = Vec::new();
         for (g, timg) in (0u8..).zip(&mut self.timg) {
             if let Some((at, kind)) = timg.advance(now) {
@@ -446,6 +468,8 @@ impl SocBus {
             | st(u32::from(gpio_cpu), source::GPIO)
             | st(u32::from(gpio_nmi), source::GPIO_NMI)
             | st(u32::from(self.uart0.irq()), source::UART0)
+            | st(u32::from(self.uart1.irq()), source::UART1)
+            | st(u32::from(self.spi2.irq()), source::SPI2)
             | st(u32::from(self.system.from_cpu_irq() & 1), source::FROM_CPU_INTR0)
             | st(u32::from((self.system.from_cpu_irq() >> 1) & 1), source::FROM_CPU_INTR1)
             | st(u32::from((self.system.from_cpu_irq() >> 2) & 1), source::FROM_CPU_INTR2)
@@ -547,6 +571,7 @@ impl SocBus {
             map::RTC_CNTL_BASE => self.rtc_cntl.read(off),
             map::LEDC_BASE => self.ledc.read(off),
             map::I2C0_BASE => self.i2c.read(off),
+            map::SPI2_BASE => self.spi2.read(off),
             map::APB_SARADC_BASE => self.saradc.read(off),
             map::INTERRUPT_BASE => self.intmatrix.read(off),
             map::SYSTEM_BASE => self.system.read(off),
@@ -556,6 +581,8 @@ impl SocBus {
             map::MMU_TABLE_BASE => self.cache.mmu_read(off),
             map::UART0_BASE if off == uart::reg::FIFO => Some(u32::from(self.uart0.pop_rx())),
             map::UART0_BASE => self.uart0.read(off),
+            map::UART1_BASE if off == uart::reg::FIFO => Some(u32::from(self.uart1.pop_rx())),
+            map::UART1_BASE => self.uart1.read(off),
             _ => None,
         };
         v.unwrap_or_else(|| {
@@ -601,7 +628,13 @@ impl SocBus {
                 self.uart_tx.push(v as u8);
                 Some(())
             }
+            map::SPI2_BASE => self.spi2.write(off, v),
             map::UART0_BASE => self.uart0.write(off, v),
+            map::UART1_BASE if off == uart::reg::FIFO => {
+                self.uart1_tx.push(v as u8);
+                Some(())
+            }
+            map::UART1_BASE => self.uart1.write(off, v),
             _ => None,
         };
         if handled.is_none() {

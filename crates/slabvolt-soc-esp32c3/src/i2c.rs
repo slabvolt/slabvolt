@@ -191,6 +191,8 @@ pub mod int {
     pub const TXFIFO_OVF: u32 = 1 << 11;
     /// RX FIFO read while empty.
     pub const RXFIFO_UDF: u32 = 1 << 12;
+    /// Slave TX FIFO empty when master reads (TRM §26.5.9 bit 15).
+    pub const TX_SEND_EMPTY: u32 = 1 << 15;
     /// SCL FSM stuck.
     pub const SCL_ST_TO: u32 = 1 << 13;
     /// Main FSM stuck.
@@ -394,6 +396,41 @@ impl Input {
 }
 
 /// The I2C0 controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SlavePhase {
+    Idle,
+    Addr,
+    AddrAck,
+    RxByte,
+    RxAck,
+    TxByte,
+    TxAck,
+}
+
+#[derive(Debug, Clone)]
+struct SlaveState {
+    phase: SlavePhase,
+    shift: u8,
+    bits: u8,
+    addressed: bool,
+    rw: bool,
+    ack_pending: bool,
+}
+
+impl SlaveState {
+    const fn new() -> Self {
+        Self {
+            phase: SlavePhase::Idle,
+            shift: 0,
+            bits: 0,
+            addressed: false,
+            rw: false,
+            ack_pending: false,
+        }
+    }
+}
+
+/// ESP32-C3 I2C0 peripheral (master and slave modes).
 #[derive(Debug, Clone)]
 pub struct I2c {
     scl_low: u32,
@@ -440,6 +477,7 @@ pub struct I2c {
     scl_state: u8,
     /// When the bit engine last moved (for the FSM timeouts).
     moved: SimTime,
+    slave: SlaveState,
     changes: Vec<SignalChange>,
 }
 
@@ -507,6 +545,7 @@ impl I2c {
             main_state: 0,
             scl_state: 0,
             moved: SimTime::ZERO,
+            slave: SlaveState::new(),
             changes: Vec::new(),
         };
         i.latch();
@@ -660,10 +699,149 @@ impl I2c {
         }
         inp.seen = level;
         inp.since = t;
+        if self.ctr & ctr::MS_MODE == 0 {
+            self.slave_see(line, level, t);
+            return;
+        }
         if level && self.micro.front() == Some(&Micro::UntilHigh(line)) {
             self.micro.pop_front();
             self.t = self.align(self.t, t);
             self.moved = self.t;
+        }
+    }
+
+    /// Pin-level I²C slave state machine (TRM §26.3.4) active when `MS_MODE == 0`.
+    fn slave_see(&mut self, line: Line, level: bool, t: SimTime) {
+        self.t = self.t.max(t);
+        let scl_high = self.input[Line::Scl as usize].seen;
+        let sda_high = self.input[Line::Sda as usize].seen;
+
+        match line {
+            Line::Sda => {
+                if !scl_high {
+                    return;
+                }
+                if !level {
+                    // START / repeated START
+                    self.bus_busy = true;
+                    self.slave.phase = SlavePhase::Addr;
+                    self.slave.shift = 0;
+                    self.slave.bits = 0;
+                    self.slave.addressed = false;
+                    self.slave.ack_pending = false;
+                    self.set(Line::Sda, true);
+                } else {
+                    // STOP
+                    let was_addressed = self.slave.addressed;
+                    self.bus_busy = false;
+                    self.slave = SlaveState::new();
+                    self.set(Line::Sda, true);
+                    if was_addressed {
+                        self.int_raw |= int::TRANS_COMPLETE;
+                    }
+                }
+            }
+            Line::Scl => {
+                if level {
+                    // Rising edge of SCL: sample SDA.
+                    match self.slave.phase {
+                        SlavePhase::Idle => {}
+                        SlavePhase::Addr => {
+                            self.slave.shift = (self.slave.shift << 1) | u8::from(sda_high);
+                            self.slave.bits += 1;
+                            if self.slave.bits == 8 {
+                                let addr7 = self.slave.shift >> 1;
+                                let target = (self.slave_addr & 0x7F) as u8;
+                                self.slave.rw = (self.slave.shift & 1) != 0;
+                                self.slave.addressed = addr7 == target;
+                                self.slave.ack_pending = self.slave.addressed;
+                                self.slave.phase = SlavePhase::AddrAck;
+                            }
+                        }
+                        SlavePhase::AddrAck => {
+                            // Master has sampled our ACK/NACK.
+                            if !self.slave.addressed {
+                                self.slave.phase = SlavePhase::Idle;
+                            } else if self.slave.rw {
+                                self.slave.shift = match self.tx.pop() {
+                                    Some(b) => {
+                                        self.update_fifo_ints();
+                                        b
+                                    }
+                                    None => {
+                                        self.int_raw |= int::TX_SEND_EMPTY;
+                                        0xFF
+                                    }
+                                };
+                                self.slave.bits = 0;
+                                self.slave.phase = SlavePhase::TxByte;
+                            } else {
+                                self.slave.shift = 0;
+                                self.slave.bits = 0;
+                                self.slave.phase = SlavePhase::RxByte;
+                            }
+                        }
+                        SlavePhase::RxByte => {
+                            self.slave.shift = (self.slave.shift << 1) | u8::from(sda_high);
+                            self.slave.bits += 1;
+                            if self.slave.bits == 8 {
+                                if self.rx.push(self.slave.shift) {
+                                    self.slave.ack_pending = true;
+                                    self.update_fifo_ints();
+                                } else {
+                                    self.int_raw |= int::RXFIFO_OVF;
+                                    self.slave.ack_pending = false;
+                                }
+                                self.slave.phase = SlavePhase::RxAck;
+                            }
+                        }
+                        SlavePhase::RxAck => {
+                            self.slave.shift = 0;
+                            self.slave.bits = 0;
+                            self.slave.phase = SlavePhase::RxByte;
+                        }
+                        SlavePhase::TxByte => {
+                            self.slave.bits += 1;
+                            if self.slave.bits == 8 {
+                                self.slave.phase = SlavePhase::TxAck;
+                            }
+                        }
+                        SlavePhase::TxAck => {
+                            // Master ACK (SDA low) continues TX; NACK ends transfer.
+                            if !sda_high {
+                                self.slave.shift = match self.tx.pop() {
+                                    Some(b) => {
+                                        self.update_fifo_ints();
+                                        b
+                                    }
+                                    None => {
+                                        self.int_raw |= int::TX_SEND_EMPTY;
+                                        0xFF
+                                    }
+                                };
+                                self.slave.bits = 0;
+                                self.slave.phase = SlavePhase::TxByte;
+                            } else {
+                                self.slave.phase = SlavePhase::Idle;
+                            }
+                        }
+                    }
+                } else {
+                    // Falling edge of SCL: drive SDA for ACK or TX data.
+                    match self.slave.phase {
+                        SlavePhase::AddrAck | SlavePhase::RxAck => {
+                            self.set(Line::Sda, !self.slave.ack_pending);
+                        }
+                        SlavePhase::TxByte => {
+                            let bit = (self.slave.shift >> (7 - self.slave.bits)) & 1 != 0;
+                            self.set(Line::Sda, bit);
+                        }
+                        SlavePhase::Idle | SlavePhase::Addr | SlavePhase::RxByte | SlavePhase::TxAck => {
+                            self.set(Line::Sda, true);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -677,7 +855,9 @@ impl I2c {
 
     fn sr(&self) -> u32 {
         u32::from(self.resp_rec)
+            | u32::from(self.slave.rw) << 1
             | u32::from(self.arb_lost) << 3
+            | u32::from(self.slave.addressed) << 5
             | u32::from(self.bus_busy) << 4
             | self.rx.count.min(63) << 8
             | 3 << 14
@@ -1600,5 +1780,105 @@ mod tests {
         for (off, v) in expect {
             assert_eq!(i.read(off), Some(v), "{off:#x}");
         }
+    }
+
+    /// Drive an ideal external master waveform onto a slave `I2c`,
+    /// recording the slave's SDA drive on every ninth clock (ACK = low) and
+    /// every data bit when reading.
+    fn drive_master_onto_slave(ctl: &mut I2c, addr: u8, read: bool, tx_bytes: &[u8], rx_len: usize) -> (bool, Vec<u8>) {
+        let mut t = SimTime::from_us(10);
+        let step = SimTime::from_us(5);
+        // Idle high -> START (SDA falls while SCL high)
+        ctl.set_input(Line::Sda, false, t);
+        t = t.saturating_add(step);
+        ctl.set_input(Line::Scl, false, t);
+
+        let clock_bit_out = |ctl: &mut I2c, t: &mut SimTime, bit: bool| {
+            *t = t.saturating_add(step);
+            ctl.set_input(Line::Sda, bit, *t);
+            *t = t.saturating_add(step);
+            ctl.set_input(Line::Scl, true, *t);
+            *t = t.saturating_add(step);
+            ctl.set_input(Line::Scl, false, *t);
+        };
+        let clock_bit_in = |ctl: &mut I2c, t: &mut SimTime| -> bool {
+            *t = t.saturating_add(step);
+            // Master releases SDA; line follows slave's open-drain output.
+            let lvl = ctl.output(Line::Sda);
+            ctl.set_input(Line::Sda, lvl, *t);
+            *t = t.saturating_add(step);
+            ctl.set_input(Line::Scl, true, *t);
+            let sampled = ctl.output(Line::Sda);
+            *t = t.saturating_add(step);
+            ctl.set_input(Line::Scl, false, *t);
+            sampled
+        };
+
+        let addr_byte = (addr << 1) | u8::from(read);
+        for i in (0..8).rev() {
+            clock_bit_out(ctl, &mut t, (addr_byte >> i) & 1 != 0);
+        }
+        let addr_ack = !clock_bit_in(ctl, &mut t);
+
+        let mut received = Vec::new();
+        if addr_ack {
+            if !read {
+                for &b in tx_bytes {
+                    for i in (0..8).rev() {
+                        clock_bit_out(ctl, &mut t, (b >> i) & 1 != 0);
+                    }
+                    let _ack = !clock_bit_in(ctl, &mut t);
+                }
+            } else {
+                for idx in 0..rx_len {
+                    let mut byte = 0u8;
+                    for _ in 0..8 {
+                        byte = (byte << 1) | u8::from(clock_bit_in(ctl, &mut t));
+                    }
+                    received.push(byte);
+                    // Master ACKs all bytes except the last.
+                    clock_bit_out(ctl, &mut t, idx + 1 == rx_len);
+                }
+            }
+        }
+
+        // STOP: SDA low, SCL high, SDA high.
+        t = t.saturating_add(step);
+        ctl.set_input(Line::Sda, false, t);
+        t = t.saturating_add(step);
+        ctl.set_input(Line::Scl, true, t);
+        t = t.saturating_add(step);
+        ctl.set_input(Line::Sda, true, t);
+
+        (addr_ack, received)
+    }
+
+    #[test]
+    fn slave_mode_receives_writes_transmits_reads_and_nacks_other_addresses() {
+        let mut ctl = I2c::new();
+        let t0 = SimTime::from_us(1);
+        // MS_MODE = 0 (slave), open-drain SDA/SCL enabled.
+        ctl.write(reg::CTR, 0b11, t0).unwrap();
+        ctl.write(reg::SLAVE_ADDR, 0x42, t0).unwrap();
+        ctl.write(reg::INT_ENA, int::TRANS_COMPLETE, t0).unwrap();
+
+        // 1. Wrong address NACKs.
+        let (ack_wrong, _) = drive_master_onto_slave(&mut ctl, 0x43, false, &[0xAA], 0);
+        assert!(!ack_wrong, "slave must NACK non-matching address");
+
+        // 2. Matching write fills RX FIFO and raises TRANS_COMPLETE.
+        ctl.write(reg::INT_CLR, int::TRANS_COMPLETE, t0).unwrap();
+        let (ack_w, _) = drive_master_onto_slave(&mut ctl, 0x42, false, &[0x12, 0x34], 0);
+        assert!(ack_w, "slave must ACK matching write address");
+        assert_ne!(ctl.read(reg::INT_RAW).unwrap() & int::TRANS_COMPLETE, 0);
+        assert_eq!(ctl.read(reg::DATA).unwrap() & 0xFF, 0x12);
+        assert_eq!(ctl.read(reg::DATA).unwrap() & 0xFF, 0x34);
+
+        // 3. Matching read streams bytes from TX FIFO.
+        ctl.write(reg::DATA, 0xDE, t0).unwrap();
+        ctl.write(reg::DATA, 0xAD, t0).unwrap();
+        let (ack_r, rx) = drive_master_onto_slave(&mut ctl, 0x42, true, &[], 2);
+        assert!(ack_r, "slave must ACK matching read address");
+        assert_eq!(rx, vec![0xDE, 0xAD]);
     }
 }

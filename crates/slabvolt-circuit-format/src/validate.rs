@@ -6,8 +6,8 @@ use std::ops::Range;
 use toml::Spanned;
 
 use crate::{
-    CircuitError, CircuitFile, IDEAL_PROFILE, INSTRUMENT_KINDS, InstrumentEntry, MULTIMETER_INPUTS, MULTIMETER_MODES,
-    NetKind, ParamValue, SCOPE_PARAMS, SCOPE_TRIGGERS, SYMBOL_KINDS, SchematicPin,
+    BUS_KINDS, BUS_LEVELS, CircuitError, CircuitFile, IDEAL_PROFILE, INSTRUMENT_KINDS, InstrumentEntry,
+    MULTIMETER_INPUTS, MULTIMETER_MODES, NetKind, ParamValue, SCOPE_PARAMS, SCOPE_TRIGGERS, SYMBOL_KINDS, SchematicPin,
 };
 
 /// What a ref names.
@@ -378,6 +378,53 @@ pub fn diagnostics(src: &str, file: &CircuitFile) -> Vec<CircuitError> {
     }
     for i in &file.instruments {
         check_instrument(&mut s, i, &probe_names);
+    }
+
+    // Named buses (RFC 0002 / B2).
+    let declared_nets: BTreeSet<&str> = file
+        .nets
+        .iter()
+        .map(|n| n.name.get_ref().as_str())
+        .chain(std::iter::once(file.circuit.ground.get_ref().as_str()))
+        .collect();
+    let mut bus_names = BTreeSet::new();
+    for b in &file.buses {
+        let name = b.name();
+        if name.trim().is_empty() {
+            s.err(b.name.span(), "bus name cannot be empty");
+        } else if !bus_names.insert(name) {
+            s.err(b.name.span(), format!("duplicate bus name '{name}'"));
+        }
+        if !BUS_KINDS.contains(&b.kind()) {
+            s.err(
+                b.kind.span(),
+                format!(
+                    "bus '{name}': unknown bus kind '{}' (expected one of {})",
+                    b.kind(),
+                    BUS_KINDS.join(", ")
+                ),
+            );
+        }
+        if let Some(lvl) = &b.level
+            && !BUS_LEVELS.contains(&lvl.get_ref().as_str())
+        {
+            s.err(
+                lvl.span(),
+                format!(
+                    "bus '{name}': unknown bus level '{}' (expected one of {})",
+                    lvl.get_ref(),
+                    BUS_LEVELS.join(", ")
+                ),
+            );
+        }
+        for (role, net) in &b.nets {
+            if !declared_nets.contains(net.get_ref().as_str()) {
+                s.err(
+                    net.span(),
+                    format!("bus '{name}': role '{role}' references unknown net '{}'", net.get_ref()),
+                );
+            }
+        }
     }
 
     let mut out = s.out;

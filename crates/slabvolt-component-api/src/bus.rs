@@ -98,6 +98,29 @@ impl BusPort {
         }
     }
 
+    /// An SPI port on pins `sck`, `mosi`, `miso` and `cs`.
+    pub fn spi(name: &str, sck: &str, mosi: &str, miso: &str, cs: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            kind: BusKind::Spi,
+            pins: vec![
+                ("sck".into(), sck.to_owned()),
+                ("mosi".into(), mosi.to_owned()),
+                ("miso".into(), miso.to_owned()),
+                ("cs".into(), cs.to_owned()),
+            ],
+        }
+    }
+
+    /// A UART port on pins `tx` and `rx`.
+    pub fn uart(name: &str, tx: &str, rx: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            kind: BusKind::Uart,
+            pins: vec![("tx".into(), tx.to_owned()), ("rx".into(), rx.to_owned())],
+        }
+    }
+
     /// The pin playing `role`, if any.
     pub fn pin(&self, role: &str) -> Option<&str> {
         self.pins.iter().find(|(r, _)| r == role).map(|(_, p)| p.as_str())
@@ -404,6 +427,168 @@ pub mod i2c {
     }
 }
 
+pub mod spi {
+    //! SPI vocabulary (roadmap B3 / B5, `docs/design/buses.md` §4b).
+
+    /// Idle level of the serial clock (`CPOL`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum ClockPolarity {
+        /// Clock idles low (`CPOL = 0`).
+        #[default]
+        IdleLow,
+        /// Clock idles high (`CPOL = 1`).
+        IdleHigh,
+    }
+
+    /// Clock edge on which data is sampled (`CPHA`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum ClockPhase {
+        /// Sample on the leading (first) edge of each clock cycle (`CPHA = 0`).
+        #[default]
+        LeadingEdge,
+        /// Sample on the trailing (second) edge of each clock cycle (`CPHA = 1`).
+        TrailingEdge,
+    }
+
+    /// Standard SPI clock mode (modes 0 through 3).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum SpiMode {
+        /// `CPOL = 0, CPHA = 0`: idle low, sample on rising edge.
+        #[default]
+        Mode0,
+        /// `CPOL = 0, CPHA = 1`: idle low, sample on falling edge.
+        Mode1,
+        /// `CPOL = 1, CPHA = 0`: idle high, sample on falling edge.
+        Mode2,
+        /// `CPOL = 1, CPHA = 1`: idle high, sample on rising edge.
+        Mode3,
+    }
+
+    impl SpiMode {
+        /// Construct a mode from its clock polarity and phase.
+        #[must_use]
+        pub const fn from_parts(polarity: ClockPolarity, phase: ClockPhase) -> Self {
+            match (polarity, phase) {
+                (ClockPolarity::IdleLow, ClockPhase::LeadingEdge) => Self::Mode0,
+                (ClockPolarity::IdleLow, ClockPhase::TrailingEdge) => Self::Mode1,
+                (ClockPolarity::IdleHigh, ClockPhase::LeadingEdge) => Self::Mode2,
+                (ClockPolarity::IdleHigh, ClockPhase::TrailingEdge) => Self::Mode3,
+            }
+        }
+
+        /// Clock polarity (`CPOL`).
+        #[must_use]
+        pub const fn polarity(self) -> ClockPolarity {
+            match self {
+                Self::Mode0 | Self::Mode1 => ClockPolarity::IdleLow,
+                Self::Mode2 | Self::Mode3 => ClockPolarity::IdleHigh,
+            }
+        }
+
+        /// Clock phase (`CPHA`).
+        #[must_use]
+        pub const fn phase(self) -> ClockPhase {
+            match self {
+                Self::Mode0 | Self::Mode2 => ClockPhase::LeadingEdge,
+                Self::Mode1 | Self::Mode3 => ClockPhase::TrailingEdge,
+            }
+        }
+
+        /// `true` when data is sampled on the rising edge of `SCK` (modes 0 and 3).
+        #[must_use]
+        pub const fn samples_on_rising(self) -> bool {
+            matches!(self, Self::Mode0 | Self::Mode3)
+        }
+    }
+
+    /// Bit transmission order within each SPI byte.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum SpiBitOrder {
+        /// Most-significant bit first (standard default).
+        #[default]
+        MsbFirst,
+        /// Least-significant bit first.
+        LsbFirst,
+    }
+
+    /// Active polarity of the chip-select (`CS`) line.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum CsPolarity {
+        /// Chip select is asserted when low (standard `CS#` / `SS#`).
+        #[default]
+        ActiveLow,
+        /// Chip select is asserted when high.
+        ActiveHigh,
+    }
+
+    impl CsPolarity {
+        /// `true` if the given logic level asserts chip select.
+        #[must_use]
+        pub const fn is_selected(self, high: bool) -> bool {
+            match self {
+                Self::ActiveLow => !high,
+                Self::ActiveHigh => high,
+            }
+        }
+    }
+
+    /// The four SPI signal lines.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+    pub enum SpiLine {
+        /// Serial clock.
+        Sck,
+        /// Controller-out, peripheral-in.
+        Mosi,
+        /// Controller-in, peripheral-out.
+        Miso,
+        /// Chip select.
+        Cs,
+    }
+
+    impl SpiLine {
+        /// Upper-case line name for messages.
+        #[must_use]
+        pub const fn as_str(self) -> &'static str {
+            match self {
+                Self::Sck => "SCK",
+                Self::Mosi => "MOSI",
+                Self::Miso => "MISO",
+                Self::Cs => "CS",
+            }
+        }
+    }
+
+    /// One decoded piece of SPI traffic.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum SpiEvent {
+        /// Chip select asserted.
+        Select,
+        /// One full-duplex 8-bit transfer; `None` for an unprobed data line.
+        Transfer {
+            /// Byte shifted on MOSI, if that line is observed.
+            mosi: Option<u8>,
+            /// Byte shifted on MISO, if that line is observed.
+            miso: Option<u8>,
+        },
+        /// Chip select deasserted.
+        Deselect,
+    }
+
+    /// A device's SPI protocol model, shared by transaction and pin levels.
+    ///
+    /// Follows the bus: [`Self::select`] when CS asserts, [`Self::transfer`]
+    /// for each full-duplex 8-bit exchange (MOSI in, MISO out), and
+    /// [`Self::deselect`] when CS deasserts.
+    pub trait SpiTarget: Send {
+        /// Chip select asserted.
+        fn select(&mut self) {}
+        /// One 8-bit full-duplex transfer: receives `mosi`, returns `miso`.
+        fn transfer(&mut self, mosi: u8) -> u8;
+        /// Chip select deasserted.
+        fn deselect(&mut self) {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,5 +610,44 @@ mod tests {
         assert_eq!(p.pin("scl"), Some("SCL"));
         assert_eq!(p.pin("sck"), None);
         assert_eq!(p.kind.to_string(), "i2c");
+    }
+
+    #[test]
+    fn spi_and_uart_ports_name_their_pins() {
+        let s = BusPort::spi("spi2", "SCK", "MOSI", "MISO", "CS");
+        assert_eq!(s.kind, BusKind::Spi);
+        assert_eq!(s.pin("sck"), Some("SCK"));
+        assert_eq!(s.pin("mosi"), Some("MOSI"));
+        assert_eq!(s.pin("miso"), Some("MISO"));
+        assert_eq!(s.pin("cs"), Some("CS"));
+
+        let u = BusPort::uart("uart0", "TX", "RX");
+        assert_eq!(u.kind, BusKind::Uart);
+        assert_eq!(u.pin("tx"), Some("TX"));
+        assert_eq!(u.pin("rx"), Some("RX"));
+    }
+
+    #[test]
+    fn spi_modes_map_polarity_phase_and_sampling_edge() {
+        use spi::{ClockPhase, ClockPolarity, SpiMode};
+        assert_eq!(SpiMode::Mode0.polarity(), ClockPolarity::IdleLow);
+        assert_eq!(SpiMode::Mode0.phase(), ClockPhase::LeadingEdge);
+        assert!(SpiMode::Mode0.samples_on_rising());
+
+        assert_eq!(SpiMode::Mode1.polarity(), ClockPolarity::IdleLow);
+        assert_eq!(SpiMode::Mode1.phase(), ClockPhase::TrailingEdge);
+        assert!(!SpiMode::Mode1.samples_on_rising());
+
+        assert_eq!(SpiMode::Mode2.polarity(), ClockPolarity::IdleHigh);
+        assert_eq!(SpiMode::Mode2.phase(), ClockPhase::LeadingEdge);
+        assert!(!SpiMode::Mode2.samples_on_rising());
+
+        assert_eq!(SpiMode::Mode3.polarity(), ClockPolarity::IdleHigh);
+        assert_eq!(SpiMode::Mode3.phase(), ClockPhase::TrailingEdge);
+        assert!(SpiMode::Mode3.samples_on_rising());
+
+        for mode in [SpiMode::Mode0, SpiMode::Mode1, SpiMode::Mode2, SpiMode::Mode3] {
+            assert_eq!(SpiMode::from_parts(mode.polarity(), mode.phase()), mode);
+        }
     }
 }

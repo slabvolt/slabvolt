@@ -7,6 +7,7 @@ pub mod hc595;
 pub mod i2c;
 pub mod library_component;
 pub mod psu;
+pub mod spi;
 pub mod tb6612;
 
 pub use bounce::BounceSettings;
@@ -110,6 +111,13 @@ pub fn register_builtin(reg: &mut Registry, lib: Arc<Library>, corner: Corner, e
         Box::new(|spec: ComponentSpec<'_>| {
             let settings = i2c::bme280::Bme280Settings::from_params(spec.refdes, spec.params)?;
             let c = i2c::bme280::Bme280::from_settings(spec.refdes, settings);
+            Ok(Box::new(c) as Box<dyn Component>)
+        }),
+    );
+    reg.register(
+        "rust:mpu6050",
+        Box::new(|spec: ComponentSpec<'_>| {
+            let c = i2c::mpu6050::Mpu6050::from_params(spec.refdes, spec.params)?;
             Ok(Box::new(c) as Box<dyn Component>)
         }),
     );

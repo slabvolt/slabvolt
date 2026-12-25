@@ -1,0 +1,53 @@
+# TDK InvenSense MPU-6050 6-axis MEMS IMU (accelerometer + gyroscope + temperature)
+# on a GY-521-style 5-pin I²C header (VCC, GND, SCL, SDA, AD0).
+# Datasheet: PS-MPU-6000A-00 Rev. 3.4, RM-MPU-6000A-00 Rev. 4.2.
+format = 1
+
+[part]
+id = "tdk.mpu6050"
+name = "MPU-6050 6-axis IMU (GY-521)"
+category = "sensor/motion"
+datasheet = "https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet1.pdf"
+model = "rust:mpu6050"
+verification = "datasheet"
+api = 1
+capabilities = ["rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "VCC"
+kind = "power"
+[[pin]]
+number = "2"
+name = "GND"
+kind = "ground"
+[[pin]]
+number = "3"
+name = "SCL"
+kind = "input"
+[[pin]]
+number = "4"
+name = "SDA"
+kind = "io"
+[[pin]]
+number = "5"
+name = "AD0"
+kind = "input"
+
+[electrical]
+vdd = { min = 2.375, typ = 3.3, max = 3.46, unit = "V", note = "PS-MPU-6000A-00 §6.3" }
+i2c_addresses = [0x68, 0x69]
+
+[[variant]]
+label = "MPU-6050 (GY-521 breakout)"
+mpn = "MPU-6050"
+manufacturer = "TDK InvenSense"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "MPU-6050"
+body = [0.0, 0.0, 80.0, 80.0]
