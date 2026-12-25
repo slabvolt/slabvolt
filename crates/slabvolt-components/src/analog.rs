@@ -627,6 +627,20 @@ pub fn half_h_devices(name: &str) -> Vec<String> {
     out
 }
 
+/// Solver devices of a `relay` placement named `name` (lower case).
+pub fn relay_devices(name: &str, has_nc: bool) -> Vec<String> {
+    let mut out = vec![format!("{name}.rc"), format!("{name}.lc"), format!("{name}.no")];
+    if has_nc {
+        out.push(format!("{name}.nc"));
+    }
+    out
+}
+
+/// Solver devices of a `servo` placement named `name` (lower case).
+pub fn servo_devices(name: &str) -> Vec<String> {
+    vec![format!("{name}.icc"), format!("{name}.rshunt"), format!("{name}.rin")]
+}
+
 /// Result of adding one placement to a circuit.
 #[derive(Debug)]
 pub struct PlacementAdded {
@@ -1073,6 +1087,76 @@ pub fn add_placement(
             }
             name
         }
+        "relay" => {
+            let p = r.all(&[]);
+            let known = [
+                "r_coil",
+                "l_coil",
+                "i_pull_in",
+                "i_drop_out",
+                "t_operate",
+                "t_release",
+                "r_on",
+                "r_off",
+            ];
+            note(
+                &mut warnings,
+                p.keys()
+                    .filter(|k| !known.contains(&k.as_str()) && k.as_str() != "tnom")
+                    .cloned()
+                    .collect(),
+            );
+            let r_coil = p.get("r_coil").copied().unwrap_or(62.5).max(1e-6);
+            let l_coil = p.get("l_coil").copied().unwrap_or(0.10).max(1e-12);
+            let r_on = p.get("r_on").copied().unwrap_or(0.05).max(1e-6);
+            let r_off = p.get("r_off").copied().unwrap_or(1.0e9).max(1.0);
+            let ci = c.node(&format!("{name}.ci"));
+            c.add(Resistor::new(&format!("{name}.rc"), nodes[0], ci, r_coil))?;
+            c.add(Inductor::new(&format!("{name}.lc"), ci, nodes[1], l_coil, None))?;
+            c.add(Resistor::new(&format!("{name}.no"), nodes[2], nodes[3], r_off))?;
+            if nodes.len() >= 5 {
+                c.add(Resistor::new(&format!("{name}.nc"), nodes[2], nodes[4], r_on))?;
+            }
+            params = p;
+            name
+        }
+        "servo" => {
+            let p = r.all(&["angle", "load"]);
+            let known = [
+                "r_in",
+                "v_thresh",
+                "v_min",
+                "pulse_min",
+                "pulse_max",
+                "angle_min",
+                "angle_max",
+                "slew_rate",
+                "deadband",
+                "i_idle",
+                "i_run",
+                "i_stall",
+                "stall_torque",
+                "signal_timeout",
+            ];
+            note(
+                &mut warnings,
+                p.keys()
+                    .filter(|k| !known.contains(&k.as_str()) && k.as_str() != "tnom")
+                    .cloned()
+                    .collect(),
+            );
+            let r_in = p.get("r_in").copied().unwrap_or(100.0e3).max(1.0e3);
+            c.add(CurrentSource::new(
+                &format!("{name}.icc"),
+                nodes[0],
+                nodes[1],
+                SourceValue::dc(0.0),
+            ))?;
+            c.add(Resistor::new(&format!("{name}.rshunt"), nodes[0], nodes[1], 1.0e6))?;
+            c.add(Resistor::new(&format!("{name}.rin"), nodes[2], nodes[1], r_in))?;
+            params = p;
+            name
+        }
         "motor" => {
             let p = r.all(&["load", "j_load"]);
             let known = ["r", "l", "ke", "kt", "vb", "tc", "b", "j"];
@@ -1425,6 +1509,47 @@ pub fn to_spice(lib: &Library, board: &Board) -> Result<String, BridgeError> {
                 cards,
                 "* {name}: 74HC595 (slabvolt-analog CmosOutput plus a kernel engine) on {nets}: no SPICE equivalent, not exported"
             ),
+            "relay" => {
+                let p = r.all(&[]);
+                let r_coil = p.get("r_coil").copied().unwrap_or(62.5).max(1e-6);
+                let l_coil = p.get("l_coil").copied().unwrap_or(0.10).max(1e-12);
+                let r_on = p.get("r_on").copied().unwrap_or(0.05).max(1e-6);
+                let r_off = p.get("r_off").copied().unwrap_or(1.0e9).max(1.0);
+                let mut pins = nets.split_whitespace();
+                let cp = pins.next().unwrap_or("0");
+                let cn = pins.next().unwrap_or("0");
+                let com = pins.next().unwrap_or("0");
+                let no = pins.next().unwrap_or("0");
+                let nc = pins.next();
+                let _ = writeln!(
+                    cards,
+                    "* {name}: electromechanical relay (hysteretic coil & delayed contacts live in the Slabvolt kernel engine)"
+                );
+                let _ = writeln!(cards, "R{name}_c {cp} {name}_ci {r_coil:e}");
+                let _ = writeln!(cards, "L{name}_c {name}_ci {cn} {l_coil:e}");
+                if let Some(nc) = nc {
+                    let _ = writeln!(cards, "R{name}_no {com} {no} {r_off:e}");
+                    writeln!(cards, "R{name}_nc {com} {nc} {r_on:e}")
+                } else {
+                    writeln!(cards, "R{name}_no {com} {no} {r_off:e}")
+                }
+            }
+            "servo" => {
+                let p = r.all(&["angle", "load"]);
+                let r_in = p.get("r_in").copied().unwrap_or(100.0e3).max(1.0e3);
+                let i_idle = p.get("i_idle").copied().unwrap_or(6.0e-3).max(0.0);
+                let mut pins = nets.split_whitespace();
+                let vcc = pins.next().unwrap_or("0");
+                let gnd = pins.next().unwrap_or("0");
+                let sig = pins.next().unwrap_or("0");
+                let _ = writeln!(
+                    cards,
+                    "* {name}: PWM servo (pulse decoder and angular slew live in the Slabvolt kernel engine)"
+                );
+                let _ = writeln!(cards, "I{name}_cc {vcc} {gnd} {i_idle:e}");
+                let _ = writeln!(cards, "R{name}_shunt {vcc} {gnd} 1e6");
+                writeln!(cards, "R{name}_in {sig} {gnd} {r_in:e}")
+            }
             "tb6612" => writeln!(
                 cards,
                 "* {name}: TB6612FNG (slabvolt-analog MOSFETs plus a kernel engine) on {nets}: no SPICE equivalent, not exported"
