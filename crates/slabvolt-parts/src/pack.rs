@@ -537,6 +537,24 @@ impl PartFile {
         if self.in_bom() && self.variants.is_empty() {
             out.push("on the BOM but has no orderable [[variant]] (or set `bom = false`)".into());
         }
+        if let (Some(ms), Some(file)) = (&self.model_source, self.analog.as_ref().and_then(|a| a.file.as_deref())) {
+            let path = dir.join(file);
+            if !ms.redistributable {
+                if path.exists() {
+                    out.push(format!(
+                        "model_source.redistributable is false, so '{file}' must not be copied into the pack"
+                    ));
+                }
+            } else if let Ok(bytes) = std::fs::read(&path) {
+                let got = slabvolt_netlist::import::sha256_hex(&bytes);
+                if !got.eq_ignore_ascii_case(&ms.sha256) {
+                    out.push(format!(
+                        "model_source.sha256 mismatch for '{file}': expected {}, got {got}",
+                        ms.sha256
+                    ));
+                }
+            }
+        }
         for v in &self.variants {
             for key in self.value_params() {
                 if !v.params.contains_key(*key) {

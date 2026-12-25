@@ -1,0 +1,100 @@
+# BC557B general-purpose PNP small-signal transistor (complement to BC547B).
+# Figures from onsemi BC556/BC557/BC558 datasheet: VCEO -45 V, IC -100 mA,
+# hFE 200..450 (B group, typ 290) at IC = -2 mA.
+format = 1
+
+[part]
+id = "onsemi.bc557b"
+name = "BC557B PNP small-signal transistor"
+category = "discrete/bjt/pnp"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/bc556b-d.pdf"
+model = "rust:bjt"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "C"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "B"
+kind = "input"
+[[pin]]
+number = "3"
+name = "E"
+kind = "passive"
+
+[electrical]
+vceo = { max = 45.0, unit = "V", note = "BC556B-D Maximum Ratings (magnitude)" }
+ic_max = { max = 0.1, unit = "A" }
+hfe = { min = 200.0, typ = 290.0, max = 450.0, unit = "1", note = "B group at IC = -2 mA, VCE = -5 V" }
+
+[analog]
+kind = "pnp"
+pins = ["C", "B", "E"]
+params = { is = 1.5e-14, bf = 290.0, nf = 1.0, vaf = 45.0, ikf = 0.06, br = 5.0, rb = 12.0, rc = 1.2, re = 0.2, cje = 9e-12, cjc = 4.5e-12, tf = 3.5e-10 }
+
+[[variant]]
+label = "BC557B, TO-92"
+mpn = "BC557BTA"
+manufacturer = "onsemi"
+footprint = "Package_TO_SOT_THT:TO-92_Inline"
+offers = [{ supplier = "lcsc", sku = "C118534" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "pnp"
+frame = "pins"
+axis = ["C", "E"]
+body = [0.0, 0.0, 40.0, 48.0]
+[[symbol.anchor]]
+pin = "C"
+at = [28.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "E"
+at = [28.0, 48.0]
+dir = "S"
+[[symbol.anchor]]
+pin = "B"
+at = [0.0, 24.0]
+dir = "W"
+# u runs from the collector down to the emitter, v to the right of it. The
+# base bar sits left of the pins' line with the base lead out to the left;
+# the collector and emitter leave the bar on diagonals, and the emitter's
+# arrow points out of the transistor (NPN). The envelope circle is the IEC
+# outline of a discrete transistor.
+[[symbol.shape]]
+kind = "circle"
+centre = [0.0, 2.0]
+radius = 15.0
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[-9.0, -5.0], [9.0, -5.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, -5.0], [0.0, -20.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[-4.0, -5.0], [-12.0, 8.0], [0.0, 0.0, -1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[4.0, -5.0], [12.0, 8.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[11.0, 6.4], [6.4, 3.3], [10.2, 1.0]]
+stroke = { role = "wire" }
+fill = { role = "wire" }

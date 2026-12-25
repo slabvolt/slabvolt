@@ -15,6 +15,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 pub mod pack;
+pub mod spice_import;
 pub use pack::{
     API, Anchor, CAPABILITIES, End, Expect, FORMAT, PackTest, Paint, SUPPORTED_CAPABILITIES, SYMBOL_CLASSES, Symbol,
     SymbolFile, SymbolPoint, SymbolShape, SymbolView, VIEWS, parse_symbol,
@@ -96,6 +97,31 @@ pub struct PartMeta {
     /// `false` for bench equipment that is never bought (default true).
     #[serde(default)]
     pub bom: Option<bool>,
+}
+
+/// Provenance and licence record for an imported third-party SPICE model.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSource {
+    /// Source URL where the unencrypted model was retrieved.
+    pub url: String,
+    /// Retrieval date (ISO-8601).
+    pub retrieved: String,
+    /// Lower-case hex SHA-256 of the exact imported model bytes.
+    pub sha256: String,
+    /// SPDX licence identifier or licence statement.
+    pub license: String,
+    /// Whether the licence permits redistributing the model file inside the pack.
+    pub redistributable: bool,
+    /// Original copyright notice, if any.
+    #[serde(default)]
+    pub copyright: Option<String>,
+    /// Instructions for user-side fetch when `redistributable` is `false`.
+    #[serde(default)]
+    pub fetch_hint: Option<String>,
+    /// Optional `.lib` section name imported from the file.
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 /// Licence of the part data and artwork.
@@ -366,6 +392,9 @@ pub struct PartFile {
     /// Purchasable variants.
     #[serde(default, rename = "variant")]
     pub variants: Vec<Variant>,
+    /// Provenance and licence record for an imported SPICE model file.
+    #[serde(default)]
+    pub model_source: Option<ModelSource>,
     /// Licence block (required).
     pub license: PartLicense,
     /// Schematic symbol.
@@ -446,6 +475,21 @@ impl PartFile {
                 if v.spec().typical().is_none() {
                     out.push(format!("analog parameter '{k}' has no value"));
                 }
+            }
+        }
+        if let Some(ms) = &self.model_source {
+            if ms.url.trim().is_empty() {
+                out.push("model_source.url is empty".into());
+            }
+            if ms.retrieved.trim().is_empty() {
+                out.push("model_source.retrieved is empty".into());
+            }
+            if ms.license.trim().is_empty() {
+                out.push("model_source.license is empty".into());
+            }
+            let valid_hash = ms.sha256.len() == 64 && ms.sha256.bytes().all(|b| b.is_ascii_hexdigit());
+            if !valid_hash {
+                out.push(format!("model_source.sha256 must be 64 hex chars, got '{}'", ms.sha256));
             }
         }
         self.check_pack(&mut out);

@@ -1,0 +1,78 @@
+# 1N5819 40 V 1 A Schottky barrier rectifier. Figures from onsemi
+# 1N5817/1N5818/1N5819 datasheet (Rev. 9): VRRM 40 V, IO 1.0 A, VF 0.6 V max
+# at 1 A (~0.33 V typ at 100 mA), CT 110 pF typ at 4 V.
+format = 1
+
+[part]
+id = "onsemi.1n5819"
+name = "1N5819 40 V 1 A Schottky diode"
+category = "discrete/diode"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/1n5817-d.pdf"
+model = "rust:diode"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "K"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "A"
+kind = "passive"
+
+[electrical]
+vrrm = { max = 40.0, unit = "V", note = "1N5817-D Absolute Maximum Ratings" }
+io = { max = 1.0, unit = "A", note = "average forward rectified current" }
+vf = { typ = 0.34, max = 0.6, unit = "V", note = "typ at 100 mA; max at 1.0 A" }
+ct = { typ = 110e-12, unit = "F", note = "VR = 4 V, 1 MHz" }
+
+[analog]
+kind = "diode"
+pins = ["A", "K"]
+params = { is = 2e-5, n = 1.08, rs = 0.08, cjo = 110e-12, m = 0.4, vj = 0.4, bv = 40.0, ibv = 1e-3 }
+
+[[variant]]
+label = "DO-41"
+mpn = "1N5819RLG"
+manufacturer = "onsemi"
+footprint = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+offers = [{ supplier = "lcsc", sku = "C8598" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "diode"
+frame = "pins"
+axis = ["A", "K"]
+body = [0.0, 0.0, 20.0, 32.0]
+[[symbol.anchor]]
+pin = "A"
+at = [10.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "K"
+at = [10.0, 32.0]
+dir = "S"
+# u runs from the anode to the cathode.
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, 0.0, -1.0], [-7.0, 0.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, 0.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[-7.0, -8.0], [7.0, 0.0], [-7.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, -8.0], [7.0, 8.0]]
+stroke = { role = "wire" }

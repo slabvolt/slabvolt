@@ -2787,6 +2787,7 @@ name = "slabvolt-parts"
 version = "0.0.1"
 dependencies = [
  "serde",
+ "slabvolt-netlist",
  "thiserror 2.0.21",
  "toml",
 ]
