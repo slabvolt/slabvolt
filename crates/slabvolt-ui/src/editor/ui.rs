@@ -13,6 +13,7 @@ use crate::wiring::{self, Direction, Point};
 use super::canvas::{
     CanvasTool, EditorState, delete_selected, hit_test_ref_filtered, item_world_bounds, rotate_selected,
 };
+use super::checks::{CheckFinding, CheckSeverity};
 use super::doc::{CircuitDocument, GRID, snap_pt};
 use super::inspector::{
     GroupFilter, GroupMode, InspectorTarget, VariantMatch, add_group, component_param_fields, format_si_input,
@@ -20,6 +21,7 @@ use super::inspector::{
     rename_net, rename_ref, select_component_variant, set_component_param_from_str, set_item_rotation,
     set_label_rotation, set_symbol_net, update_label,
 };
+use super::live_sim::LiveSimStatus;
 use super::palette::{PaletteCategory, PaletteItemKind, catalog};
 use super::synth::{build_symbol_entry, synthesize_schematic};
 use super::wire::{
@@ -121,11 +123,13 @@ pub fn show_palette(ui: &mut Ui, editor: &mut EditorState) {
 /// Interactive schematic editor canvas: renders the current `CircuitDocument`
 /// in Classic (default) or Cyber-brutalist theme, handles placement ghost,
 /// selection, coalesced drag-move, and rubber-band box selection.
-pub fn show_editor_canvas(
+pub(crate) fn show_editor_canvas(
     ui: &mut Ui,
     doc: &mut CircuitDocument,
     editor: &mut EditorState,
     supply: SupplyStatus,
+    findings: &[CheckFinding],
+    wire_overlay: Option<&crate::wire_flow::Overlay>,
     last_error: &mut Option<String>,
 ) {
     let cat = catalog();
@@ -478,9 +482,20 @@ pub fn show_editor_canvas(
                 continue;
             }
             let net_selected = doc.selection.nets.iter().any(|n| n.eq_ignore_ascii_case(&net.id));
-            let mut net_stroke = if net_selected { lit } else { wire };
+            let volt_color = (!net_selected)
+                .then(|| wire_overlay.and_then(|o| o.net_color(&net.id)))
+                .flatten();
+            let mut net_stroke = if net_selected {
+                lit
+            } else if let Some(vc) = volt_color {
+                Stroke::new(wire.width, vc)
+            } else {
+                wire
+            };
             let mut j_color = if net_selected {
                 pal.data
+            } else if let Some(vc) = volt_color {
+                vc
             } else {
                 pal.wire.unwrap_or(muted)
             };
@@ -695,6 +710,32 @@ pub fn show_editor_canvas(
                     Stroke::new(1.2, pal.data),
                     StrokeKind::Outside,
                 );
+            }
+        }
+
+        // Paint subtle ERC diagnostic highlights on components with active findings
+        for f in findings {
+            let color = match f.severity {
+                CheckSeverity::Error => pal.fail,
+                CheckSeverity::Warning => pal.warn,
+                CheckSeverity::Info => continue,
+            };
+            for r in &f.components {
+                if editor.groups.is_ref_hidden(&doc.file, r) {
+                    continue;
+                }
+                if let Some(b) = item_world_bounds(&doc.file, cat, r) {
+                    let r_screen = Rect::from_min_max(to_screen(b[0], b[1]), to_screen(b[2], b[3])).expand(2.5);
+                    painter.rect_stroke(r_screen, 2.0, Stroke::new(1.4, color), StrokeKind::Outside);
+                    let marker = if f.severity == CheckSeverity::Error { "×" } else { "!" };
+                    painter.text(
+                        pos2(r_screen.right() + 2.0, r_screen.top() - 1.0),
+                        Align2::LEFT_TOP,
+                        marker,
+                        FontId::monospace(10.0),
+                        color,
+                    );
+                }
             }
         }
 
@@ -1599,6 +1640,143 @@ fn show_empty_inspector(ui: &mut Ui, doc: &CircuitDocument, editor: &mut EditorS
     }
 }
 
+/// Non-blocking Electrical Rule Checks & live simulation status panel (Editor E5, #168, #136).
+///
+/// Clicking any finding selects the named component(s) or net(s) on the canvas
+/// and reveals them if hidden by the view-only group filter.
+pub fn show_checks(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    editor: &mut EditorState,
+    findings: &[CheckFinding],
+    sim_status: &LiveSimStatus,
+    dc_op_requested: &mut bool,
+) {
+    let pal = crate::theme::current(ui.ctx());
+    let err_count = findings.iter().filter(|f| f.severity == CheckSeverity::Error).count();
+    let warn_count = findings.iter().filter(|f| f.severity == CheckSeverity::Warning).count();
+
+    let dot = if err_count > 0 || matches!(sim_status, LiveSimStatus::Error { .. }) {
+        pal.fail
+    } else if warn_count > 0 || matches!(sim_status, LiveSimStatus::Preview { .. } | LiveSimStatus::Pending) {
+        pal.warn
+    } else if matches!(sim_status, LiveSimStatus::Paused) {
+        ui.visuals().weak_text_color()
+    } else {
+        pal.ok
+    };
+
+    crate::kit::Panel::new("Checks").dot(dot).show(ui, |ui| {
+        // Status strip: live-sim state + summary counts + optional one-shot DC op
+        ui.horizontal_wrapped(|ui| {
+            let (badge, color) = match sim_status {
+                LiveSimStatus::Live => ("LIVE", pal.ok),
+                LiveSimStatus::Pending => ("PENDING", pal.warn),
+                LiveSimStatus::Paused => ("PAUSED", ui.visuals().weak_text_color()),
+                LiveSimStatus::Preview { .. } => ("PREVIEW (DC)", pal.warn),
+                LiveSimStatus::Error { .. } => ("SIM ERR", pal.fail),
+            };
+            ui.label(RichText::new(badge).monospace().strong().size(10.5).color(color));
+            ui.separator();
+            if findings.is_empty() {
+                ui.label(RichText::new("0 issues").monospace().size(10.5).color(pal.ok));
+            } else {
+                if err_count > 0 {
+                    ui.label(
+                        RichText::new(format!("{err_count} ERR"))
+                            .monospace()
+                            .strong()
+                            .size(10.5)
+                            .color(pal.fail),
+                    );
+                }
+                if warn_count > 0 {
+                    ui.label(
+                        RichText::new(format!("{warn_count} WARN"))
+                            .monospace()
+                            .strong()
+                            .size(10.5)
+                            .color(pal.warn),
+                    );
+                }
+            }
+            if matches!(sim_status, LiveSimStatus::Paused)
+                && ui
+                    .small_button("DC op")
+                    .on_hover_text("Run a one-shot operating point check on the latest edit while paused")
+                    .clicked()
+            {
+                *dc_op_requested = true;
+            }
+        });
+
+        // Non-blocking worker preview or solver error banner
+        match sim_status {
+            LiveSimStatus::Preview { reason } => {
+                ui.add_space(4.0);
+                ui.label(RichText::new(reason).size(11.0).color(pal.warn));
+            }
+            LiveSimStatus::Error { message } => {
+                ui.add_space(4.0);
+                ui.label(RichText::new(message).size(11.0).color(pal.fail));
+            }
+            _ => {}
+        }
+
+        if findings.is_empty() {
+            ui.add_space(4.0);
+            ui.weak("No electrical rule issues found.");
+            return;
+        }
+
+        ui.add_space(6.0);
+        for (idx, f) in findings.iter().enumerate() {
+            let sev_color = match f.severity {
+                CheckSeverity::Error => pal.fail,
+                CheckSeverity::Warning => pal.warn,
+                CheckSeverity::Info => pal.data,
+            };
+            ui.push_id(("erc_finding", idx, f.id), |ui| {
+                let row = ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(f.severity.badge())
+                            .monospace()
+                            .strong()
+                            .size(10.0)
+                            .color(sev_color),
+                    );
+                    let resp = ui.add(
+                        egui::Button::new(RichText::new(&f.message).size(11.5))
+                            .frame(false)
+                            .wrap(),
+                    );
+                    if resp.clicked() {
+                        doc.selection.clear();
+                        if !f.components.is_empty() {
+                            for r in &f.components {
+                                editor.groups.reveal_ref(&doc.file, r);
+                                doc.selection.refs.push(r.clone());
+                            }
+                        } else if !f.nets.is_empty() {
+                            doc.selection.nets = f.nets.clone();
+                        }
+                    }
+                    resp.on_hover_text("Click to select and reveal on the schematic");
+                });
+                if let Some(cite) = &f.citation {
+                    ui.indent(("erc_cite", idx), |ui| {
+                        ui.label(RichText::new(cite).size(10.0).weak());
+                    });
+                }
+                let _ = row;
+            });
+            if idx + 1 < findings.len() {
+                ui.add_space(3.0);
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1615,7 +1793,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_palette(ui, &mut editor);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected empty canvas error: {err:?}");
@@ -1633,7 +1811,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_palette(ui, &mut editor);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected editor canvas error: {err:?}");
@@ -1661,7 +1839,7 @@ mod tests {
         };
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected wire preview canvas error: {err:?}");
@@ -1670,7 +1848,7 @@ mod tests {
         editor.arm_label("SIG_1");
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected label canvas error: {err:?}");
@@ -1696,7 +1874,7 @@ mod tests {
         doc.selection.clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_inspector(ui, &mut doc, &mut editor, &mut err);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
         });
         out.textures_delta.clear();
         // Component selection
@@ -1712,5 +1890,49 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected inspector error: {err:?}");
+    }
+
+    #[test]
+    fn checks_panel_and_canvas_render_findings_and_statuses() {
+        let mut doc = CircuitDocument::new_empty();
+        let mut editor = EditorState::default();
+        let mut err = None;
+        let cat = catalog();
+
+        editor.arm_place("generic.resistor");
+        let r1 = editor.place_at(&mut doc, cat, [80.0, 80.0]).unwrap();
+        editor.cancel_tool();
+
+        let findings = crate::editor::run_checks(&doc.file, None);
+        assert!(!findings.is_empty(), "empty resistor circuit should have ERC findings");
+
+        let mut dc_op = false;
+        let ctx = egui::Context::default();
+        for status in [
+            LiveSimStatus::Live,
+            LiveSimStatus::Pending,
+            LiveSimStatus::Paused,
+            LiveSimStatus::Preview {
+                reason: "DC preview only".into(),
+            },
+            LiveSimStatus::Error {
+                message: format!("{r1}: singular matrix"),
+            },
+        ] {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                show_checks(ui, &mut doc, &mut editor, &findings, &status, &mut dc_op);
+                show_editor_canvas(
+                    ui,
+                    &mut doc,
+                    &mut editor,
+                    SupplyStatus::default(),
+                    &findings,
+                    None,
+                    &mut err,
+                );
+            });
+            out.textures_delta.clear();
+        }
+        assert!(err.is_none(), "unexpected canvas error with findings: {err:?}");
     }
 }
