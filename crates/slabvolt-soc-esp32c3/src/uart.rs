@@ -183,6 +183,10 @@ pub struct Uart {
     rx_pin_level: bool,
     /// In-flight pin-level RX frame.
     rx_pin_frame: Option<RxPinFrame>,
+    /// Last RTS / RS-485 DE level emitted.
+    rts_last: bool,
+    /// RTS / RS-485 DE transitions ready for the GPIO matrix.
+    rts_edges: Vec<TxEdge>,
 }
 
 /// A change of the UART0 TX line (`U0TXD`) at an exact time.
@@ -226,6 +230,8 @@ impl Uart {
             tx_in_flight: false,
             rx_pin_level: true,
             rx_pin_frame: None,
+            rts_last: false,
+            rts_edges: Vec::new(),
         }
     }
 
@@ -489,7 +495,37 @@ impl Uart {
         }
         self.tx_free_at = at(self.bits_per_frame());
         self.tx_in_flight = true;
+        self.sync_rts(start);
         self.release_tx(now);
+    }
+
+    fn sync_rts(&mut self, at: SimTime) {
+        let level = self.rts_high();
+        if level != self.rts_last {
+            self.rts_last = level;
+            self.rts_edges.push(TxEdge { at, level });
+        }
+    }
+
+    /// RTS / RS-485 DE output changes due so far, in time order.
+    pub fn take_rts_edges(&mut self) -> Vec<TxEdge> {
+        std::mem::take(&mut self.rts_edges)
+    }
+
+    fn rx_pin_done_at(&self, apb_hz: u64) -> Option<SimTime> {
+        let st = self.rx_pin_frame?;
+        let ls = self.line_settings(apb_hz).filter(|s| s.baud > 0.0)?;
+        let data_bits = u32::from(ls.data_bits);
+        let first_stop_step = 1 + data_bits + u32::from(ls.parity.is_some());
+        let stop_checks = if ls.stop_bits >= 1.9 { 2u32 } else { 1u32 };
+        let last_step = first_stop_step + stop_checks - 1;
+        let offset_bits = if last_step == first_stop_step && (ls.stop_bits - 1.5).abs() < 0.1 {
+            f64::from(last_step) + 0.75
+        } else {
+            f64::from(last_step) + 0.5
+        };
+        // Small epsilon so floating-point centre <= now.
+        Some(SimTime::from_secs_f64(st.start_s + (offset_bits + 0.01) / ls.baud))
     }
 
     fn drain_tx_fifo(&mut self, now: SimTime, apb_hz: u64) {
@@ -623,7 +659,14 @@ impl Uart {
         if self.tx_in_flight && self.now >= self.tx_free_at && self.tx_fifo.is_empty() {
             self.tx_in_flight = false;
             self.int_raw |= TX_DONE;
+            self.sync_rts(self.tx_free_at);
         }
+        if let Some(done_at) = self.rx_pin_done_at(apb_hz)
+            && self.now >= done_at
+        {
+            self.feed_rx_pin(done_at, self.rx_pin_level, apb_hz);
+        }
+        self.sync_rts(self.now);
         while let Some(at) = self.next_byte_at
             && at <= self.now
         {
@@ -645,19 +688,32 @@ impl Uart {
         }
     }
 
-    /// Next time a queued byte arrives or an RX timeout should fire.
+    /// Next time a queued byte arrives, a TX edge/completion is due, a
+    /// pin-level RX frame finishes, or an RX timeout should fire.
     pub fn next_event(&self, apb_hz: u64) -> Option<SimTime> {
         let tout = self
             .tout_at(apb_hz)
             .filter(|&at| at > self.now && self.int_raw & RXFIFO_TOUT == 0);
         let tx = self.tx_line.front().map(|e| e.at);
-        [self.next_byte_at, tout, tx].into_iter().flatten().min()
+        // A finished frame with bytes still queued behind CTS/XOFF must not
+        // report a past completion: advance cannot clear tx_in_flight until
+        // the queue drains, and a past event would spin the hart loop.
+        let tx_done = self
+            .tx_in_flight
+            .then_some(self.tx_free_at)
+            .filter(|&at| at > self.now || self.tx_fifo.is_empty() || !self.tx_paused());
+        let rx_pin = self.rx_pin_done_at(apb_hz);
+        [self.next_byte_at, tout, tx, tx_done, rx_pin]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// Pop one RX byte, or `0` if the FIFO is empty.
     pub fn pop_rx(&mut self) -> u8 {
         let b = self.rx.pop_front().unwrap_or(0);
         self.refresh_level_irqs();
+        self.sync_rts(self.now);
         if self.rx.is_empty() {
             self.tout_from = None;
         }

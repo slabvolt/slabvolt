@@ -1,0 +1,60 @@
+format = 1
+
+[circuit]
+name = "ESP32-C3 UART1 RS-485 TX"
+ground = "gnd"
+description = "ESP32-C3 transmitting at 115200 8N1 on UART1 (GPIO4 TX) with hardware RS-485 DE on GPIO7 (U1RTS_OUT) and printing completion on UART0."
+
+[sim]
+quantum_us = 2
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.016 }
+
+[component.firmware]
+app = "../../firmware/esp32c3-bus-uart/bus_uart.elf"
+app_sha256 = "b154fa712f79c3aadfae359105c15a37d5fe72f31cc603699433fc310d32c2d7"
+boot = "direct"
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[net]]
+name = "3v3"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "R1.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "R2.2"]
+
+[[net]]
+name = "uart1_tx"
+kind = "signal"
+pins = ["U1.GPIO4", "R1.2"]
+
+[[net]]
+name = "uart1_de"
+kind = "signal"
+pins = ["U1.GPIO7", "R2.1"]
+
+[[bus]]
+name = "uart1"
+kind = "uart"
+level = "pin"
+nets = { de = "uart1_de", tx = "uart1_tx" }

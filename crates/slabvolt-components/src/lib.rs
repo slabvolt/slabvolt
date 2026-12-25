@@ -121,6 +121,20 @@ pub fn register_builtin(reg: &mut Registry, lib: Arc<Library>, corner: Corner, e
             Ok(Box::new(c) as Box<dyn Component>)
         }),
     );
+    reg.register(
+        "rust:sd_card",
+        Box::new(|spec: ComponentSpec<'_>| {
+            let c = spi::sd_card::SdCard::from_params(spec.refdes, spec.params)?;
+            Ok(Box::new(c) as Box<dyn Component>)
+        }),
+    );
+    reg.register(
+        "rust:st7735",
+        Box::new(|spec: ComponentSpec<'_>| {
+            let c = spi::st7735::St7735::from_params(spec.refdes, spec.params)?;
+            Ok(Box::new(c) as Box<dyn Component>)
+        }),
+    );
     let gy_lib = Arc::clone(&lib);
     reg.register(
         "rust:bme280",
