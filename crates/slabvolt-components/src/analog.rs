@@ -498,16 +498,26 @@ const KELVIN: f64 = 273.15;
 /// Lead-frame resistance between a half-H driver's ground pins (Ω).
 pub const HALF_H_FRAME: f64 = 1e-3;
 
-/// `(a, b, y)` pins of each gate of a 14-pin 74HC package: four NANDs
-/// (74HC00) or six inverters (74HC04/14; `b` repeats `a`).
-pub fn hc_gate_pins(nand: bool) -> Vec<(usize, usize, usize)> {
-    if nand {
+/// `(a, b, y)` pins of each gate of a 14-pin 74HC package: four 2-input gates
+/// (74HC00/08/32/86) or six inverters (74HC04/14; `b` repeats `a`).
+pub fn hc_gate_pins(two_input: bool) -> Vec<(usize, usize, usize)> {
+    if two_input {
         vec![(1, 2, 3), (4, 5, 6), (9, 10, 8), (12, 13, 11)]
     } else {
         [(1, 2), (3, 4), (5, 6), (9, 8), (11, 10), (13, 12)]
             .into_iter()
             .map(|(a, y)| (a, a, y))
             .collect()
+    }
+}
+
+/// `(a, b, y)` pins of each gate for a specific 14-pin 74HC gate kind.
+/// The 74HC02 (quad 2-input NOR) puts outputs on pins 1, 4, 10, 13.
+pub fn hc_gate_pins_for(kind: GateKind) -> Vec<(usize, usize, usize)> {
+    match kind {
+        GateKind::Nor => vec![(2, 3, 1), (5, 6, 4), (8, 9, 10), (11, 12, 13)],
+        GateKind::Nand | GateKind::And | GateKind::Or | GateKind::Xor => hc_gate_pins(true),
+        GateKind::Not | GateKind::SchmittNot => hc_gate_pins(false),
     }
 }
 
@@ -792,15 +802,25 @@ pub fn add_placement(
                 all.into_iter().partition(|(k, _)| k.starts_with("clamp_"));
             let inputs = rest.get("inputs").copied().unwrap_or(1.0);
             let schmitt = rest.get("schmitt").copied().unwrap_or(0.0) != 0.0;
+            let gate_code = rest.get("gate").copied().map(|v| v.round() as u32);
             let ci = rest.get("ci").copied().unwrap_or(0.0);
             let rest: BTreeMap<String, f64> = rest
                 .into_iter()
-                .filter(|(k, _)| !["schmitt", "ci", "tnom"].contains(&k.as_str()))
+                .filter(|(k, _)| !["schmitt", "gate", "ci", "tnom"].contains(&k.as_str()))
                 .collect();
-            let kind = match (inputs as u32, schmitt) {
-                (2, _) => GateKind::Nand,
-                (_, true) => GateKind::SchmittNot,
-                _ => GateKind::Not,
+            let kind = match gate_code {
+                Some(0) => GateKind::Not,
+                Some(1) => GateKind::SchmittNot,
+                Some(2) => GateKind::Nand,
+                Some(3) => GateKind::And,
+                Some(4) => GateKind::Or,
+                Some(5) => GateKind::Nor,
+                Some(6) => GateKind::Xor,
+                _ => match (inputs as u32, schmitt) {
+                    (2, _) => GateKind::Nand,
+                    (_, true) => GateKind::SchmittNot,
+                    _ => GateKind::Not,
+                },
             };
             let (gm, unknown) = CmosGateModel::from_params(kind, &rest);
             note(&mut warnings, unknown);
@@ -815,7 +835,7 @@ pub fn add_placement(
             );
             let n = |pin: usize| nodes[pin - 1];
             let (vcc, gnd) = (n(14), n(7));
-            for (k, (a, b, y)) in hc_gate_pins(kind == GateKind::Nand).into_iter().enumerate() {
+            for (k, (a, b, y)) in hc_gate_pins_for(kind).into_iter().enumerate() {
                 let gname = format!("{name}.g{}", k + 1);
                 c.add(CmosGate::new(&gname, [n(a), n(b), n(y), vcc, gnd], gm.clone()))?;
                 let mut pins = vec![("a", a), ("y", y)];

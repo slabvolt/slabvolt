@@ -1,0 +1,79 @@
+# onsemi 1N5819 40 V, 1 A Schottky barrier rectifier (DO-41).
+# Datasheet: onsemi 1N5817/1N5818/1N5819 (1N5817-D): VRRM 40 V, IF(AV) 1.0 A,
+# VF max 0.60 V at 1.0 A (typ ~0.34 V at 0.1 A, ~0.45 V at 1.0 A),
+# IR max 1.0 mA at 40 V, 25 C. Slabvolt's own fit, not a vendor model.
+format = 1
+
+[part]
+id = "onsemi.1n5819"
+name = "1N5819 Schottky rectifier, 40 V, 1 A"
+category = "discrete/diode"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/1n5817-d.pdf"
+model = "rust:diode"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "K"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "A"
+kind = "passive"
+
+[electrical]
+vrrm = { max = 40.0, unit = "V", note = "peak repetitive reverse voltage" }
+io = { max = 1.0, unit = "A", note = "average rectified forward current" }
+vf = { typ = 0.45, max = 0.60, unit = "V", note = "IF = 1.0 A, 25 C" }
+ir = { max = 1e-3, unit = "A", note = "VR = 40 V, 25 C" }
+cj = { typ = 110e-12, unit = "F", note = "VR = 4 V, 1 MHz" }
+
+[analog]
+kind = "diode"
+pins = ["A", "K"]
+params = { is = 1.5e-6, n = 1.15, rs = 0.08, cjo = 110e-12, m = 0.35, vj = 0.4, bv = 40.0, ibv = 1e-3, eg = 0.69, xti = 2.0 }
+
+[[variant]]
+label = "DO-41"
+mpn = "1N5819G"
+manufacturer = "onsemi"
+footprint = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "diode"
+frame = "pins"
+axis = ["A", "K"]
+body = [0.0, 0.0, 20.0, 32.0]
+[[symbol.anchor]]
+pin = "A"
+at = [10.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "K"
+at = [10.0, 32.0]
+dir = "S"
+# Schottky diode: S-hooked cathode bar.
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, 0.0, -1.0], [-7.0, 0.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, 0.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[-7.0, -8.0], [7.0, 0.0], [-7.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "line"
+points = [[4.0, -8.0], [7.0, -8.0], [7.0, 8.0], [10.0, 8.0]]
+stroke = { role = "wire" }

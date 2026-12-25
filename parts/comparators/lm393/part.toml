@@ -1,0 +1,87 @@
+# TI LM393 dual differential comparator with open-collector outputs (DIP-8 / SOIC-8).
+# Analog model: lm393.lib (Slabvolt macromodel, original work, CC-BY-SA-4.0).
+# Datasheet: TI SLCS005AE "LM193, LM293, LM393 Dual Differential Comparators":
+# supply 2 to 36 V, VOL 0.15 V typ (0.4 V max) at IOL = 4 mA, IB 25 nA typ,
+# response time 300 ns (large overdrive) / 1.3 us (5 mV overdrive),
+# ICC 0.4 mA typ (1.0 mA max) at 5 V (no load).
+format = 1
+
+[part]
+id = "ti.lm393p"
+name = "LM393P dual differential comparator"
+category = "ic/comparator"
+datasheet = "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+model = "spice:lm393.lib"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.subckt", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "1OUT"
+kind = "output"
+[[pin]]
+number = "2"
+name = "1IN-"
+kind = "input"
+[[pin]]
+number = "3"
+name = "1IN+"
+kind = "input"
+[[pin]]
+number = "4"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "5"
+name = "2IN+"
+kind = "input"
+[[pin]]
+number = "6"
+name = "2IN-"
+kind = "input"
+[[pin]]
+number = "7"
+name = "2OUT"
+kind = "output"
+[[pin]]
+number = "8"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 2.0, max = 36.0, unit = "V", note = "SLCS005AE Recommended Operating Conditions, single supply" }
+vio = { typ = 2e-3, max = 5e-3, unit = "V", note = "input offset voltage at 25 C" }
+ib = { typ = 25e-9, max = 250e-9, unit = "A", note = "input bias current, flows out of inputs" }
+vol = { typ = 0.15, max = 0.4, unit = "V", note = "IOL = 4 mA, VID <= -1 V" }
+iol = { min = 6e-3, typ = 16e-3, unit = "A", note = "output sink current at VO = 1.5 V" }
+t_resp = { typ = 300e-9, unit = "s", note = "large-signal response time, RL = 5.1 kOhm" }
+icc = { typ = 0.4e-3, max = 1.0e-3, unit = "A", note = "VCC = 5 V, RL = inf, both channels" }
+
+[analog]
+kind = "subckt"
+pins = ["1OUT", "1IN-", "1IN+", "GND", "2IN+", "2IN-", "2OUT", "VCC"]
+file = "lm393.lib"
+subckt = "lm393"
+note = "Behavioural dual open-collector comparator macromodel: 35 ohm pull-down (0.14 V at 4 mA), 100 Mohm high-Z release, 300 ns RC response, 25 nA input bias, 0.44 mA ICC at 5 V."
+
+[[variant]]
+label = "DIP-8"
+mpn = "LM393P"
+manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-8_W7.62mm"
+
+[[variant]]
+label = "SOIC-8"
+mpn = "LM393DR"
+manufacturer = "Texas Instruments"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "LM393"
+body = [0.0, 0.0, 104.0, 160.0]

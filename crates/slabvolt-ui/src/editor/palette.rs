@@ -25,25 +25,36 @@ pub const PALETTE_PART_SOURCES: &[(&str, &str)] = embedded_parts![
     "passives/resistor",
     "passives/capacitor-mlcc",
     "passives/capacitor-tantalum",
+    "passives/inductor",
     "passives/bourns-ptv09a",
     // Diodes & LEDs
     "discretes/1n4148",
+    "discretes/1n5819",
+    "discretes/1n4733a",
     "leds/red-0603",
     "leds/green-0603",
     "leds/blue-0603",
     "optoelectronic/photodiode-bpw34",
     // Transistors
     "discretes/2n3904",
+    "discretes/2n3906",
     "discretes/bc547b",
     "discretes/p2n2222a",
     "discretes/2n7002",
+    "discretes/bss84",
     "discretes/npn-small-signal",
     // Logic 74HC
     "logic/sn74hc00",
+    "logic/sn74hc02",
     "logic/sn74hc04",
+    "logic/sn74hc08",
     "logic/sn74hc14",
+    "logic/sn74hc32",
+    "logic/sn74hc86",
     "logic/sn74hc595",
     // Analog & ICs
+    "opamps/lm358",
+    "comparators/lm393",
     "timers/ne555",
     "regulators/ams1117",
     "regulators/torex-xc6206",
@@ -57,6 +68,33 @@ pub const PALETTE_PART_SOURCES: &[(&str, &str)] = embedded_parts![
     // Bench supply
     "bench/psu",
 ];
+
+/// Embedded SPICE subcircuit libraries named by palette parts (`model = "spice:<file>"`).
+pub const PALETTE_SPICE_MODELS: &[(&str, &str)] = &[
+    (
+        "ams1117.lib",
+        include_str!("../../../../parts/regulators/ams1117/ams1117.lib"),
+    ),
+    (
+        "xc6206.lib",
+        include_str!("../../../../parts/regulators/torex-xc6206/xc6206.lib"),
+    ),
+    ("ne555.lib", include_str!("../../../../parts/timers/ne555/ne555.lib")),
+    ("lm358.lib", include_str!("../../../../parts/opamps/lm358/lm358.lib")),
+    (
+        "lm393.lib",
+        include_str!("../../../../parts/comparators/lm393/lm393.lib"),
+    ),
+];
+
+/// Look up an embedded SPICE library by a part's `model` string (`spice:<file>`).
+pub fn spice_model(model: &str) -> Option<&'static str> {
+    let file = model.strip_prefix("spice:")?;
+    PALETTE_SPICE_MODELS
+        .iter()
+        .find(|(f, _)| *f == file)
+        .map(|(_, text)| *text)
+}
 
 /// Top-level palette category for grouping placeable items.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -275,6 +313,7 @@ pub fn ref_prefix_for_part(part: &PartFile) -> &'static str {
         "resistor" => "R",
         "potentiometer" => "RV",
         "capacitor" => "C",
+        "inductor" => "L",
         "diode" | "led" | "photodiode" => "D",
         "npn" | "pnp" | "nmos" | "pmos" => "Q",
         "switch" => "SW",
@@ -322,7 +361,14 @@ fn default_params_for_part(part: &PartFile) -> BTreeMap<String, ParamValue> {
     }
     // Seed any value-selecting analog defaults that were not on the first variant.
     if let Some(analog) = &part.analog {
-        for key in ["resistance", "capacitance", "voltage", "v_limit", "i_limit"] {
+        for key in [
+            "resistance",
+            "capacitance",
+            "inductance",
+            "voltage",
+            "v_limit",
+            "i_limit",
+        ] {
             if !out.contains_key(key)
                 && let Some(spec) = analog.params.get(key)
                 && let Some(typ) = match spec {
@@ -416,7 +462,7 @@ mod tests {
     fn search_filters_by_query_and_category_case_insensitively() {
         let cat = PaletteCatalog::embedded();
         let logic = cat.search("74hc", None);
-        assert_eq!(logic.len(), 4);
+        assert_eq!(logic.len(), 8);
         assert!(logic.iter().all(|e| e.category == PaletteCategory::Logic));
 
         let passives = cat.search("", Some(PaletteCategory::Passives));
@@ -440,5 +486,42 @@ mod tests {
             c.default_params.contains_key("capacitance"),
             "capacitor should have default capacitance"
         );
+    }
+
+    #[test]
+    fn e6_starter_parts_are_placeable_with_defaults_and_spice_models() {
+        let cat = PaletteCatalog::embedded();
+        let expected = [
+            ("ti.lm358p", PaletteCategory::AnalogIcs, "U"),
+            ("ti.lm393p", PaletteCategory::AnalogIcs, "U"),
+            ("ti.sn74hc08n", PaletteCategory::Logic, "U"),
+            ("ti.sn74hc32n", PaletteCategory::Logic, "U"),
+            ("ti.sn74hc02n", PaletteCategory::Logic, "U"),
+            ("ti.sn74hc86n", PaletteCategory::Logic, "U"),
+            ("onsemi.bss84", PaletteCategory::Transistors, "Q"),
+            ("onsemi.2n3906", PaletteCategory::Transistors, "Q"),
+            ("onsemi.1n5819", PaletteCategory::DiodesLeds, "D"),
+            ("onsemi.1n4733a", PaletteCategory::DiodesLeds, "D"),
+            ("generic.inductor", PaletteCategory::Passives, "L"),
+        ];
+        for (id, cat_exp, prefix_exp) in expected {
+            let entry = cat.by_id(id).unwrap_or_else(|| panic!("missing E6 part {id}"));
+            assert_eq!(entry.category, cat_exp, "category for {id}");
+            assert_eq!(entry.ref_prefix, prefix_exp, "ref_prefix for {id}");
+        }
+        let l = cat.by_id("generic.inductor").expect("inductor");
+        assert!(
+            l.default_params.contains_key("inductance"),
+            "inductor should seed default inductance"
+        );
+        for (id, part) in cat.parts() {
+            if part.part.model.starts_with("spice:") {
+                assert!(
+                    spice_model(&part.part.model).is_some(),
+                    "{id} uses {} which must be embedded in PALETTE_SPICE_MODELS",
+                    part.part.model
+                );
+            }
+        }
     }
 }

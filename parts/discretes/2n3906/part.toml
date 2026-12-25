@@ -1,0 +1,102 @@
+# onsemi 2N3906 general-purpose PNP transistor, -40 V, -200 mA, TO-92.
+# Datasheet: onsemi 2N3906 (2N3906/D): VCEO -40 V, IC -200 mA, hFE 100-300
+# at IC = -10 mA, VCE = -1 V; VCE(sat) max -0.25 V at IC = -10 mA, IB = -1 mA.
+# Slabvolt's own Gummel-Poon fit, not a vendor model.
+format = 1
+
+[part]
+id = "onsemi.2n3906"
+name = "2N3906 general-purpose PNP transistor"
+category = "discrete/bjt"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/2n3906-d.pdf"
+model = "rust:bjt"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "E"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "B"
+kind = "input"
+[[pin]]
+number = "3"
+name = "C"
+kind = "passive"
+
+[electrical]
+vceo = { min = -40.0, unit = "V", note = "collector-emitter, open base" }
+vcbo = { min = -40.0, unit = "V", note = "collector-base, open emitter" }
+vebo = { min = -5.0, unit = "V", note = "emitter-base, open collector" }
+ic = { min = -0.2, unit = "A", note = "continuous collector current" }
+pd = { max = 0.625, unit = "W", note = "total power dissipation at 25 C" }
+hfe = { min = 100.0, typ = 180.0, max = 300.0, note = "IC = -10 mA, VCE = -1 V" }
+vce_sat = { max = -0.25, unit = "V", note = "IC = -10 mA, IB = -1 mA" }
+vbe_sat = { min = -0.85, max = -0.65, unit = "V", note = "IC = -10 mA, IB = -1 mA" }
+
+[analog]
+kind = "pnp"
+pins = ["C", "B", "E"]
+params = { is = 1.4e-14, bf = { typ = 180.0, min = 100.0, max = 300.0 }, nf = 1.0, vaf = 18.7, ikf = 0.08, ise = 1.4e-14, ne = 1.5, br = 4.0, nr = 1.0, ikr = 0.02, rb = 10.0, rc = 2.0, re = 0.5, cje = 8.0e-12, cjc = 4.5e-12, tf = 0.4e-9, tr = 10e-9, tnom = 25.0 }
+note = "Slabvolt Gummel-Poon fit to the onsemi 2N3906 datasheet typicals; not a vendor model."
+
+[[variant]]
+label = "2N3906BU, TO-92"
+mpn = "2N3906BU"
+manufacturer = "onsemi"
+footprint = "Package_TO_SOT_THT:TO-92_Inline"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "pnp"
+frame = "pins"
+axis = ["E", "C"]
+body = [0.0, 0.0, 40.0, 48.0]
+[[symbol.anchor]]
+pin = "E"
+at = [28.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "C"
+at = [28.0, 48.0]
+dir = "S"
+[[symbol.anchor]]
+pin = "B"
+at = [0.0, 24.0]
+dir = "W"
+# u runs from emitter down to collector; emitter arrow points in toward base (PNP).
+[[symbol.shape]]
+kind = "circle"
+centre = [0.0, 2.0]
+radius = 15.0
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[-9.0, -5.0], [9.0, -5.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, -5.0], [0.0, -20.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[-4.0, -5.0], [-12.0, 8.0], [0.0, 0.0, -1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[4.0, -5.0], [12.0, 8.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[-5.0, -3.4], [-9.6, -0.3], [-5.8, 2.0]]
+stroke = { role = "wire" }
+fill = { role = "wire" }

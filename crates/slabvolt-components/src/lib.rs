@@ -24,6 +24,7 @@ use slabvolt_engine::{ComponentSpec, Registry};
 pub const LIBRARY_MODELS: &[&str] = &[
     "rust:resistor",
     "rust:capacitor",
+    "rust:inductor",
     "rust:led",
     "rust:diode",
     "rust:bjt",

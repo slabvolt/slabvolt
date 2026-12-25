@@ -1,0 +1,119 @@
+# onsemi BSS84 P-channel enhancement MOSFET, -50 V, -130 mA, SOT-23.
+# Datasheet: onsemi BSS84 (BSS84/D): VDSS -50 V, VGS +/-20 V, ID -130 mA,
+# VGS(th) -0.8 to -2.0 V (typ -1.7 V at -250 uA), RDS(on) max 10 ohm at
+# VGS = -5 V, ID = -100 mA. Slabvolt's own level-1 fit, not a vendor model.
+format = 1
+
+[part]
+id = "onsemi.bss84"
+name = "BSS84 P-channel MOSFET, -50 V, SOT-23"
+category = "discrete/mosfet"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/bss84-d.pdf"
+model = "rust:mosfet"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.mosfet", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "G"
+kind = "input"
+[[pin]]
+number = "2"
+name = "S"
+kind = "passive"
+[[pin]]
+number = "3"
+name = "D"
+kind = "passive"
+
+[electrical]
+vds = { min = -50.0, unit = "V", note = "drain-source, absolute maximum" }
+vgs = { min = -20.0, max = 20.0, unit = "V", note = "gate-source, continuous" }
+id = { min = -0.13, unit = "A", note = "continuous drain current" }
+pd = { max = 0.225, unit = "W", note = "power dissipation at 25 C" }
+vgs_th = { min = -2.0, typ = -1.7, max = -0.8, unit = "V", note = "VDS = VGS, ID = -250 uA" }
+rds_on = { typ = 5.0, max = 10.0, unit = "ohm", note = "VGS = -5 V, ID = -100 mA" }
+ciss = { typ = 45e-12, unit = "F", note = "VDS = -25 V, VGS = 0 V, 1 MHz" }
+
+[analog]
+kind = "pmos"
+pins = ["D", "G", "S"]
+params = { level = 1.0, vto = { typ = -1.7, min = -2.0, max = -0.8, unit = "V" }, kp = { typ = 0.08, unit = "A/V^2" }, lambda = 0.02, rd = { typ = 0.5, unit = "ohm" }, rs = { typ = 0.5, unit = "ohm" }, is = 1e-30, cgso = { typ = 1.5e-7, unit = "F/m" }, tnom = 25.0, bd_is = { typ = 1e-14, unit = "A" }, bd_n = 1.0, bd_rs = { typ = 0.5, unit = "ohm" }, bd_bv = { typ = 55.0, min = 50.0, unit = "V" }, bd_ibv = { typ = 10e-6, unit = "A" } }
+note = "Slabvolt level-1 fit to the onsemi BSS84 datasheet typicals; not a vendor model."
+
+[[variant]]
+label = "BSS84LT1G, SOT-23"
+mpn = "BSS84LT1G"
+manufacturer = "onsemi"
+footprint = "Package_TO_SOT_SMD:SOT-23"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "pmos"
+frame = "pins"
+axis = ["S", "D"]
+body = [0.0, 0.0, 40.0, 48.0]
+[[symbol.anchor]]
+pin = "S"
+at = [28.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "D"
+at = [28.0, 48.0]
+dir = "S"
+[[symbol.anchor]]
+pin = "G"
+at = [0.0, 24.0]
+dir = "W"
+# u runs from source down to drain; body arrow points out (P-channel).
+[[symbol.shape]]
+kind = "segment"
+points = [[-10.0, -6.0], [10.0, -6.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, -6.0], [0.0, -20.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[-12.0, -2.0], [-6.0, -2.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[-3.0, -2.0], [3.0, -2.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[6.0, -2.0], [12.0, -2.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "line"
+points = [[-9.0, -2.0], [-9.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[-9.0, 8.0], [0.0, 0.0, -1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[9.0, -2.0], [9.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[9.0, 8.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[0.0, -2.0], [0.0, 8.0], [-9.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "line"
+points = [[-2.5, 3.0], [0.0, 6.0], [2.5, 3.0]]
+stroke = { role = "wire" }

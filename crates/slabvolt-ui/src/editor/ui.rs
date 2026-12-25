@@ -584,7 +584,7 @@ pub(crate) fn show_editor_canvas(
                         painter.text(pt(p.position) + off, align, &p.name, FontId::monospace(9.0), muted);
                     }
                 }
-                Symbol::Resistor | Symbol::Pot | Symbol::Capacitor => {
+                Symbol::Resistor | Symbol::Pot | Symbol::Capacitor | Symbol::Inductor => {
                     paint_pack(&Frame::body(min, max, false), State::default());
                 }
                 Symbol::Led | Symbol::Diode | Symbol::Mos | Symbol::Bjt | Symbol::Motor | Symbol::Photodiode => {

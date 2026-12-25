@@ -1,0 +1,36 @@
+* LM393 dual differential comparator with open-collector outputs: Slabvolt
+* macromodel (original work, not a vendor model). Licence: CC-BY-SA-4.0.
+*
+* Source: TI SLCS005AE "LM193, LM293, LM393 Dual Differential Comparators"
+* (25 C typicals, VCC = 2 V to 36 V). Standard SPICE primitives only
+* (R, C, D, E, S, I), so ngspice runs it unchanged for validation.
+*
+* Ports: out1 in1n in1p gnd in2p in2n out2 vcc (DIP-8 / SOIC-8 pins 1 to 8).
+*
+* What it models:
+* - Open-collector NPN output: pulls low (Ron = 35 Ohm -> VOL ~ 0.14 V at
+*   4 mA sink) when IN+ < IN-, releases high-Z (Roff = 100 MOhm) when
+*   IN+ > IN-. Requires an external pull-up resistor.
+* - Response filter: 300 ns RC time constant (large-signal response ~300 ns).
+* - Input bias: PNP input stage sources ~25 nA out of each input.
+* - Quiescent supply current: ~0.44 mA at VCC = 5 V (both channels).
+.subckt lm393_ch inp inn out vcc gnd
+Rdiff inp inn 10meg
+Rcm1 inp gnd 100meg
+Rcm2 inn gnd 100meg
+Ib1 gnd inp 25n
+Ib2 gnd inn 25n
+Ecmp c0 gnd inp inn 1
+Rcmp c0 cf 1k
+Ccmp cf gnd 300p
+Sout out gnd gnd cf lm393sw
+.model lm393sw sw(vt=0 vh=0.5m ron=35 roff=100meg)
+.ends lm393_ch
+
+.subckt lm393 out1 in1n in1p gnd in2p in2n out2 vcc
+X1 in1p in1n out1 vcc gnd lm393_ch
+X2 in2p in2n out2 vcc gnd lm393_ch
+Dq vcc qa lm393q
+Rq qa gnd 10k
+.model lm393q d is=1e-14 n=1
+.ends lm393

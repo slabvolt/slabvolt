@@ -341,3 +341,8 @@ fn the_ground_symbol_file_parses() {
     assert!(f.symbol.view_shapes(Some("inline")).is_some_and(|s| s.len() == 3));
     assert!(parse_symbol("format = 9\n[symbol]\nclass = \"ground\"\nbody = [0.0, 0.0, 1.0, 1.0]\n").is_err());
 }
+
+#[test]
+fn inductor_symbol_class_is_accepted() {
+    assert!(SYMBOL_CLASSES.contains(&"inductor"));
+}
