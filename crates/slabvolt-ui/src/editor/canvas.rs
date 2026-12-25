@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use slabvolt_circuit::{CircuitFile, spanned};
 
 use super::doc::{CircuitDocument, DocError, EditCommand, GRID, MergeKey, snap_pt};
+use super::inspector::GroupFilter;
 use super::palette::{PaletteCatalog, PaletteCategory, PaletteItemKind};
 use super::synth::{build_component_entry, build_symbol_entry, ref_prefix_from_ref, synthesize_schematic};
 use super::wire::{
@@ -87,6 +88,8 @@ pub struct EditorState {
     pub palette_search: String,
     /// Optional active category filter in the parts palette.
     pub palette_category: Option<PaletteCategory>,
+    /// View-only visual groups/layers display filter (show/dim/hide).
+    pub groups: GroupFilter,
     /// Monotonic counter for generating unique drag `MergeKey`s.
     next_drag_id: u64,
 }
@@ -165,6 +168,9 @@ impl EditorState {
     pub fn begin_drag(&mut self, doc: &CircuitDocument, start_world: [f32; 2]) -> bool {
         let mut orig_positions = BTreeMap::new();
         for r in &doc.selection.refs {
+            if self.groups.is_ref_hidden(&doc.file, r) {
+                continue;
+            }
             if let Some(c) = doc
                 .file
                 .components
@@ -259,7 +265,7 @@ impl EditorState {
         let CanvasTool::BoxSelect { start, current } = self.tool.clone() else {
             return;
         };
-        let hits = hit_test_box(&doc.file, catalog, start, current);
+        let hits = hit_test_box_filtered(&doc.file, catalog, start, current, &self.groups);
         if !additive {
             doc.selection.clear();
         }
@@ -426,8 +432,21 @@ fn rects_intersect(a: [f32; 4], b: [f32; 4]) -> bool {
 
 /// Hit-test a world coordinate against components and symbols (topmost/last wins).
 pub fn hit_test_ref(file: &CircuitFile, catalog: &PaletteCatalog, world_pt: [f32; 2]) -> Option<String> {
+    hit_test_ref_filtered(file, catalog, world_pt, &GroupFilter::default())
+}
+
+/// Hit-test a world coordinate, skipping items hidden by `groups`.
+pub fn hit_test_ref_filtered(
+    file: &CircuitFile,
+    catalog: &PaletteCatalog,
+    world_pt: [f32; 2],
+    groups: &GroupFilter,
+) -> Option<String> {
     let pad = 2.0;
     for y in file.symbols.iter().rev() {
+        if groups.is_ref_hidden(file, y.reference()) {
+            continue;
+        }
         if let Some(b) = item_world_bounds(file, catalog, y.reference())
             && pt_in_bounds(world_pt, b, pad)
         {
@@ -435,6 +454,9 @@ pub fn hit_test_ref(file: &CircuitFile, catalog: &PaletteCatalog, world_pt: [f32
         }
     }
     for c in file.components.iter().rev() {
+        if groups.is_ref_hidden(file, c.reference()) {
+            continue;
+        }
         if let Some(b) = item_world_bounds(file, catalog, c.reference())
             && pt_in_bounds(world_pt, b, pad)
         {
@@ -446,9 +468,23 @@ pub fn hit_test_ref(file: &CircuitFile, catalog: &PaletteCatalog, world_pt: [f32
 
 /// Return all component and symbol refs whose world bounds intersect the rect `a..=b`.
 pub fn hit_test_box(file: &CircuitFile, catalog: &PaletteCatalog, a: [f32; 2], b: [f32; 2]) -> Vec<String> {
+    hit_test_box_filtered(file, catalog, a, b, &GroupFilter::default())
+}
+
+/// Return all non-hidden component and symbol refs whose world bounds intersect `a..=b`.
+pub fn hit_test_box_filtered(
+    file: &CircuitFile,
+    catalog: &PaletteCatalog,
+    a: [f32; 2],
+    b: [f32; 2],
+    groups: &GroupFilter,
+) -> Vec<String> {
     let sel = [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])];
     let mut hits = Vec::new();
     for c in &file.components {
+        if groups.is_ref_hidden(file, c.reference()) {
+            continue;
+        }
         if let Some(bounds) = item_world_bounds(file, catalog, c.reference())
             && rects_intersect(sel, bounds)
         {
@@ -456,6 +492,9 @@ pub fn hit_test_box(file: &CircuitFile, catalog: &PaletteCatalog, a: [f32; 2], b
         }
     }
     for y in &file.symbols {
+        if groups.is_ref_hidden(file, y.reference()) {
+            continue;
+        }
         if let Some(bounds) = item_world_bounds(file, catalog, y.reference())
             && rects_intersect(sel, bounds)
         {
@@ -785,5 +824,31 @@ mod tests {
         let res = state.click_label(&mut doc, &board, cat, p).unwrap();
         assert_eq!(res.net, "CLK");
         assert_eq!(state.tool, CanvasTool::Select);
+    }
+
+    #[test]
+    fn hidden_group_items_are_skipped_by_hit_test_and_box_select() {
+        let cat = catalog();
+        let mut doc = CircuitDocument::new_empty();
+        let mut state = EditorState::default();
+        state.arm_place("generic.resistor");
+        let r1 = state.place_at(&mut doc, cat, [80.0, 80.0]).unwrap();
+        let r2 = state.place_at(&mut doc, cat, [160.0, 80.0]).unwrap();
+
+        doc.apply(EditCommand::SetGroups {
+            refs: vec![r1.clone()],
+            groups: vec!["power".to_owned()],
+        })
+        .unwrap();
+
+        state.groups.set_mode("power", crate::editor::GroupMode::Hide);
+        let b1 = item_world_bounds(&doc.file, cat, &r1).unwrap();
+        let mid1 = [(b1[0] + b1[2]) * 0.5, (b1[1] + b1[3]) * 0.5];
+        assert!(hit_test_ref_filtered(&doc.file, cat, mid1, &state.groups).is_none());
+
+        state.begin_box_select([0.0, 0.0]);
+        state.update_box_select([300.0, 300.0]);
+        state.finish_box_select(&mut doc, cat, false);
+        assert_eq!(doc.selection.refs, vec![r2]);
     }
 }

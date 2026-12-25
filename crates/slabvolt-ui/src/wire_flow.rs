@@ -70,6 +70,12 @@ impl Overlay {
         Some(Self::from_file(file, snap, pinned || !snap.playing))
     }
 
+    /// Voltage-tinted colour for `net` if its voltage is known in this snapshot.
+    pub(crate) fn net_color(&self, net: &str) -> Option<Color32> {
+        let v = *self.volts.get(&net.to_ascii_lowercase())?;
+        Some(wire_color(v, self.rail))
+    }
+
     pub(crate) fn from_file(file: &CircuitFile, snap: &Snapshot, frozen: bool) -> Self {
         let parts: Vec<(String, Vec<(String, String)>)> =
             snap.layout.iter().map(|p| (p.refdes.clone(), p.pins.clone())).collect();
