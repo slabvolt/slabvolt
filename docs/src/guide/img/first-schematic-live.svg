@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 340" width="840" height="340" role="img" aria-labelledby="first-schematic-live-title first-schematic-live-desc">
+  <title id="first-schematic-live-title">Step 5: Live readings and ERC Checks</title>
+  <desc id="first-schematic-live-desc">Live SPICE readings and ERC Checks for the finished LED circuit: 5.000 V supply, 1.939 V LED anode, 9.28 mA through R1, and zero check findings.</desc>
+  <rect width="840" height="340" fill="#060608"/>
+
+  <!-- Top bar: Live status -->
+  <rect x="20" y="20" width="800" height="44" rx="2" fill="#0d0d11" stroke="#4e4e54" stroke-width="1"/>
+  <path d="M20 28 V20 H28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M812 20 H820 V28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M20 56 V64 H28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M812 64 H820 V56" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <rect x="36" y="34" width="12" height="16" fill="#b4ff1e"/>
+  <text x="58" y="47" fill="#b4ff1e" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1">LIVE SIMULATION</text>
+  <text x="210" y="47" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">led-resistor.circuit.toml · SPICE TRANSIENT SOLVER</text>
+
+  <!-- Left card: Live readings -->
+  <rect x="20" y="80" width="440" height="240" rx="2" fill="#0d0d11" stroke="#4e4e54" stroke-width="1"/>
+  <path d="M20 88 V80 H28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M452 80 H460 V88" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M20 312 V320 H28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M452 320 H460 V312" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <text x="36" y="106" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1">STEADY-STATE READINGS</text>
+  <line x1="20" y1="118" x2="460" y2="118" stroke="#26262a" stroke-width="1"/>
+
+  <text x="36" y="152" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">SUPPLY RAIL · v(vcc)</text>
+  <text x="320" y="152" fill="#19f0ff" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700">5.000 V</text>
+  <line x1="36" y1="168" x2="444" y2="168" stroke="#26262a" stroke-width="1"/>
+
+  <text x="36" y="202" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">LED ANODE · v(led_a)</text>
+  <text x="320" y="202" fill="#ffe61e" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700">1.939 V</text>
+  <line x1="36" y1="218" x2="444" y2="218" stroke="#26262a" stroke-width="1"/>
+
+  <text x="36" y="252" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">LED CURRENT · i(R1)</text>
+  <text x="320" y="252" fill="#b4ff1e" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16" font-weight="700">9.28 mA</text>
+  <line x1="36" y1="268" x2="444" y2="268" stroke="#26262a" stroke-width="1"/>
+
+  <text x="36" y="298" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">POWER IN R1: 28.4 mW · WITHIN 100 mW 0603 RATING</text>
+
+  <!-- Right card: ERC Checks -->
+  <rect x="480" y="80" width="340" height="240" rx="2" fill="#0d0d11" stroke="#4e4e54" stroke-width="1"/>
+  <path d="M480 88 V80 H488" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M812 80 H820 V88" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M480 312 V320 H488" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M812 320 H820 V312" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <text x="496" y="106" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1">CHECKS (ERC)</text>
+  <line x1="480" y1="118" x2="820" y2="118" stroke="#26262a" stroke-width="1"/>
+
+  <rect x="496" y="136" width="308" height="44" rx="2" fill="#060608" stroke="#b4ff1e" stroke-width="1"/>
+  <text x="512" y="163" fill="#b4ff1e" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700">0 ERRORS · 0 WARNINGS</text>
+
+  <text x="496" y="210" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">[OK] Ground net connected (gnd)</text>
+  <text x="496" y="234" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">[OK] No floating pins</text>
+  <text x="496" y="258" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">[OK] No shorted supplies</text>
+  <text x="496" y="282" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">[OK] Supply within part ratings</text>
+</svg>

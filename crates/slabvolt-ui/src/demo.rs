@@ -157,6 +157,8 @@ pub struct SlabvoltDemo {
     erc_cache: (u64, i64, Vec<crate::editor::CheckFinding>),
     /// One-shot DC operating point requested while paused.
     pending_dc_op: bool,
+    /// First-launch welcome & quick-start onboarding state (Editor E7, #170).
+    onboarding: crate::editor::OnboardingState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,6 +166,7 @@ enum PendingDiscard {
     New,
     OpenDialog,
     OpenPath(std::path::PathBuf),
+    OpenExample(&'static crate::editor::ExampleEntry),
     SwitchDemo(DemoKind),
     Close,
 }
@@ -267,6 +270,11 @@ impl SlabvoltDemo {
             was_debouncing_input: false,
             erc_cache: (u64::MAX, i64::MIN, Vec::new()),
             pending_dc_op: false,
+            onboarding: crate::editor::OnboardingState::from_pref(if cfg!(test) {
+                true
+            } else {
+                prefs.onboarding_dismissed
+            }),
         };
         demo.log_loaded();
         demo
@@ -744,6 +752,73 @@ impl SlabvoltDemo {
         self.start_open(ctx);
     }
 
+    /// Request opening one of the five bundled editor examples (prompting if dirty).
+    fn request_open_example(&mut self, ex: &'static crate::editor::ExampleEntry) {
+        if self.doc.is_dirty() {
+            self.pending_discard = Some(PendingDiscard::OpenExample(ex));
+            return;
+        }
+        self.perform_open_example(ex);
+    }
+
+    fn perform_open_example(&mut self, ex: &'static crate::editor::ExampleEntry) {
+        let parsed = match slabvolt_circuit::parse(ex.text) {
+            Ok(file) => file,
+            Err(e) => {
+                self.report_open_error(format!("{}: {e}", ex.path));
+                return;
+            }
+        };
+        if let Err(e) = crate::session_sim::open_document(parsed.clone(), None) {
+            self.report_open_error(e);
+            return;
+        }
+        self.doc = crate::editor::CircuitDocument::from_demo(parsed);
+        self.reset_live_sim();
+        self.bom = None;
+        self.switch_to(DemoKind::Open);
+        self.editor.palette_open = true;
+        self.editor.cancel_tool();
+        self.editor_error = None;
+        self.log(
+            Level::Info,
+            Source::Ui,
+            format!("Opened example: {} (edit to fork an unsaved copy)", ex.title),
+            None,
+        );
+    }
+
+    /// Show the first-launch welcome / quick-start onboarding window and handle its action.
+    fn show_onboarding_window(&mut self, ctx: &egui::Context) {
+        let action = crate::editor::ui::show_onboarding(ctx, &mut self.onboarding);
+        match action {
+            crate::editor::OnboardingAction::None => {}
+            crate::editor::OnboardingAction::NewBlankCircuit => {
+                self.onboarding.close_on_launch();
+                let dismissed = self.onboarding.dismissed;
+                self.save_prefs(|p| p.onboarding_dismissed = dismissed);
+                self.request_new();
+            }
+            crate::editor::OnboardingAction::OpenExample(ex) => {
+                self.onboarding.close_on_launch();
+                let dismissed = self.onboarding.dismissed;
+                self.save_prefs(|p| p.onboarding_dismissed = dismissed);
+                self.request_open_example(ex);
+            }
+            crate::editor::OnboardingAction::OpenCircuitFile => {
+                self.onboarding.close_on_launch();
+                let dismissed = self.onboarding.dismissed;
+                self.save_prefs(|p| p.onboarding_dismissed = dismissed);
+                self.request_open(ctx);
+            }
+            crate::editor::OnboardingAction::Dismiss { dont_show_again } => {
+                self.onboarding.dismiss(dont_show_again);
+                let dismissed = self.onboarding.dismissed;
+                self.save_prefs(|p| p.onboarding_dismissed = dismissed);
+            }
+        }
+    }
+
     /// Request opening a specific file path (e.g. from Recent), prompting if dirty.
     fn request_open_path(&mut self, path: std::path::PathBuf) {
         if self.doc.is_dirty() {
@@ -820,6 +895,7 @@ impl SlabvoltDemo {
             PendingDiscard::New => self.perform_new(),
             PendingDiscard::OpenDialog => self.start_open(ctx),
             PendingDiscard::OpenPath(path) => self.open_file(&path),
+            PendingDiscard::OpenExample(ex) => self.perform_open_example(ex),
             PendingDiscard::SwitchDemo(kind) => self.switch_to(kind),
             PendingDiscard::Close => {
                 self.allow_close = true;
@@ -1241,6 +1317,7 @@ impl SlabvoltDemo {
         }
 
         self.sync_live_editor(&ctx, &snap);
+        self.show_onboarding_window(&ctx);
 
         if snap.playing || snap.booting {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -1976,6 +2053,32 @@ impl SlabvoltDemo {
             if let Some(path) = chosen {
                 self.request_open_path(path);
             }
+        }
+        let mut chosen_example = None;
+        let mut reopen_welcome = false;
+        ui.menu_button("Examples", |ui| {
+            for ex in crate::editor::EXAMPLES {
+                let label = format!("{} [{}]", ex.title, ex.difficulty.label());
+                if ui.button(label).on_hover_text(ex.summary).clicked() {
+                    chosen_example = Some(ex);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button("Welcome & quick start...")
+                .on_hover_text("Open the 0.2 editor welcome and quick-start guide")
+                .clicked()
+            {
+                reopen_welcome = true;
+                ui.close();
+            }
+        });
+        if let Some(ex) = chosen_example {
+            self.request_open_example(ex);
+        }
+        if reopen_welcome {
+            self.onboarding.reopen();
         }
         let save_busy = self.save_rx.is_some();
         let save_label = if self.doc.is_dirty() { "Save*" } else { "Save" };
@@ -4894,5 +4997,48 @@ mod readout_tests {
         a.led_ma = 4.1;
         assert_eq!(led_readout(&a), "LED 9.40 mA");
         assert_eq!(shown_ma(&a), 4.1, "the 555 footer is the period average");
+    }
+
+    #[test]
+    fn opening_an_editor_example_loads_as_demo_and_forks_on_first_edit() {
+        let mut app = super::SlabvoltDemo::new();
+        let ex = crate::editor::example("zener-regulator").expect("zener-regulator example");
+        app.request_open_example(ex);
+        assert_eq!(app.kind, DemoKind::Open);
+        assert!(app.doc.is_demo(), "example opens read-only until first edit");
+        assert!(app.doc.path.is_none());
+        assert!(!app.doc.is_dirty());
+        assert!(app.editor.palette_open);
+
+        let comp_ref = app.doc.file.components[0].reference.as_ref().to_owned();
+        let orig = app.doc.file.components[0].at.unwrap_or([0.0, 0.0]);
+        app.doc
+            .apply(crate::editor::EditCommand::MoveItems {
+                moves: vec![(comp_ref, [orig[0] + 4.0, orig[1]])],
+                label_moves: Vec::new(),
+                affected_waypoints: Vec::new(),
+            })
+            .expect("first edit forks example");
+        assert!(!app.doc.is_demo());
+        assert!(app.doc.path.is_none());
+        assert!(app.doc.is_dirty());
+    }
+
+    #[test]
+    fn onboarding_reopen_and_dismiss_render_cleanly() {
+        let mut app = super::SlabvoltDemo::new();
+        assert!(!app.onboarding.open, "tests start with onboarding closed");
+        app.onboarding.reopen();
+        assert!(app.onboarding.open);
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx();
+            let action = crate::editor::ui::show_onboarding(ctx, &mut app.onboarding);
+            assert_eq!(action, crate::editor::OnboardingAction::None);
+        });
+        out.textures_delta.clear();
+        app.onboarding.dismiss(true);
+        assert!(!app.onboarding.open);
+        assert!(app.onboarding.dismissed);
     }
 }
