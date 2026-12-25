@@ -170,52 +170,6 @@ pub fn initial_input_level(volts: f64, vdd: f64) -> bool {
     volts >= 0.5 * vdd
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pin_codes_round_trip_and_are_distinct() {
-        let mut seen = std::collections::BTreeSet::new();
-        for pin in 0..22 {
-            for (code, out) in all_pin_codes(pin) {
-                assert_eq!(decode_pin_code(code), Some((pin, out)));
-                assert!(seen.insert(code));
-            }
-        }
-        assert_eq!(seen.len(), 22 * 48);
-        assert_eq!(decode_pin_code(3), None);
-        assert_eq!(decode_pin_code(input_code(2, true)), None);
-    }
-
-    #[test]
-    fn input_codes_round_trip_and_differ_from_pin_codes() {
-        for pin in 0..22 {
-            for level in [false, true] {
-                let code = input_code(pin, level);
-                assert_eq!(decode_input_code(code), Some((pin, level)));
-                assert!(all_pin_codes(pin).all(|(c, _)| c != code));
-            }
-        }
-        assert_eq!(decode_input_code(pin_code(3, PinOut::HIZ)), None);
-        for pad in 0..6 {
-            let req = adc_request_code(pad);
-            assert_eq!(decode_adc_request(req), Some(pad));
-            assert_eq!(decode_input_code(req), None);
-            assert_eq!(decode_pin_code(req), None);
-            let vc = adc_value_code(pad);
-            let code = vc.encode(2.5);
-            assert_eq!(vc.decode(code), Some(2.5));
-            assert_eq!(decode_adc_request(code), None);
-            assert_eq!(adc_value_code(pad ^ 1).decode(code), None);
-        }
-        let [hi, lo] = input_watches(4, 3.3);
-        assert!((hi.volts - 2.475).abs() < 1e-12 && hi.rising && hi.code == input_code(4, true));
-        assert!((lo.volts - 0.825).abs() < 1e-12 && !lo.rising && lo.code == input_code(4, false));
-        assert!(initial_input_level(1.7, 3.3) && !initial_input_level(1.6, 3.3));
-    }
-}
-
 /// The ESP32-C3 engine.
 #[derive(Debug)]
 pub struct Esp32c3Engine {
@@ -441,5 +395,51 @@ impl Engine for Esp32c3Engine {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pin_codes_round_trip_and_are_distinct() {
+        let mut seen = std::collections::BTreeSet::new();
+        for pin in 0..22 {
+            for (code, out) in all_pin_codes(pin) {
+                assert_eq!(decode_pin_code(code), Some((pin, out)));
+                assert!(seen.insert(code));
+            }
+        }
+        assert_eq!(seen.len(), 22 * 48);
+        assert_eq!(decode_pin_code(3), None);
+        assert_eq!(decode_pin_code(input_code(2, true)), None);
+    }
+
+    #[test]
+    fn input_codes_round_trip_and_differ_from_pin_codes() {
+        for pin in 0..22 {
+            for level in [false, true] {
+                let code = input_code(pin, level);
+                assert_eq!(decode_input_code(code), Some((pin, level)));
+                assert!(all_pin_codes(pin).all(|(c, _)| c != code));
+            }
+        }
+        assert_eq!(decode_input_code(pin_code(3, PinOut::HIZ)), None);
+        for pad in 0..6 {
+            let req = adc_request_code(pad);
+            assert_eq!(decode_adc_request(req), Some(pad));
+            assert_eq!(decode_input_code(req), None);
+            assert_eq!(decode_pin_code(req), None);
+            let vc = adc_value_code(pad);
+            let code = vc.encode(2.5);
+            assert_eq!(vc.decode(code), Some(2.5));
+            assert_eq!(decode_adc_request(code), None);
+            assert_eq!(adc_value_code(pad ^ 1).decode(code), None);
+        }
+        let [hi, lo] = input_watches(4, 3.3);
+        assert!((hi.volts - 2.475).abs() < 1e-12 && hi.rising && hi.code == input_code(4, true));
+        assert!((lo.volts - 0.825).abs() < 1e-12 && !lo.rising && lo.code == input_code(4, false));
+        assert!(initial_input_level(1.7, 3.3) && !initial_input_level(1.6, 3.3));
     }
 }
