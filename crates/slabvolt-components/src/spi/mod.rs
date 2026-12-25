@@ -187,3 +187,170 @@ impl SpiSlavePhy {
         (self.tx_shift >> shift) & 1 != 0
     }
 }
+
+// ---------------------------------------------------------------------------
+// Pin-level SPI pad plumbing (shared by SdCard and St7735)
+// ---------------------------------------------------------------------------
+
+use slabvolt_analog::devices::{Capacitor, PinDriver};
+use slabvolt_analog::{AnalogEngine, Edge, SetParam};
+use slabvolt_component_api::{AttachCtx, ElabCtx, ElabError};
+
+/// Typical CMOS SPI pin capacitance (5 pF).
+pub(crate) const SPI_PIN_CAP_F: f64 = 5e-12;
+/// Typical CMOS push-pull MISO output on-resistance (50 Ω).
+pub(crate) const SPI_MISO_R_ON: f64 = 50.0;
+/// Input high threshold fraction of VDD (0.7 VDD).
+const VIH_FRACTION: f64 = 0.7;
+/// Input low threshold fraction of VDD (0.3 VDD).
+const VIL_FRACTION: f64 = 0.3;
+
+/// Tri-state drive mode for an SPI MISO push-pull pad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MisoDrive {
+    HiZ,
+    Low,
+    High,
+}
+
+/// Encode a pin-level input crossing event `(pin_idx, high)`.
+pub(crate) fn encode_pin_event(pin_idx: u8, high: bool) -> u32 {
+    0x5300_0000 | (u32::from(pin_idx) << 1) | u32::from(high)
+}
+
+/// Decode a pin-level input crossing event.
+pub(crate) const fn decode_pin_event(code: u32) -> Option<(u8, bool)> {
+    if (code & 0xFFFF_0000) == 0x5300_0000 {
+        Some((((code >> 1) & 0xFF) as u8, (code & 1) != 0))
+    } else {
+        None
+    }
+}
+
+/// Encode an analog SetParam code for MISO drive state on component engine `id`.
+pub(crate) const fn miso_pad_code(engine_id: u32, drive: MisoDrive) -> u32 {
+    let bits = match drive {
+        MisoDrive::HiZ => 0u32,
+        MisoDrive::Low => 1u32,
+        MisoDrive::High => 2u32,
+    };
+    0x5400_0000 | ((engine_id & 0x3FFF) << 2) | bits
+}
+
+/// Net name of an elaborated analog variable.
+pub(crate) fn net_of(cx: &mut dyn ElabCtx, node: slabvolt_analog::Var) -> String {
+    cx.circuit_mut()
+        .vars()
+        .get(node)
+        .map(|v| {
+            v.name
+                .strip_prefix("v(")
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap_or("gnd")
+                .to_owned()
+        })
+        .unwrap_or_else(|| "gnd".into())
+}
+
+/// Add a 5 pF input capacitor from `pin` to `gnd`.
+pub(crate) fn add_input_cap(
+    cx: &mut dyn ElabCtx,
+    dev_name: &str,
+    pin: slabvolt_analog::Var,
+    gnd: slabvolt_analog::Var,
+) -> Result<(), ElabError> {
+    cx.add_device(Box::new(Capacitor::new(dev_name, pin, gnd, SPI_PIN_CAP_F, None)))?;
+    Ok(())
+}
+
+/// Add a tri-state push-pull MISO driver (`hs` from `vdd` to `miso`, `ls` from `miso` to `gnd`)
+/// plus input capacitance, starting Hi-Z.
+pub(crate) fn add_miso_driver(
+    cx: &mut dyn ElabCtx,
+    prefix: &str,
+    vdd: slabvolt_analog::Var,
+    miso: slabvolt_analog::Var,
+    gnd: slabvolt_analog::Var,
+) -> Result<(), ElabError> {
+    cx.add_device(Box::new(PinDriver::new(
+        &format!("{prefix}.miso_hs"),
+        vdd,
+        miso,
+        0.0,
+        PinDriver::HI_Z,
+    )))?;
+    cx.add_device(Box::new(PinDriver::new(
+        &format!("{prefix}.miso_ls"),
+        miso,
+        gnd,
+        0.0,
+        PinDriver::HI_Z,
+    )))?;
+    add_input_cap(cx, &format!("{prefix}.miso_ci"), miso, gnd)?;
+    Ok(())
+}
+
+/// Register relative V_IH/V_IL watches for one input pin and return its initial level.
+pub(crate) fn watch_spi_input(
+    cx: &mut dyn AttachCtx,
+    refdes: &str,
+    vdd_net: &str,
+    pin_net: &str,
+    pin_idx: u8,
+    engine_id: u32,
+) -> Result<bool, ElabError> {
+    let vdd_sig = format!("v({vdd_net})");
+    let sig = format!("v({pin_net})");
+    let vdd = cx.op_value(&vdd_sig).unwrap_or(3.3).max(0.1);
+    let v = cx.op_value(&sig).unwrap_or(0.0);
+    let init_high = v >= 0.5 * vdd;
+    let analog: &mut AnalogEngine = cx.analog();
+    analog
+        .watch_relative(
+            &sig,
+            &vdd_sig,
+            VIH_FRACTION,
+            Edge::Rising,
+            engine_id,
+            encode_pin_event(pin_idx, true),
+        )
+        .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+    analog
+        .watch_relative(
+            &sig,
+            &vdd_sig,
+            VIL_FRACTION,
+            Edge::Falling,
+            engine_id,
+            encode_pin_event(pin_idx, false),
+        )
+        .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+    Ok(init_high)
+}
+
+/// Register the three MISO pad SetParam handlers (HiZ, Low, High) on the analog engine.
+pub(crate) fn hook_miso_driver(analog: &mut AnalogEngine, prefix: &str, engine_id: u32) {
+    let hs = format!("{prefix}.miso_hs");
+    let ls = format!("{prefix}.miso_ls");
+    for (drive, r_hs, r_ls) in [
+        (MisoDrive::HiZ, PinDriver::HI_Z, PinDriver::HI_Z),
+        (MisoDrive::Low, PinDriver::HI_Z, SPI_MISO_R_ON),
+        (MisoDrive::High, SPI_MISO_R_ON, PinDriver::HI_Z),
+    ] {
+        analog.on_code(
+            miso_pad_code(engine_id, drive),
+            vec![
+                SetParam {
+                    device: hs.clone(),
+                    param: "r".into(),
+                    value: r_hs,
+                },
+                SetParam {
+                    device: ls.clone(),
+                    param: "r".into(),
+                    value: r_ls,
+                },
+            ],
+        );
+    }
+}

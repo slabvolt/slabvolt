@@ -201,15 +201,63 @@ pub struct Gpio {
     signals: u128,
 }
 
+/// `U0RXD_IN`, UART0's RX input signal in the GPIO matrix (ESP-IDF `gpio_sig_map.h`).
+pub const U0RXD_IN: usize = 6;
 /// `U0TXD_OUT`, UART0's TX output signal in the GPIO matrix (TRM table
 /// 5.11-1). GPIO21's IO MUX function 0 is U0TXD directly (ESP32-C3 Series
 /// Datasheet v2.5, Table 2-4 IO MUX Pin Functions).
 pub const U0TXD_OUT: usize = 6;
+/// `U0CTS_IN`, UART0's CTS input signal in the GPIO matrix.
+pub const U0CTS_IN: usize = 7;
+/// `U0RTS_OUT`, UART0's RTS / RS-485 DE output signal in the GPIO matrix.
+pub const U0RTS_OUT: usize = 7;
+/// `U1RXD_IN`, UART1's RX input signal in the GPIO matrix.
+pub const U1RXD_IN: usize = 9;
+/// `U1TXD_OUT`, UART1's TX output signal in the GPIO matrix.
+pub const U1TXD_OUT: usize = 9;
+/// `U1CTS_IN`, UART1's CTS input signal in the GPIO matrix.
+pub const U1CTS_IN: usize = 10;
+/// `U1RTS_OUT`, UART1's RTS / RS-485 DE output signal in the GPIO matrix.
+pub const U1RTS_OUT: usize = 10;
+/// `FSPICLK_IN` / `FSPICLK_OUT`, GPSPI2 clock signal in the GPIO matrix.
+pub const FSPICLK_IN: usize = 63;
+/// `FSPICLK_OUT`, GPSPI2 clock output signal in the GPIO matrix.
+pub const FSPICLK_OUT: usize = 63;
+/// `FSPIQ_IN`, GPSPI2 MISO input signal in master mode.
+pub const FSPIQ_IN: usize = 64;
+/// `FSPIQ_OUT`, GPSPI2 Q output signal.
+pub const FSPIQ_OUT: usize = 64;
+/// `FSPID_IN`, GPSPI2 D input signal.
+pub const FSPID_IN: usize = 65;
+/// `FSPID_OUT`, GPSPI2 MOSI output signal in master mode.
+pub const FSPID_OUT: usize = 65;
+/// `FSPICS0_IN`, GPSPI2 CS0 input signal.
+pub const FSPICS0_IN: usize = 68;
+/// `FSPICS0_OUT`, GPSPI2 CS0 output signal.
+pub const FSPICS0_OUT: usize = 68;
+/// `FSPICS1_OUT`, GPSPI2 CS1 output signal.
+pub const FSPICS1_OUT: usize = 69;
+/// `FSPICS2_OUT`, GPSPI2 CS2 output signal.
+pub const FSPICS2_OUT: usize = 70;
+/// The pin whose IO MUX function 0 is U0RXD.
+pub const U0RXD_PIN: usize = 20;
 /// The pin whose IO MUX function 0 is U0TXD.
 pub const U0TXD_PIN: usize = 21;
-/// Peripheral output signals a modelled peripheral drives: UART0 TX (6),
-/// the LEDC channels (45 to 50) and I2C0's SCL and SDA (53, 54).
-const DRIVEN_SIGNALS: u128 = (0x3f << 45) | (0b11 << 53) | (1 << U0TXD_OUT);
+/// Peripheral output signals a modelled peripheral drives: UART0 TX/RTS
+/// (6, 7), UART1 TX/RTS (9, 10), the LEDC channels (45 to 50), I2C0's
+/// SCL and SDA (53, 54), and GPSPI2 CLK/Q/D/CS0..2 (63..65, 68..70).
+const DRIVEN_SIGNALS: u128 = (1 << U0TXD_OUT)
+    | (1 << U0RTS_OUT)
+    | (1 << U1TXD_OUT)
+    | (1 << U1RTS_OUT)
+    | (0x3f << 45)
+    | (0b11 << 53)
+    | (1 << FSPICLK_OUT)
+    | (1 << FSPIQ_OUT)
+    | (1 << FSPID_OUT)
+    | (1 << FSPICS0_OUT)
+    | (1 << FSPICS1_OUT)
+    | (1 << FSPICS2_OUT);
 /// `GPIO_FUNCn_OUT_SEL_CFG` bits.
 const INV_SEL: u32 = 1 << 8;
 const OEN_SEL: u32 = 1 << 9;
@@ -260,8 +308,8 @@ impl Gpio {
             external: 0,
             input: 0,
             status: 0,
-            // The UART TX line idles high.
-            signals: 1 << U0TXD_OUT,
+            // UART TX lines and SPI CS lines idle high.
+            signals: (1 << U0TXD_OUT) | (1 << U1TXD_OUT) | (1 << FSPICS0_OUT) | (1 << FSPICS1_OUT) | (1 << FSPICS2_OUT),
         };
         g.input = g.input_levels();
         g
@@ -468,6 +516,39 @@ impl Gpio {
         Some(level != (cfg & (1 << 5) != 0))
     }
 
+    /// Whether any GPIO pin currently routes peripheral output `signal`
+    /// through the GPIO matrix (or IO MUX function 0 for `U0TXD_OUT`).
+    pub fn signal_is_routed_out(&self, signal: usize) -> bool {
+        if signal == U0TXD_OUT && (self.io_mux[U0TXD_PIN] >> io_mux::MCU_SEL_SHIFT) & 7 == 0 {
+            return true;
+        }
+        (0..GPIO_COUNT).any(|pin| {
+            let gpio_fn = (self.io_mux[pin] >> io_mux::MCU_SEL_SHIFT) & 7 == 1;
+            gpio_fn && (self.out_sel[pin] & 0xff) as usize == signal
+        })
+    }
+
+    /// Level of peripheral input `signal` when driven from an external pin
+    /// or GPIO-matrix constant (or `direct_pin` on IO MUX function 0 when
+    /// `SIG_IN_SEL` is clear). Returns `None` when not externally driven.
+    pub fn routed_input_level(&self, signal: usize, direct_pin: Option<usize>) -> Option<bool> {
+        match self.input_route(signal) {
+            Some(Ok(pin)) if self.is_external(pin) => self.peripheral_input(signal),
+            Some(Err(level)) => Some(level),
+            _ => {
+                let pin = direct_pin?;
+                if self.is_external(pin)
+                    && (self.io_mux[pin] >> io_mux::MCU_SEL_SHIFT) & 7 == 0
+                    && self.io_mux[pin] & io_mux::FUN_IE != 0
+                {
+                    Some(self.input >> pin & 1 != 0)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
     /// Set peripheral output signal `signal` (the GPIO matrix's numbering)
     /// to `level`. Pins routed to it follow, and so do their input
     /// loopbacks and pin interrupts.
@@ -605,7 +686,7 @@ mod tests {
         g.write(reg::ENABLE_W1TS, 1 << 3).unwrap();
         g.write(reg::FUNC_OUT_SEL + 12, SIG_GPIO_OUT | (1 << 8)).unwrap();
         assert_eq!(g.pin_out(3).level, Some(true), "inverted low");
-        g.write(reg::FUNC_OUT_SEL + 12, 9).unwrap(); // an unmodelled peripheral signal
+        g.write(reg::FUNC_OUT_SEL + 12, 12).unwrap(); // an unmodelled peripheral signal (I2S)
         assert_eq!(g.pin_out(3).level, None);
         g.write(reg::FUNC_OUT_SEL + 12, SIG_GPIO_OUT).unwrap();
         g.io_mux_write(4 + 12, 3 << 10).unwrap(); // function 0, drive 3

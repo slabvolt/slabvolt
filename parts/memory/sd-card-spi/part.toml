@@ -1,0 +1,55 @@
+# Generic SPI-mode microSD / SDHC memory card breakout (VCC, GND, SCK, MOSI, MISO, CS).
+# Reference: SD Physical Layer Simplified Specification v9.10 §7 (SPI Mode).
+format = 1
+
+[part]
+id = "generic.sd-card-spi"
+name = "SD/SDHC Memory Card (SPI mode)"
+category = "memory/storage"
+datasheet = "https://www.sdcard.org/downloads/pls/"
+model = "rust:sd_card"
+verification = "datasheet"
+api = 1
+capabilities = ["rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "VCC"
+kind = "power"
+[[pin]]
+number = "2"
+name = "GND"
+kind = "ground"
+[[pin]]
+number = "3"
+name = "SCK"
+kind = "input"
+[[pin]]
+number = "4"
+name = "MOSI"
+kind = "input"
+[[pin]]
+number = "5"
+name = "MISO"
+kind = "output"
+[[pin]]
+number = "6"
+name = "CS"
+kind = "input"
+
+[electrical]
+vdd = { min = 2.7, typ = 3.3, max = 3.6, unit = "V", note = "SD Physical Layer Spec §6.6" }
+
+[[variant]]
+label = "MicroSD SPI Breakout (3.3 V)"
+mpn = "SD-SPI-3V3"
+manufacturer = "Generic"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "SD Card"
+body = [0.0, 0.0, 80.0, 90.0]

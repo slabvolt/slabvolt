@@ -312,3 +312,247 @@ fn crc16_ccitt(data: &[u8]) -> u16 {
     }
     crc
 }
+
+// ---------------------------------------------------------------------------
+// Pin-level SPI Component wrapper (`rust:sd_card`)
+// ---------------------------------------------------------------------------
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use slabvolt_component_api::bus::spi::{CsPolarity, SpiBitOrder, SpiMode};
+use slabvolt_component_api::{
+    AttachCtx, Component, ComponentInfo, ElabCtx, ElabError, ParamValue, PinKind, PinSpec, SolutionView,
+};
+use slabvolt_core::{Engine, EngineError, Event, SimTime, SyncCtx};
+
+use super::{
+    MisoDrive, SpiSlavePhy, add_input_cap, add_miso_driver, decode_pin_event, hook_miso_driver, miso_pad_code, net_of,
+    watch_spi_input,
+};
+
+const PIN_SCK: u8 = 0;
+const PIN_MOSI: u8 = 1;
+const PIN_CS: u8 = 2;
+
+/// Pin-level SPI-mode SD/SDHC card component (pins: `VCC`, `GND`, `SCK`, `MOSI`, `MISO`, `CS`).
+pub struct SdCard {
+    info: ComponentInfo,
+    vdd_net: String,
+    sck_net: String,
+    mosi_net: String,
+    cs_net: String,
+    device: Arc<Mutex<SdCardCore>>,
+    engine: Option<SdCardEngine>,
+}
+
+struct SdCardEngine {
+    name: String,
+    time: SimTime,
+    id: u32,
+    analog: u32,
+    phy: SpiSlavePhy,
+    selected: bool,
+    last_drive: MisoDrive,
+    device: Arc<Mutex<SdCardCore>>,
+}
+
+impl SdCardEngine {
+    fn sync_miso(&mut self, at: SimTime, cx: &mut SyncCtx<'_>) {
+        let drive = if !self.selected {
+            MisoDrive::HiZ
+        } else if self.phy.miso() {
+            MisoDrive::High
+        } else {
+            MisoDrive::Low
+        };
+        if drive != self.last_drive {
+            self.last_drive = drive;
+            cx.schedule(
+                at.saturating_add(SimTime::from_ns(20)),
+                self.analog,
+                miso_pad_code(self.id, drive),
+            );
+        }
+    }
+}
+
+impl Engine for SdCardEngine {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn local_time(&self) -> SimTime {
+        self.time
+    }
+    fn advance_to(&mut self, limit: SimTime, _cx: &mut SyncCtx<'_>) -> Result<SimTime, EngineError> {
+        self.time = self.time.max(limit);
+        Ok(limit)
+    }
+    fn is_quiescent(&self) -> bool {
+        true
+    }
+    fn on_event(&mut self, ev: &Event, cx: &mut SyncCtx<'_>) -> Result<(), EngineError> {
+        let Some((pin, high)) = decode_pin_event(ev.code) else {
+            return Ok(());
+        };
+        let mut dev = self.device.lock().expect("SD card model");
+        match pin {
+            PIN_MOSI => self.phy.set_mosi(high),
+            PIN_CS => {
+                self.selected = !high;
+                self.phy.set_cs(high, &mut *dev);
+                drop(dev);
+                self.sync_miso(ev.at, cx);
+                return Ok(());
+            }
+            PIN_SCK => {
+                self.phy.set_sck(high, &mut *dev);
+                drop(dev);
+                self.sync_miso(ev.at, cx);
+                return Ok(());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl SdCard {
+    /// Part id of the pack entry.
+    pub const PART_ID: &'static str = "generic.sd-card-spi";
+
+    /// Construct a pin-level SD card with 16 zeroed 512-byte sectors (8 KiB).
+    #[must_use]
+    pub fn new(refdes: &str) -> Self {
+        Self::with_core(refdes, SdCardCore::from_bytes(vec![0u8; 16 * SECTOR_SIZE]))
+    }
+
+    /// Construct a pin-level SD card backed by `core`.
+    #[must_use]
+    pub fn with_core(refdes: &str, core: SdCardCore) -> Self {
+        let pins = [
+            ("VCC", PinKind::Power),
+            ("GND", PinKind::Ground),
+            ("SCK", PinKind::Input),
+            ("MOSI", PinKind::Input),
+            ("MISO", PinKind::Output),
+            ("CS", PinKind::Input),
+        ]
+        .into_iter()
+        .map(|(name, kind)| PinSpec {
+            name: name.into(),
+            kind,
+        })
+        .collect();
+        Self {
+            info: ComponentInfo {
+                part_id: Self::PART_ID.into(),
+                refdes: refdes.to_owned(),
+                pins,
+            },
+            vdd_net: String::new(),
+            sck_net: String::new(),
+            mosi_net: String::new(),
+            cs_net: String::new(),
+            device: Arc::new(Mutex::new(core)),
+            engine: None,
+        }
+    }
+
+    /// Construct from circuit parameters (optional `sectors` count, default 16).
+    ///
+    /// # Errors
+    /// Returns `ElabError` if `sectors` is not a positive number.
+    pub fn from_params(refdes: &str, params: &BTreeMap<String, ParamValue>) -> Result<Self, ElabError> {
+        let sectors = match params.get("sectors") {
+            None => 16usize,
+            Some(ParamValue::Number(n)) if *n >= 1.0 && n.is_finite() => (*n as usize).min(65_536),
+            Some(_) => {
+                return Err(ElabError::msg(format!(
+                    "{refdes}: parameter sectors must be a positive number"
+                )));
+            }
+        };
+        Ok(Self::with_core(
+            refdes,
+            SdCardCore::from_bytes(vec![0u8; sectors * SECTOR_SIZE]),
+        ))
+    }
+
+    /// Shared handle to the underlying SD card protocol model.
+    #[must_use]
+    pub fn device(&self) -> Arc<Mutex<SdCardCore>> {
+        Arc::clone(&self.device)
+    }
+}
+
+impl Component for SdCard {
+    fn info(&self) -> &ComponentInfo {
+        &self.info
+    }
+
+    fn elaborate(&mut self, cx: &mut dyn ElabCtx) -> Result<(), ElabError> {
+        let vdd = cx.pin_node("VCC")?;
+        let gnd = cx.pin_node("GND")?;
+        let sck = cx.pin_node("SCK")?;
+        let mosi = cx.pin_node("MOSI")?;
+        let miso = cx.pin_node("MISO")?;
+        let cs = cx.pin_node("CS")?;
+        self.vdd_net = net_of(cx, vdd);
+        self.sck_net = net_of(cx, sck);
+        self.mosi_net = net_of(cx, mosi);
+        self.cs_net = net_of(cx, cs);
+        let prefix = self.info.refdes.to_ascii_lowercase();
+        add_input_cap(cx, &format!("{prefix}.sck_ci"), sck, gnd)?;
+        add_input_cap(cx, &format!("{prefix}.mosi_ci"), mosi, gnd)?;
+        add_input_cap(cx, &format!("{prefix}.cs_ci"), cs, gnd)?;
+        add_miso_driver(cx, &prefix, vdd, miso, gnd)?;
+        Ok(())
+    }
+
+    fn attach(&mut self, cx: &mut dyn AttachCtx) -> Result<(), ElabError> {
+        let refdes = self.info.refdes.clone();
+        let prefix = refdes.to_ascii_lowercase();
+        let id = cx
+            .own_engine_id()
+            .ok_or_else(|| ElabError::msg(format!("{refdes}: no engine id for SD card")))?;
+        let analog = cx.analog_id();
+        let _sck_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.sck_net, PIN_SCK, id)?;
+        let mosi_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.mosi_net, PIN_MOSI, id)?;
+        let cs_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.cs_net, PIN_CS, id)?;
+        hook_miso_driver(cx.analog(), &prefix, id);
+        let mut phy = SpiSlavePhy::new(SpiMode::Mode0, SpiBitOrder::MsbFirst, CsPolarity::ActiveLow);
+        phy.set_mosi(mosi_hi);
+        {
+            let mut dev = self.device.lock().expect("SD card model");
+            phy.set_cs(cs_hi, &mut *dev);
+        }
+        self.engine = Some(SdCardEngine {
+            name: format!("{refdes} SD Card"),
+            time: SimTime::ZERO,
+            id,
+            analog,
+            phy,
+            selected: !cs_hi,
+            last_drive: MisoDrive::HiZ,
+            device: Arc::clone(&self.device),
+        });
+        Ok(())
+    }
+
+    fn has_engine(&self) -> bool {
+        true
+    }
+
+    fn take_engine(&mut self) -> Option<Box<dyn Engine>> {
+        self.engine.take().map(|e| Box::new(e) as Box<dyn Engine>)
+    }
+
+    fn terminal_currents(&self, _view: &dyn SolutionView, out: &mut [f64]) {
+        out.fill(0.0);
+    }
+
+    fn reports_terminal_currents(&self) -> bool {
+        false
+    }
+}

@@ -89,6 +89,42 @@ pub struct SpiPinEdge {
     pub high: bool,
 }
 
+/// One GPIO-matrix signal change emitted by GPSPI2 during a pin-level master transfer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpiSignalChange {
+    /// Simulation time of the transition.
+    pub at: SimTime,
+    /// GPIO matrix output signal index (`FSPICLK_OUT`, `FSPID_OUT`, `FSPICS0_OUT..2`).
+    pub signal: usize,
+    /// New logic level (`true` = high).
+    pub level: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PinPhase {
+    AssertCs,
+    SetupMosi,
+    LeadEdge,
+    TrailEdge,
+    DeassertCs,
+}
+
+#[derive(Debug, Clone)]
+struct PinMasterTx {
+    tx: Vec<u8>,
+    rx: Vec<u8>,
+    byte_idx: usize,
+    bit_idx: u8,
+    rx_byte: u8,
+    cpol: bool,
+    cpha: bool,
+    order: SpiBitOrder,
+    cs_signal: Option<usize>,
+    half: SimTime,
+    next_at: SimTime,
+    phase: PinPhase,
+}
+
 /// ESP32-C3 GPSPI2 peripheral (master and slave).
 #[derive(Debug, Clone)]
 pub struct Gpspi2 {
@@ -111,6 +147,12 @@ pub struct Gpspi2 {
     edges: Vec<SpiPinEdge>,
     /// Pending master transaction ready to execute against a target.
     pending_tx: Option<Vec<u8>>,
+    /// Active pin-level master transaction stepped over `SimTime`.
+    pin_tx: Option<PinMasterTx>,
+    /// External MISO (`FSPIQ_IN`) line level seen by the controller.
+    miso_in: bool,
+    /// GPIO-matrix output signal changes ready to apply.
+    sig_changes: Vec<SpiSignalChange>,
 }
 
 impl Default for Gpspi2 {
@@ -142,6 +184,9 @@ impl Gpspi2 {
             dma_rx: Vec::new(),
             edges: Vec::new(),
             pending_tx: None,
+            pin_tx: None,
+            miso_in: true,
+            sig_changes: Vec::new(),
         }
     }
 
@@ -238,7 +283,13 @@ impl Gpspi2 {
     /// Read a GPSPI2 register.
     pub fn read(&self, off: u32) -> Option<u32> {
         Some(match off {
-            reg::CMD => 0,
+            reg::CMD => {
+                if self.pin_tx.is_some() || self.pending_tx.is_some() {
+                    bits::CMD_USR
+                } else {
+                    0
+                }
+            }
             reg::ADDR => self.addr,
             reg::CTRL => self.ctrl,
             reg::CLOCK => self.clock,
@@ -417,6 +468,181 @@ impl Gpspi2 {
         self.store_rx_bytes(&rx);
         self.int_raw |= bits::INT_TRANS_DONE;
         true
+    }
+
+    /// Whether a master transaction is queued by `SPI_CMD.USR`.
+    #[must_use]
+    pub const fn has_pending_master(&self) -> bool {
+        self.pending_tx.is_some()
+    }
+
+    /// Whether a pin-level master transaction is currently shifting bits.
+    #[must_use]
+    pub const fn active(&self) -> bool {
+        self.pin_tx.is_some()
+    }
+
+    /// Update the external MISO (`FSPIQ_IN`) input level.
+    pub fn set_miso_input(&mut self, high: bool) {
+        self.miso_in = high;
+    }
+
+    /// Next scheduled transition time of an active pin-level master transfer.
+    #[must_use]
+    pub fn next_event(&self) -> Option<SimTime> {
+        self.pin_tx.as_ref().map(|p| p.next_at)
+    }
+
+    /// Drain GPIO-matrix output signal changes emitted since the last call.
+    pub fn take_signal_changes(&mut self) -> Vec<SpiSignalChange> {
+        std::mem::take(&mut self.sig_changes)
+    }
+
+    /// Begin stepping a pending master transaction over real GPIO-matrix pins.
+    pub fn start_pin_master(&mut self, start: SimTime) -> bool {
+        let Some(tx) = self.pending_tx.take() else {
+            return false;
+        };
+        let mode = self.mode();
+        let cpol = matches!(mode, SpiMode::Mode2 | SpiMode::Mode3);
+        let cpha = matches!(mode, SpiMode::Mode1 | SpiMode::Mode3);
+        let cs_signal = match self.active_cs() {
+            Some(0) => Some(crate::gpio::FSPICS0_OUT),
+            Some(1) => Some(crate::gpio::FSPICS1_OUT),
+            Some(2) => Some(crate::gpio::FSPICS2_OUT),
+            _ => None,
+        };
+        let half = SimTime::from_ns(500); // 1 MHz nominal SCK cadence
+        let rx_cap = tx.len();
+        self.pin_tx = Some(PinMasterTx {
+            tx,
+            rx: Vec::with_capacity(rx_cap),
+            byte_idx: 0,
+            bit_idx: 0,
+            rx_byte: 0,
+            cpol,
+            cpha,
+            order: self.tx_bit_order(),
+            cs_signal,
+            half,
+            next_at: start,
+            phase: PinPhase::AssertCs,
+        });
+        true
+    }
+
+    /// Advance an active pin-level master transaction up to `now`.
+    pub fn advance(&mut self, now: SimTime) {
+        use crate::gpio::{FSPICLK_OUT, FSPID_OUT};
+        while let Some(mut st) = self.pin_tx.take() {
+            if st.next_at > now {
+                self.pin_tx = Some(st);
+                break;
+            }
+            let at = st.next_at;
+            match st.phase {
+                PinPhase::AssertCs => {
+                    self.sig_changes.push(SpiSignalChange {
+                        at,
+                        signal: FSPICLK_OUT,
+                        level: st.cpol,
+                    });
+                    if let Some(cs) = st.cs_signal {
+                        self.sig_changes.push(SpiSignalChange {
+                            at,
+                            signal: cs,
+                            level: false,
+                        });
+                    }
+                    if st.tx.is_empty() {
+                        st.phase = PinPhase::DeassertCs;
+                        st.next_at = at.saturating_add(st.half);
+                    } else {
+                        st.phase = PinPhase::SetupMosi;
+                        st.next_at = at.saturating_add(SimTime::from_ns(250));
+                    }
+                    self.pin_tx = Some(st);
+                }
+                PinPhase::SetupMosi => {
+                    let byte = st.tx[st.byte_idx];
+                    let shift = match st.order {
+                        SpiBitOrder::MsbFirst => 7 - st.bit_idx,
+                        SpiBitOrder::LsbFirst => st.bit_idx,
+                    };
+                    let mb = (byte >> shift) & 1 != 0;
+                    self.sig_changes.push(SpiSignalChange {
+                        at,
+                        signal: FSPID_OUT,
+                        level: mb,
+                    });
+                    st.phase = PinPhase::LeadEdge;
+                    st.next_at = at.saturating_add(SimTime::from_ns(250));
+                    self.pin_tx = Some(st);
+                }
+                PinPhase::LeadEdge => {
+                    self.sig_changes.push(SpiSignalChange {
+                        at,
+                        signal: FSPICLK_OUT,
+                        level: !st.cpol,
+                    });
+                    if !st.cpha {
+                        let shift = match st.order {
+                            SpiBitOrder::MsbFirst => 7 - st.bit_idx,
+                            SpiBitOrder::LsbFirst => st.bit_idx,
+                        };
+                        if self.miso_in {
+                            st.rx_byte |= 1u8 << shift;
+                        }
+                    }
+                    st.phase = PinPhase::TrailEdge;
+                    st.next_at = at.saturating_add(st.half);
+                    self.pin_tx = Some(st);
+                }
+                PinPhase::TrailEdge => {
+                    self.sig_changes.push(SpiSignalChange {
+                        at,
+                        signal: FSPICLK_OUT,
+                        level: st.cpol,
+                    });
+                    if st.cpha {
+                        let shift = match st.order {
+                            SpiBitOrder::MsbFirst => 7 - st.bit_idx,
+                            SpiBitOrder::LsbFirst => st.bit_idx,
+                        };
+                        if self.miso_in {
+                            st.rx_byte |= 1u8 << shift;
+                        }
+                    }
+                    st.bit_idx += 1;
+                    if st.bit_idx == 8 {
+                        st.rx.push(st.rx_byte);
+                        st.rx_byte = 0;
+                        st.bit_idx = 0;
+                        st.byte_idx += 1;
+                    }
+                    if st.byte_idx >= st.tx.len() {
+                        st.phase = PinPhase::DeassertCs;
+                        st.next_at = at.saturating_add(st.half);
+                    } else {
+                        st.phase = PinPhase::SetupMosi;
+                        st.next_at = at.saturating_add(SimTime::from_ns(250));
+                    }
+                    self.pin_tx = Some(st);
+                }
+                PinPhase::DeassertCs => {
+                    if let Some(cs) = st.cs_signal {
+                        self.sig_changes.push(SpiSignalChange {
+                            at,
+                            signal: cs,
+                            level: true,
+                        });
+                    }
+                    self.store_rx_bytes(&st.rx);
+                    self.int_raw |= bits::INT_TRANS_DONE;
+                    // pin_tx stays None (transaction complete).
+                }
+            }
+        }
     }
 
     /// Complete a master transaction started by `SPI_CMD.USR` when no

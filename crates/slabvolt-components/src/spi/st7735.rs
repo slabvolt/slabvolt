@@ -197,3 +197,209 @@ impl SpiTarget for St7735Core {
         0xFF
     }
 }
+
+// ---------------------------------------------------------------------------
+// Pin-level SPI Component wrapper (`rust:st7735`)
+// ---------------------------------------------------------------------------
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use slabvolt_component_api::bus::spi::{CsPolarity, SpiBitOrder, SpiMode};
+use slabvolt_component_api::{
+    AttachCtx, Component, ComponentInfo, ElabCtx, ElabError, ParamValue, PinKind, PinSpec, SolutionView,
+};
+use slabvolt_core::{Engine, EngineError, Event, SimTime, SyncCtx};
+
+use super::{SpiSlavePhy, add_input_cap, decode_pin_event, net_of, watch_spi_input};
+
+const ST_PIN_SCK: u8 = 0;
+const ST_PIN_MOSI: u8 = 1;
+const ST_PIN_CS: u8 = 2;
+const ST_PIN_DC: u8 = 3;
+const ST_PIN_RST: u8 = 4;
+
+/// Pin-level Sitronix ST7735 TFT display component (pins: `VCC`, `GND`, `SCK`, `MOSI`, `CS`, `DC`, `RST`).
+pub struct St7735 {
+    info: ComponentInfo,
+    vdd_net: String,
+    sck_net: String,
+    mosi_net: String,
+    cs_net: String,
+    dc_net: String,
+    rst_net: String,
+    device: Arc<Mutex<St7735Core>>,
+    engine: Option<St7735Engine>,
+}
+
+struct St7735Engine {
+    name: String,
+    time: SimTime,
+    phy: SpiSlavePhy,
+    device: Arc<Mutex<St7735Core>>,
+}
+
+impl Engine for St7735Engine {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn local_time(&self) -> SimTime {
+        self.time
+    }
+    fn advance_to(&mut self, limit: SimTime, _cx: &mut SyncCtx<'_>) -> Result<SimTime, EngineError> {
+        self.time = self.time.max(limit);
+        Ok(limit)
+    }
+    fn is_quiescent(&self) -> bool {
+        true
+    }
+    fn on_event(&mut self, ev: &Event, _cx: &mut SyncCtx<'_>) -> Result<(), EngineError> {
+        let Some((pin, high)) = decode_pin_event(ev.code) else {
+            return Ok(());
+        };
+        let mut dev = self.device.lock().expect("ST7735 model");
+        match pin {
+            ST_PIN_MOSI => self.phy.set_mosi(high),
+            ST_PIN_CS => self.phy.set_cs(high, &mut *dev),
+            ST_PIN_SCK => self.phy.set_sck(high, &mut *dev),
+            ST_PIN_DC => dev.set_dc(high),
+            ST_PIN_RST if !high => dev.reset(),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl St7735 {
+    /// Part id of the pack entry.
+    pub const PART_ID: &'static str = "sitronix.st7735";
+
+    /// Construct a pin-level ST7735 display of `width` × `height` pixels.
+    #[must_use]
+    pub fn new(refdes: &str, width: usize, height: usize) -> Self {
+        let pins = [
+            ("VCC", PinKind::Power),
+            ("GND", PinKind::Ground),
+            ("SCK", PinKind::Input),
+            ("MOSI", PinKind::Input),
+            ("CS", PinKind::Input),
+            ("DC", PinKind::Input),
+            ("RST", PinKind::Input),
+        ]
+        .into_iter()
+        .map(|(name, kind)| PinSpec {
+            name: name.into(),
+            kind,
+        })
+        .collect();
+        Self {
+            info: ComponentInfo {
+                part_id: Self::PART_ID.into(),
+                refdes: refdes.to_owned(),
+                pins,
+            },
+            vdd_net: String::new(),
+            sck_net: String::new(),
+            mosi_net: String::new(),
+            cs_net: String::new(),
+            dc_net: String::new(),
+            rst_net: String::new(),
+            device: Arc::new(Mutex::new(St7735Core::new(width, height))),
+            engine: None,
+        }
+    }
+
+    /// Construct from circuit parameters (optional `width` default 128, `height` default 160).
+    ///
+    /// # Errors
+    /// Returns `ElabError` if `width` or `height` is invalid.
+    pub fn from_params(refdes: &str, params: &BTreeMap<String, ParamValue>) -> Result<Self, ElabError> {
+        let dim = |k: &str, default: usize| -> Result<usize, ElabError> {
+            match params.get(k) {
+                None => Ok(default),
+                Some(ParamValue::Number(n)) if *n >= 1.0 && *n <= 512.0 && n.is_finite() => Ok(*n as usize),
+                Some(_) => Err(ElabError::msg(format!(
+                    "{refdes}: parameter {k} must be a number in 1..=512"
+                ))),
+            }
+        };
+        Ok(Self::new(refdes, dim("width", 128)?, dim("height", 160)?))
+    }
+
+    /// Shared handle to the underlying ST7735 protocol model and framebuffer.
+    #[must_use]
+    pub fn device(&self) -> Arc<Mutex<St7735Core>> {
+        Arc::clone(&self.device)
+    }
+}
+
+impl Component for St7735 {
+    fn info(&self) -> &ComponentInfo {
+        &self.info
+    }
+
+    fn elaborate(&mut self, cx: &mut dyn ElabCtx) -> Result<(), ElabError> {
+        let vdd = cx.pin_node("VCC")?;
+        let gnd = cx.pin_node("GND")?;
+        let sck = cx.pin_node("SCK")?;
+        let mosi = cx.pin_node("MOSI")?;
+        let cs = cx.pin_node("CS")?;
+        let dc = cx.pin_node("DC")?;
+        let rst = cx.pin_node("RST")?;
+        self.vdd_net = net_of(cx, vdd);
+        self.sck_net = net_of(cx, sck);
+        self.mosi_net = net_of(cx, mosi);
+        self.cs_net = net_of(cx, cs);
+        self.dc_net = net_of(cx, dc);
+        self.rst_net = net_of(cx, rst);
+        let prefix = self.info.refdes.to_ascii_lowercase();
+        add_input_cap(cx, &format!("{prefix}.sck_ci"), sck, gnd)?;
+        add_input_cap(cx, &format!("{prefix}.mosi_ci"), mosi, gnd)?;
+        add_input_cap(cx, &format!("{prefix}.cs_ci"), cs, gnd)?;
+        add_input_cap(cx, &format!("{prefix}.dc_ci"), dc, gnd)?;
+        add_input_cap(cx, &format!("{prefix}.rst_ci"), rst, gnd)?;
+        Ok(())
+    }
+
+    fn attach(&mut self, cx: &mut dyn AttachCtx) -> Result<(), ElabError> {
+        let refdes = self.info.refdes.clone();
+        let id = cx
+            .own_engine_id()
+            .ok_or_else(|| ElabError::msg(format!("{refdes}: no engine id for ST7735")))?;
+        let _sck_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.sck_net, ST_PIN_SCK, id)?;
+        let mosi_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.mosi_net, ST_PIN_MOSI, id)?;
+        let cs_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.cs_net, ST_PIN_CS, id)?;
+        let dc_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.dc_net, ST_PIN_DC, id)?;
+        let _rst_hi = watch_spi_input(cx, &refdes, &self.vdd_net, &self.rst_net, ST_PIN_RST, id)?;
+        let mut phy = SpiSlavePhy::new(SpiMode::Mode0, SpiBitOrder::MsbFirst, CsPolarity::ActiveLow);
+        phy.set_mosi(mosi_hi);
+        {
+            let mut dev = self.device.lock().expect("ST7735 model");
+            dev.set_dc(dc_hi);
+            phy.set_cs(cs_hi, &mut *dev);
+        }
+        self.engine = Some(St7735Engine {
+            name: format!("{refdes} ST7735"),
+            time: SimTime::ZERO,
+            phy,
+            device: Arc::clone(&self.device),
+        });
+        Ok(())
+    }
+
+    fn has_engine(&self) -> bool {
+        true
+    }
+
+    fn take_engine(&mut self) -> Option<Box<dyn Engine>> {
+        self.engine.take().map(|e| Box::new(e) as Box<dyn Engine>)
+    }
+
+    fn terminal_currents(&self, _view: &dyn SolutionView, out: &mut [f64]) {
+        out.fill(0.0);
+    }
+
+    fn reports_terminal_currents(&self) -> bool {
+        false
+    }
+}

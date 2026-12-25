@@ -368,7 +368,35 @@ impl Esp32c3 {
         );
         changes.extend(
             self.bus
+                .uart0
+                .take_rts_edges()
+                .into_iter()
+                .map(|e| (e.at, Err(crate::gpio::U0RTS_OUT), e.level)),
+        );
+        changes.extend(
+            self.bus
+                .uart1
+                .take_tx_edges()
+                .into_iter()
+                .map(|e| (e.at, Err(crate::gpio::U1TXD_OUT), e.level)),
+        );
+        changes.extend(
+            self.bus
+                .uart1
+                .take_rts_edges()
+                .into_iter()
+                .map(|e| (e.at, Err(crate::gpio::U1RTS_OUT), e.level)),
+        );
+        changes.extend(
+            self.bus
                 .take_i2c_changes()
+                .into_iter()
+                .map(|c| (c.at, Err(c.signal), c.level)),
+        );
+        changes.extend(
+            self.bus
+                .spi2
+                .take_signal_changes()
                 .into_iter()
                 .map(|c| (c.at, Err(c.signal), c.level)),
         );
