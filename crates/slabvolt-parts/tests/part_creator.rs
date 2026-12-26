@@ -63,7 +63,9 @@ fn duplicate_ids_fail_and_name_both_files() {
     assert!(!r.passed());
     let msg = &r.findings[0].message;
     assert!(
-        msg.contains("ti.ne555") && msg.contains("a/part.toml") && msg.contains("b/part.toml"),
+        msg.contains("ti.ne555")
+            && msg.contains(&d.join("a").join("part.toml").display().to_string())
+            && msg.contains(&d.join("b").join("part.toml").display().to_string()),
         "{msg}"
     );
 }
