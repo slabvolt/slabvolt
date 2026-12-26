@@ -2784,6 +2784,17 @@ name = "slabvolt-netlist"
 version = "0.0.1"
 
 [[package]]
+name = "slabvolt-part-creator"
+version = "0.0.1"
+dependencies = [
+ "eframe",
+ "slabvolt-analog",
+ "slabvolt-netlist",
+ "slabvolt-parts",
+ "slabvolt-ui",
+]
+
+[[package]]
 name = "slabvolt-parts"
 version = "0.0.1"
 dependencies = [
@@ -2791,6 +2802,7 @@ dependencies = [
  "slabvolt-netlist",
  "thiserror 2.0.21",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
@@ -3076,6 +3088,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

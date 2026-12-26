@@ -3,7 +3,7 @@
 //! ```text
 //! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd]
 //! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
-//! slabvolt validate-parts <parts-dir>
+//! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out bom.csv] [--checklist FILE.md]
 //! slabvolt circuit check [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
@@ -56,20 +56,21 @@ use std::process::ExitCode;
 
 use slabvolt_analog::{analysis, netlist};
 use slabvolt_netlist::spice::{self, Analysis};
-use slabvolt_parts::load_dir;
 
 mod circuit;
 mod pack_test_run;
+mod part;
 mod run_circuit;
 
 const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd]
   slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
-  slabvolt validate-parts <parts-dir> [--run]
+  slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>
+  slabvolt part <new|check|fmt|import-spice|export-spice> ...
   slabvolt --version";
 
 #[derive(Debug, Default)]
@@ -207,29 +208,20 @@ fn run(args: &RunArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_parts(dir: &Path) -> Result<usize, String> {
-    let loaded = load_dir(dir).map_err(|e| e.to_string())?;
-    if loaded.is_empty() {
-        return Err(format!("no part.toml files under {}", dir.display()));
-    }
-    let mut errors = 0usize;
-    for (part_dir, part) in &loaded {
-        let path = part_dir.join("part.toml");
-        let problems = part.check_official(part_dir);
-        if problems.is_empty() {
-            println!("ok  {} ({})", part.part.id, path.display());
-        } else {
-            errors += 1;
-            eprintln!("FAIL {} ({})", part.part.id, path.display());
-            for p in problems {
-                eprintln!("  - {p}");
-            }
-        }
-    }
+fn validate_parts(dir: &Path, mode: slabvolt_parts::creator::Mode) -> Result<usize, String> {
+    use slabvolt_parts::creator::Severity;
+    let report = slabvolt_parts::creator::check_library(dir, mode)?;
+    print!("{}", report.render());
+    let tree_errors = report.findings.iter().filter(|f| f.severity == Severity::Error).count();
+    let errors = report.failed() + tree_errors;
     if errors > 0 {
-        return Err(format!("{errors} of {} part(s) failed", loaded.len()));
+        return Err(format!(
+            "{errors} problem(s) in {} part(s) ({} mode)",
+            report.packs.len(),
+            mode.name()
+        ));
     }
-    Ok(loaded.len())
+    Ok(report.packs.len())
 }
 
 fn main() -> ExitCode {
@@ -256,10 +248,13 @@ fn main() -> ExitCode {
             }
         },
         Some("validate-parts") => {
-            let run = args.iter().skip(1).any(|a| a == "--run");
-            let positional: Vec<&String> = args.iter().skip(1).filter(|a| *a != "--run").collect();
-            let dir = positional.first().map(|d| Path::new(d.as_str()));
-            if positional.len() > 1 {
+            let mut rest: Vec<String> = args[1..].to_vec();
+            let official = rest.iter().any(|a| a == "--official");
+            let personal = rest.iter().any(|a| a == "--personal");
+            let run = rest.iter().any(|a| a == "--run");
+            rest.retain(|a| a != "--official" && a != "--personal" && a != "--run");
+            let dir = rest.first().map(Path::new);
+            if rest.len() > 1 {
                 eprintln!("error: validate-parts takes one parts directory");
                 return ExitCode::from(2);
             }
@@ -269,32 +264,46 @@ fn main() -> ExitCode {
                     eprintln!("{USAGE}");
                     ExitCode::from(2)
                 }
-                Some(d) => match validate_parts(d) {
-                    Ok(n) => {
-                        eprintln!("validated {n} part(s)");
-                        if !run {
-                            return ExitCode::SUCCESS;
+                Some(_) if official && personal => {
+                    eprintln!("error: --official and --personal cannot be combined");
+                    ExitCode::from(2)
+                }
+                Some(d) => {
+                    use slabvolt_parts::creator::{Mode, default_mode};
+                    let mode = if official {
+                        Mode::Official
+                    } else if personal {
+                        Mode::Personal
+                    } else {
+                        default_mode(d)
+                    };
+                    match validate_parts(d, mode) {
+                        Ok(n) => {
+                            eprintln!("validated {n} part(s) ({} mode)", mode.name());
+                            if !run {
+                                return ExitCode::SUCCESS;
+                            }
+                            match pack_test_run::run_all(d) {
+                                Ok(s) if s.failed == 0 => {
+                                    eprintln!("{} bench(es) passed", s.passed);
+                                    ExitCode::SUCCESS
+                                }
+                                Ok(s) => {
+                                    eprintln!("error: {} of {} bench(es) failed", s.failed, s.failed + s.passed);
+                                    ExitCode::FAILURE
+                                }
+                                Err(e) => {
+                                    eprintln!("error: {e}");
+                                    ExitCode::FAILURE
+                                }
+                            }
                         }
-                        match pack_test_run::run_all(d) {
-                            Ok(s) if s.failed == 0 => {
-                                eprintln!("{} bench(es) passed", s.passed);
-                                ExitCode::SUCCESS
-                            }
-                            Ok(s) => {
-                                eprintln!("error: {} of {} bench(es) failed", s.failed, s.failed + s.passed);
-                                ExitCode::FAILURE
-                            }
-                            Err(e) => {
-                                eprintln!("error: {e}");
-                                ExitCode::FAILURE
-                            }
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            ExitCode::FAILURE
                         }
                     }
-                    Err(e) => {
-                        eprintln!("error: {e}");
-                        ExitCode::FAILURE
-                    }
-                },
+                }
             }
         }
         Some("bom") => match bom_cmd(&args[1..]) {
@@ -304,6 +313,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("part") => part::run(&args[1..]),
         Some("circuit") => circuit::run(&args[1..]),
         Some("--help" | "-h") => {
             println!("{USAGE}");

@@ -91,6 +91,7 @@ pub const SYMBOL_CLASSES: &[&str] = &[
     "resistor",
     "potentiometer",
     "capacitor",
+    "inductor",
     "led",
     "diode",
     "photodiode",
