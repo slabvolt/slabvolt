@@ -22,6 +22,7 @@ slabvolt-component-api = { workspace = true, optional = true }
 slabvolt-engine = { workspace = true, optional = true }
 slabvolt-instruments = { workspace = true, optional = true }
 slabvolt-bom = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
 
 [dev-dependencies]
 # The integration tests need every feature; `cargo test --workspace` alone
@@ -38,7 +39,7 @@ default = []
 engine = ["dep:slabvolt-parts", "dep:slabvolt-firmware", "dep:slabvolt-core", "dep:slabvolt-component-api", "dep:slabvolt-engine", "dep:slabvolt-instruments"]
 # Host file system: `FsResolver`, file loading, the parts-directory loader and
 # the fetched-ROM lookup. Not for wasm32.
-fs = ["engine"]
+fs = ["engine", "dep:flate2"]
 # A circuit file's bill of materials through the permissive `slabvolt-bom` crate.
 bom = ["engine", "dep:slabvolt-bom"]
 # The shipped `circuits/demos` files and the firmware they name, embedded.

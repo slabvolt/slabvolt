@@ -57,6 +57,7 @@ use slabvolt_analog::{analysis, netlist};
 use slabvolt_netlist::spice::{self, Analysis};
 
 mod circuit;
+mod pack;
 mod pack_test_run;
 mod part;
 mod run_circuit;
@@ -69,6 +70,8 @@ const USAGE: &str = "Usage:
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
+  slabvolt pack <PROJECT_DIR|FILE.circuit.toml> [--out FILE.slabvolt] [--parts DIR] [--name TITLE] [--share-url HTTPS_URL]
+  slabvolt unpack [--list] [--force] <ARCHIVE.slabvolt|ARCHIVE.zip|DIR|file://...> [DEST_DIR]
   slabvolt --version";
 
 #[derive(Debug, Default)]
@@ -312,6 +315,8 @@ fn main() -> ExitCode {
             }
         },
         Some("part") => part::run(&args[1..]),
+        Some("pack") => pack::run_pack(&args[1..]),
+        Some("unpack") => pack::run_unpack(&args[1..]),
         Some("circuit") => circuit::run(&args[1..]),
         Some("--help" | "-h") => {
             println!("{USAGE}");

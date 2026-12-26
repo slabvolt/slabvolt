@@ -30,17 +30,41 @@ Choose **Open circuit...** in the header and pick a `.circuit.toml` file. Slabvo
 
 ## Export a pack and send the file
 
-*Needs the P3 pack format.*
+A **project pack** is a project folder (or a deterministic `.slabvolt` / `.zip`
+archive of that folder) with a `project.toml` (`format = 1`) manifest at its
+root alongside the `*.circuit.toml` file, any bundled firmware or rebuild
+recipe, optional custom `parts/`, `README.md`, and user-supplied `bom.toml`.
 
-File → Export pack (or `slabvolt pack <project>`) writes a zip or `.slabvolt`
-archive of the project folder: the circuit, firmware or a rebuild recipe, notes,
-and any prices you typed yourself. File → Open pack (or `slabvolt unpack`)
-opens it on another machine, offline, with no account. Supplier API keys and
-other secrets are not included.
+```bash
+# Pack a project folder or a single *.circuit.toml file
+slabvolt pack my-project --out my-project.slabvolt
 
-A pack can also be opened from a path or an HTTPS URL of the archive. The
-desktop app accepts that in P3; the web app (P4) will too, after asking before
-it downloads anything.
+# Inspect a pack without extracting
+slabvolt unpack --list my-project.slabvolt
+
+# Unpack into a new folder (offline, no account)
+slabvolt unpack my-project.slabvolt ./my-project-copy
+```
+
+Secrets, credentials, keychains, symlinks, and VCS/build folders (`.env*`,
+`*.pem`, `*.key`, `*credentials*`, `*api_key*`, `.ssh/`, `.git/`, `target/`)
+are never packed and are rejected if present in an archive. `slabvolt unpack`
+also validates every path, CRC-32 checksum, symlink bit, and uncompressed size
+limit before writing any file.
+
+### Share-link form (CLI, desktop, and P4 web app)
+
+A project pack can be addressed without an account using one of three forms:
+
+- **Local path:** `./my-project.slabvolt` or `./my-project-dir`
+- **Local `file://` URL:** `file:///path/to/my-project.slabvolt` (empty host or `localhost` only)
+- **HTTPS URL:** `https://host/path/to/my-project.slabvolt` (for example a raw file on a git host)
+- **P4 web app link:** `https://slabvolt.com/?pack=<percent-encoded-https-url>` (generate one with `slabvolt pack <project> --share-url https://host/path/to/my-project.slabvolt`)
+
+Insecure schemes (`http://`, `ftp://`, `javascript:`, `data:`) and embedded
+URL credentials (`user:pass@host`) are rejected. The CLI never downloads an
+`https://` URL automatically; the P4 web app will ask for consent before
+fetching a remote archive and will not forward it to any other server.
 
 ## What this is not
 
