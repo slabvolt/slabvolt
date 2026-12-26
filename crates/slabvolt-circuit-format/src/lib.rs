@@ -18,7 +18,9 @@
 mod error;
 mod format;
 mod parse;
+pub mod project;
 mod save;
+pub mod share;
 pub mod validate;
 
 pub use error::CircuitError;

@@ -38,6 +38,8 @@ slabvolt-ui = { path = "crates/slabvolt-ui" }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 thiserror = "2"
+# Pure-Rust raw deflate for project pack ZIP archives (MIT OR Apache-2.0; already in Cargo.lock).
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # Sparse LU with symbolic reuse for the MNA solver (MIT). Single-threaded build.
 faer = { version = "0.24", default-features = false, features = ["std", "sparse-linalg"] }
 # Heavy GUI stack: only pulled in by slabvolt-app with `--features gui` (which enables slabvolt-ui's `gui` feature).

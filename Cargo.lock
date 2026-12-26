@@ -2653,6 +2653,7 @@ dependencies = [
 name = "slabvolt-circuit"
 version = "0.0.1"
 dependencies = [
+ "flate2",
  "slabvolt-bom",
  "slabvolt-circuit",
  "slabvolt-circuit-format",
