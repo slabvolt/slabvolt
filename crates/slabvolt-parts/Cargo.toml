@@ -16,3 +16,5 @@ workspace = true
 serde.workspace = true
 toml.workspace = true
 thiserror.workspace = true
+slabvolt-netlist.workspace = true
+toml_edit = "0.25"

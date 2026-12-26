@@ -14,6 +14,7 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+pub mod creator;
 pub mod pack;
 pub use pack::{
     API, Anchor, CAPABILITIES, End, Expect, FORMAT, PackTest, Paint, SUPPORTED_CAPABILITIES, SYMBOL_CLASSES, Symbol,
@@ -96,6 +97,31 @@ pub struct PartMeta {
     /// `false` for bench equipment that is never bought (default true).
     #[serde(default)]
     pub bom: Option<bool>,
+}
+
+/// Provenance and licence record for an imported third-party SPICE model.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSource {
+    /// Source URL where the unencrypted model was retrieved.
+    pub url: String,
+    /// Retrieval date (ISO-8601).
+    pub retrieved: String,
+    /// Lower-case hex SHA-256 of the exact imported model bytes.
+    pub sha256: String,
+    /// SPDX licence identifier or licence statement.
+    pub license: String,
+    /// Whether the licence permits redistributing the model file inside the pack.
+    pub redistributable: bool,
+    /// Original copyright notice, if any.
+    #[serde(default)]
+    pub copyright: Option<String>,
+    /// Instructions for user-side fetch when `redistributable` is `false`.
+    #[serde(default)]
+    pub fetch_hint: Option<String>,
+    /// Optional `.lib` section name imported from the file.
+    #[serde(default)]
+    pub section: Option<String>,
 }
 
 /// Licence of the part data and artwork.
@@ -366,6 +392,9 @@ pub struct PartFile {
     /// Purchasable variants.
     #[serde(default, rename = "variant")]
     pub variants: Vec<Variant>,
+    /// Provenance and licence record for an imported SPICE model file.
+    #[serde(default)]
+    pub model_source: Option<ModelSource>,
     /// Licence block (required).
     pub license: PartLicense,
     /// Schematic symbol.
