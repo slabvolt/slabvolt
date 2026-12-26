@@ -76,6 +76,9 @@ pub struct DmmRange {
     /// Largest magnitude shown before the next range (or `OL`), the
     /// range's printed value.
     pub full_scale: f64,
+    /// Typical short-circuit test current (A) on resistance ranges.
+    #[serde(default)]
+    pub test_current: Option<f64>,
     /// Where the figures come from.
     pub source: String,
 }
@@ -125,6 +128,16 @@ pub struct DmmInput {
     pub source: String,
 }
 
+/// Resistance test-source compliance limit.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OhmsSource {
+    /// Open-circuit test voltage limit (V dc).
+    pub open_circuit_volts: f64,
+    /// Where it comes from.
+    pub source: String,
+}
+
 /// Extra % of reading above a resistance (the 87V adds 0.5 % above 30 MΩ).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -160,6 +173,9 @@ pub struct DmmProfile {
     pub ohms: Vec<DmmRange>,
     /// Extra resistance band above a threshold, if any.
     pub ohms_adder: Option<OhmsAdder>,
+    /// Resistance test-source compliance limit, if specified.
+    #[serde(default)]
+    pub ohms_source: Option<OhmsSource>,
     /// µA function.
     pub micro: AmpFunction,
     /// mA function.
@@ -255,6 +271,16 @@ impl DmmProfile {
     /// DC amps display of `amps` on `input`.
     pub fn dc_amps(&self, input: AmpInput, amps: f64) -> Display {
         autorange(&self.amp_function(input).ranges, amps)
+    }
+
+    /// Open-circuit test voltage limit (V dc) for resistance mode.
+    pub fn ohms_open_circuit_volts(&self) -> f64 {
+        self.ohms_source.as_ref().map_or(7.9, |s| s.open_circuit_volts)
+    }
+
+    /// Resistance ranges and their test currents (A), smallest range first.
+    pub fn ohms_test_plan(&self) -> impl Iterator<Item = (&DmmRange, f64)> {
+        self.ohms.iter().map(|r| (r, r.test_current.unwrap_or(1e-3)))
     }
 
     /// Resistance display of `ohms` (autoranged, `OL` above the top range).
@@ -850,5 +876,12 @@ mod tests {
         assert!(matches!(parse(&unknown), Err(ProfileError::Toml(_))));
         let wrong = fluke.replacen("kind = \"multimeter\"", "kind = \"scope\"", 1);
         assert!(matches!(parse(&wrong), Err(ProfileError::Kind(_))));
+    }
+    #[test]
+    fn fluke_ohms_test_source_matches_manual() {
+        let f = fluke();
+        assert!(close(f.ohms_open_circuit_volts(), 7.9));
+        let currents: Vec<f64> = f.ohms_test_plan().map(|(_, i)| i).collect();
+        assert_eq!(currents, vec![1e-3, 100e-6, 10e-6, 1e-6, 1e-6, 0.5e-6]);
     }
 }

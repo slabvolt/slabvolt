@@ -182,10 +182,15 @@ impl Kernel {
     /// New kernel at time zero. `quantum` is the longest slice (at least
     /// 1 ps).
     pub fn new(quantum: SimTime) -> Self {
+        Self::new_at(quantum, SimTime::ZERO)
+    }
+
+    /// New kernel starting at `start`. `quantum` is the longest slice (at least 1 ps).
+    pub fn new_at(quantum: SimTime, start: SimTime) -> Self {
         Self {
-            sched: Scheduler::new(),
+            sched: Scheduler::new_at(start),
             engines: Vec::new(),
-            now: SimTime::ZERO,
+            now: start,
             quantum: SimTime(quantum.0.max(1)),
             breakpoints: BTreeSet::new(),
             stats: KernelStats::default(),
@@ -245,6 +250,12 @@ impl Kernel {
     pub fn engine_as<T: Engine>(&mut self, id: EngineId) -> Option<&mut T> {
         let e: &mut dyn Any = self.engines.get_mut(id.0 as usize)?.as_mut();
         e.downcast_mut::<T>()
+    }
+
+    /// Shared reference to the concrete engine `T` with this id.
+    pub fn engine_ref<T: Engine>(&self, id: EngineId) -> Option<&T> {
+        let e: &dyn Any = self.engines.get(id.0 as usize)?.as_ref();
+        e.downcast_ref::<T>()
     }
 
     fn deliver(&mut self, ev: &Event) -> Result<bool, EngineError> {
