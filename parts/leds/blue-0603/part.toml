@@ -109,3 +109,12 @@ kind = "line"
 points = [[22.0, 17.0], [23.0, 23.0]]
 stroke = { role = "wire" }
 lit = { role = "led", width = 2.4, alpha = [0.45, 0.55] }
+
+[interface.limits]
+if_max = { value = 0.03, unit = "A", source = { document = "Kingbright APT1608QBC/D", clause = "Absolute Maximum Ratings (IF)" } }
+v_rev_max = { value = 5.0, unit = "V", source = { document = "Kingbright APT1608QBC/D", clause = "Absolute Maximum Ratings (VR)" } }
+
+[interface.polarity]
+positive = "A"
+negative = "K"
+kind = "led"

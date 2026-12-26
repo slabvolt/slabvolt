@@ -91,3 +91,15 @@ class = "box"
 title = "24LC02B"
 body = [0.0, 0.0, 80.0, 104.0]
 # A box takes its pins (and their labels) from the placement.
+
+[interface.logic]
+vih_min_vdd_ratio = { value = 0.70, source = { document = "Microchip DS21709J", clause = "Table 1-1 DC Characteristics" } }
+vil_max_vdd_ratio = { value = 0.30, source = { document = "Microchip DS21709J", clause = "Table 1-1 DC Characteristics" } }
+v_in_max_vdd_offset = { value = 1.0, unit = "V", source = { document = "Microchip DS21709J", clause = "Section 1.0 Absolute Maximum Ratings" } }
+
+[interface.decoupling]
+pin = "VCC"
+min_capacitance = { value = 100e-9, unit = "F", source = { document = "Microchip DS21709J", clause = "Section 1.0 Electrical Characteristics" } }
+
+[interface.i2c]
+pin_capacitance_pf = 10.0

@@ -19,7 +19,7 @@ egui = { workspace = true, optional = true }
 slabvolt-analog = { workspace = true, optional = true }
 # Circuit files: parsing for the schematic (no gui); the gui adds the
 # builder, the embedded demos and the fetched-ROM lookup.
-slabvolt-circuit.workspace = true
+slabvolt-circuit = { workspace = true, features = ["erc"] }
 slabvolt-component-api = { workspace = true, optional = true }
 slabvolt-engine = { workspace = true, optional = true }
 slabvolt-components = { workspace = true, optional = true }

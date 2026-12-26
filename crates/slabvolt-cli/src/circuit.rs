@@ -1,8 +1,9 @@
-//! `slabvolt circuit check` and `slabvolt circuit fmt` (RFC 0003).
+//! `slabvolt circuit check` and `slabvolt circuit fmt` (RFC 0003, #136).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use slabvolt_circuit::erc::{CheckFinding, CheckSeverity, format_json_report, run_checks_with_parts};
 use slabvolt_circuit::fs::{FsResolver, find_circuit_files, load_parts_dirs, read_text};
 use slabvolt_circuit::library::{
     PartsIndex, check_firmware, check_parts, check_signals, normalize, rail_warnings, update_hashes,
@@ -19,6 +20,7 @@ enum Sub {
 struct Args {
     sub: Sub,
     check: bool,
+    json: bool,
     update_hashes: bool,
     /// `--parts` folders, merged (default `parts`).
     parts: Vec<PathBuf>,
@@ -35,6 +37,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut a = Args {
         sub,
         check: false,
+        json: false,
         update_hashes: false,
         parts: Vec::new(),
         paths: Vec::new(),
@@ -43,6 +46,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--parts" => a.parts.push(it.next().ok_or("--parts needs a directory")?.into()),
+            "--json" if sub == Sub::Check => a.json = true,
             "--check" if sub == Sub::Fmt => a.check = true,
             "--update-hashes" if sub == Sub::Fmt => a.update_hashes = true,
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
@@ -79,9 +83,33 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
     if files.is_empty() {
-        eprintln!("no circuit files found");
+        if a.json {
+            println!("[]");
+        } else {
+            eprintln!("no circuit files found");
+        }
         return ExitCode::SUCCESS;
     }
+
+    if a.sub == Sub::Check && a.json {
+        let mut failed = 0usize;
+        let mut collected: Vec<(String, Vec<CheckFinding>)> = Vec::with_capacity(files.len());
+        for f in &files {
+            let (ok, findings) = check_file_collect(f, &lib);
+            if !ok {
+                failed += 1;
+            }
+            collected.push((f.display().to_string(), findings));
+        }
+        let refs: Vec<(&str, &[CheckFinding])> = collected.iter().map(|(p, fs)| (p.as_str(), fs.as_slice())).collect();
+        print!("{}", format_json_report(&refs));
+        return if failed > 0 {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        };
+    }
+
     let mut failed = 0usize;
     for f in &files {
         let ok = match a.sub {
@@ -110,7 +138,64 @@ fn report(path: &Path, errors: Vec<CircuitError>) -> bool {
     ok
 }
 
-/// Every problem in one file; true when there are none.
+fn check_file_collect(path: &Path, lib: &PartsIndex) -> (bool, Vec<CheckFinding>) {
+    let src = match read_text(path) {
+        Ok(s) => s,
+        Err(e) => {
+            return (
+                false,
+                vec![CheckFinding {
+                    id: "circuit.schema",
+                    severity: CheckSeverity::Error,
+                    components: Vec::new(),
+                    nets: Vec::new(),
+                    message: e.with_path(path).to_string(),
+                    citation: None,
+                }],
+            );
+        }
+    };
+    let file = match parse_unchecked(&src) {
+        Ok(f) => f,
+        Err(e) => {
+            return (
+                false,
+                vec![CheckFinding {
+                    id: "circuit.schema",
+                    severity: CheckSeverity::Error,
+                    components: Vec::new(),
+                    nets: Vec::new(),
+                    message: e.with_path(path).to_string(),
+                    citation: None,
+                }],
+            );
+        }
+    };
+    let mut errors = diagnostics(&src, &file);
+    errors.extend(check_parts(&src, &file, lib));
+    errors.extend(check_signals(&src, &file, lib));
+    errors.extend(check_firmware(&src, &file, &FsResolver::for_file(path)));
+    errors.sort_by_key(|e| (e.line, e.column));
+    if !errors.is_empty() {
+        let findings = errors
+            .into_iter()
+            .map(|e| CheckFinding {
+                id: "circuit.schema",
+                severity: CheckSeverity::Error,
+                components: Vec::new(),
+                nets: Vec::new(),
+                message: e.with_path(path).to_string(),
+                citation: None,
+            })
+            .collect();
+        return (false, findings);
+    }
+    let findings = run_checks_with_parts(&file, lib.parts_map(), None);
+    let has_err = findings.iter().any(|f| f.severity == CheckSeverity::Error);
+    (!has_err, findings)
+}
+
+/// Every problem in one file; true when there are no schema or ERC errors.
 fn check_file(path: &Path, lib: &PartsIndex) -> bool {
     let src = match read_text(path) {
         Ok(s) => s,
@@ -125,15 +210,28 @@ fn check_file(path: &Path, lib: &PartsIndex) -> bool {
     errors.extend(check_signals(&src, &file, lib));
     errors.extend(check_firmware(&src, &file, &FsResolver::for_file(path)));
     errors.sort_by_key(|e| (e.line, e.column));
-    let ok = report(path, errors);
-    if ok {
-        // Warnings do not fail the check.
-        for w in rail_warnings(&file, lib) {
-            eprintln!("warning: {}: {w}", path.display());
+    let schema_ok = report(path, errors);
+    if !schema_ok {
+        return false;
+    }
+    for w in rail_warnings(&file, lib) {
+        eprintln!("warning: {}: {w}", path.display());
+    }
+    let findings = run_checks_with_parts(&file, lib.parts_map(), None);
+    let mut erc_ok = true;
+    for f in &findings {
+        if f.severity == CheckSeverity::Error {
+            erc_ok = false;
         }
+        eprintln!("{}: {}: [{}] {}", f.severity.as_str(), path.display(), f.id, f.message);
+        if let Some(cite) = &f.citation {
+            eprintln!("  citation: {cite}");
+        }
+    }
+    if erc_ok {
         println!("ok  {}", path.display());
     }
-    ok
+    erc_ok
 }
 
 /// Canonical form for one file; true when it is (or now is) canonical.

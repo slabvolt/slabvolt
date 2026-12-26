@@ -28,6 +28,8 @@ pub mod build;
 pub mod demos;
 #[cfg(feature = "engine")]
 pub mod embedded;
+#[cfg(feature = "erc")]
+pub mod erc;
 #[cfg(feature = "fs")]
 pub mod fs;
 #[cfg(feature = "engine")]

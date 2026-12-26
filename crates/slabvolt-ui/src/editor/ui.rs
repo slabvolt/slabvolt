@@ -713,28 +713,77 @@ pub(crate) fn show_editor_canvas(
             }
         }
 
-        // Paint subtle ERC diagnostic highlights on components with active findings
+        // Paint ERC diagnostic highlights & grouped pill badges next to named components (#136)
+        let mut per_comp: std::collections::BTreeMap<&str, Vec<&CheckFinding>> = std::collections::BTreeMap::new();
         for f in findings {
-            let color = match f.severity {
+            if f.severity == CheckSeverity::Info {
+                continue;
+            }
+            for r in &f.components {
+                per_comp.entry(r.as_str()).or_default().push(f);
+            }
+        }
+        for (r, comp_findings) in per_comp {
+            if editor.groups.is_ref_hidden(&doc.file, r) {
+                continue;
+            }
+            let worst = comp_findings
+                .iter()
+                .map(|f| f.severity)
+                .max()
+                .unwrap_or(CheckSeverity::Warning);
+            let color = match worst {
                 CheckSeverity::Error => pal.fail,
                 CheckSeverity::Warning => pal.warn,
                 CheckSeverity::Info => continue,
             };
-            for r in &f.components {
-                if editor.groups.is_ref_hidden(&doc.file, r) {
-                    continue;
-                }
-                if let Some(b) = item_world_bounds(&doc.file, cat, r) {
-                    let r_screen = Rect::from_min_max(to_screen(b[0], b[1]), to_screen(b[2], b[3])).expand(2.5);
-                    painter.rect_stroke(r_screen, 2.0, Stroke::new(1.4, color), StrokeKind::Outside);
-                    let marker = if f.severity == CheckSeverity::Error { "×" } else { "!" };
-                    painter.text(
-                        pos2(r_screen.right() + 2.0, r_screen.top() - 1.0),
-                        Align2::LEFT_TOP,
-                        marker,
-                        FontId::monospace(10.0),
-                        color,
-                    );
+            if let Some(b) = item_world_bounds(&doc.file, cat, r) {
+                let r_screen = Rect::from_min_max(to_screen(b[0], b[1]), to_screen(b[2], b[3])).expand(2.5);
+                painter.rect_stroke(r_screen, 2.0, Stroke::new(1.4, color), StrokeKind::Outside);
+                let badge_text = if comp_findings.len() > 1 {
+                    format!("{} {}", worst.badge(), comp_findings.len())
+                } else {
+                    worst.badge().to_owned()
+                };
+                let galley = painter.layout_no_wrap(badge_text, FontId::monospace(9.5), pal.panel_fill);
+                let badge_pos = pos2(r_screen.right() + 3.0, r_screen.top() - 2.0);
+                let badge_rect =
+                    Rect::from_min_size(badge_pos, egui::vec2(galley.size().x + 6.0, galley.size().y + 2.0));
+                painter.rect_filled(badge_rect, 3.0, color);
+                painter.galley(
+                    pos2(badge_rect.left() + 3.0, badge_rect.top() + 1.0),
+                    galley,
+                    pal.panel_fill,
+                );
+                if response.hover_pos().is_some_and(|p| badge_rect.expand(2.0).contains(p)) {
+                    egui::Tooltip::always_open(
+                        ui.ctx().clone(),
+                        ui.layer_id(),
+                        ui.make_persistent_id(("erc_canvas_tip", r)),
+                        egui::PopupAnchor::Pointer,
+                    )
+                    .show(|ui| {
+                        for cf in &comp_findings {
+                            let c_col = if cf.severity == CheckSeverity::Error {
+                                pal.fail
+                            } else {
+                                pal.warn
+                            };
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(cf.severity.badge())
+                                        .monospace()
+                                        .strong()
+                                        .size(10.0)
+                                        .color(c_col),
+                                );
+                                ui.label(RichText::new(&cf.message).size(11.0));
+                            });
+                            if let Some(cite) = &cf.citation {
+                                ui.label(RichText::new(cite).size(9.5).weak());
+                            }
+                        }
+                    });
                 }
             }
         }
