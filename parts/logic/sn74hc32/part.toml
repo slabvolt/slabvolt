@@ -1,0 +1,126 @@
+# SN74HC32N quadruple 2-input OR gate.
+# Datasheet: TI SN74HC32N (SCLS194), recommended operating conditions
+# (VCC 2 to 6 V), electrical and switching characteristics (25 C, CL = 50 pF).
+# Uses Slabvolt's fitted 74HC CMOS output stage and supply-scaled delay law
+# (shared with SN74HC00/04, see crates/slabvolt-analog/src/devices/cmos.rs).
+format = 1
+
+[part]
+id = "ti.sn74hc32n"
+name = "SN74HC32N quadruple 2-input OR gate"
+category = "ic/logic"
+datasheet = "https://www.ti.com/lit/ds/symlink/sn74hc32.pdf"
+model = "rust:cmos-gate"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.logic", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "1A"
+kind = "input"
+[[pin]]
+number = "2"
+name = "1B"
+kind = "input"
+[[pin]]
+number = "3"
+name = "1Y"
+kind = "output"
+[[pin]]
+number = "4"
+name = "2A"
+kind = "input"
+[[pin]]
+number = "5"
+name = "2B"
+kind = "input"
+[[pin]]
+number = "6"
+name = "2Y"
+kind = "output"
+[[pin]]
+number = "7"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "8"
+name = "3Y"
+kind = "output"
+[[pin]]
+number = "9"
+name = "3A"
+kind = "input"
+[[pin]]
+number = "10"
+name = "3B"
+kind = "input"
+[[pin]]
+number = "11"
+name = "4Y"
+kind = "output"
+[[pin]]
+number = "12"
+name = "4A"
+kind = "input"
+[[pin]]
+number = "13"
+name = "4B"
+kind = "input"
+[[pin]]
+number = "14"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 2.0, typ = 5.0, max = 6.0, unit = "V", note = "SCLS194 Recommended Operating Conditions" }
+vih = { min = 3.15, unit = "V", note = "VCC = 4.5 V (1.5 at 2 V, 4.2 at 6 V)" }
+vil = { max = 1.35, unit = "V", note = "VCC = 4.5 V (0.5 at 2 V, 1.8 at 6 V)" }
+voh = { min = 3.98, typ = 4.3, unit = "V", note = "VCC = 4.5 V, IOH = -4 mA" }
+vol = { typ = 0.17, max = 0.26, unit = "V", note = "VCC = 4.5 V, IOL = 4 mA" }
+icc = { max = 2e-6, unit = "A", note = "VCC = 6 V, IO = 0" }
+ci = { typ = 3e-12, max = 10e-12, unit = "F" }
+cpd = { typ = 20e-12, unit = "F", note = "per gate, no load" }
+tpd = { typ = 9e-9, max = 18e-9, unit = "s", note = "A or B to Y, VCC = 4.5 V, CL = 50 pF" }
+tt = { typ = 8e-9, max = 15e-9, unit = "s", note = "VCC = 4.5 V, CL = 50 pF" }
+
+[analog]
+kind = "hc_gates"
+pins = ["1A", "1B", "1Y", "2A", "2B", "2Y", "GND", "3Y", "3A", "3B", "4Y", "4A", "4B", "VCC"]
+[analog.params]
+inputs = { typ = 2.0, note = "four 2-input OR gates" }
+gate = { typ = 4.0, note = "four 2-input OR gates" }
+td_a = { typ = 1.793e-9, unit = "s", note = "delay time constant scale" }
+td_c = { typ = 0.600e-9, unit = "s" }
+kn = { typ = 14.285e-3, unit = "A/V²", note = "pull-down NMOS, 74HC output fit" }
+thetan = { typ = 0.13964, unit = "1/V" }
+vton = { typ = 0.7254, unit = "V" }
+kp = { typ = 7.4131e-3, unit = "A/V²", note = "pull-up PMOS, 74HC output fit" }
+thetap = { typ = 0.0, unit = "1/V" }
+vtop = { typ = 1.1612, unit = "V" }
+vm = { typ = 0.5, note = "switching point / VCC (assumed)" }
+vw = { typ = 0.02, note = "switching width / VCC (assumed)" }
+tr_a = { typ = 6.532e-9, unit = "s", note = "edge time constant scale" }
+tr_c = { typ = 0.390e-9, unit = "s" }
+vti = { typ = 0.768, unit = "V", note = "supply law threshold" }
+al = { typ = 1.602, note = "supply law exponent" }
+ci = { typ = 3e-12, unit = "F", note = "input capacitance" }
+cpd = { typ = 12.3e-12, unit = "F", note = "internal switching charge per gate" }
+icc = { typ = 0.0, unit = "A" }
+clamp_is = { typ = 1e-14, unit = "A", note = "assumed" }
+clamp_rs = { typ = 5.0, unit = "Ω", note = "assumed" }
+
+[[variant]]
+label = "SN74HC32N, PDIP-14"
+mpn = "SN74HC32N"
+manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-14_W7.62mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "74HC32"
+body = [0.0, 0.0, 104.0, 176.0]
