@@ -54,12 +54,20 @@ pub struct CircuitFile {
     /// Optional instruments on the probes (RFC 0004, E5e; additive, `format` stays 1).
     #[serde(default, rename = "instrument")]
     pub instruments: Vec<InstrumentEntry>,
+    /// Named serial buses and their fidelity level (`transaction` or `pin`, RFC 0002 / B2; additive, `format` stays 1).
+    #[serde(default, rename = "bus")]
+    pub buses: Vec<BusEntry>,
 }
 
 impl CircuitFile {
     /// The `[[probe]]` with this name (exact match).
     pub fn probe(&self, name: &str) -> Option<&ProbeEntry> {
         self.probes.iter().find(|p| p.name() == name)
+    }
+
+    /// The `[[bus]]` with this name (exact match).
+    pub fn bus(&self, name: &str) -> Option<&BusEntry> {
+        self.buses.iter().find(|b| b.name() == name)
     }
 }
 
@@ -621,5 +629,48 @@ impl InstrumentEntry {
     /// The multimeter mode, if set.
     pub fn mode(&self) -> Option<&str> {
         self.mode.as_ref().map(|m| m.get_ref().as_str())
+    }
+}
+
+/// Serial bus kinds format 1 knows (RFC 0002 / roadmap B2).
+pub const BUS_KINDS: &[&str] = &["i2c", "spi", "uart", "can"];
+
+/// Per-bus fidelity levels (`docs/design/buses.md` §3).
+pub const BUS_LEVELS: &[&str] = &["transaction", "pin"];
+
+/// Default per-bus fidelity level when `level` is omitted.
+pub const DEFAULT_BUS_LEVEL: &str = "transaction";
+
+/// One `[[bus]]` entry: names a serial bus, selects its simulation level
+/// (`transaction` or `pin`), and optionally maps bus roles to circuit nets.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusEntry {
+    /// Unique bus name within the circuit (for example `i2c0`).
+    pub name: Spanned<String>,
+    /// One of [`BUS_KINDS`]: `i2c`, `spi`, `uart`, or `can`.
+    pub kind: Spanned<String>,
+    /// One of [`BUS_LEVELS`]; defaults to [`DEFAULT_BUS_LEVEL`] (`"transaction"`).
+    #[serde(default)]
+    pub level: Option<Spanned<String>>,
+    /// Optional role-to-net mapping (for example `{ sda = "sda", scl = "scl" }`).
+    #[serde(default)]
+    pub nets: BTreeMap<String, Spanned<String>>,
+}
+
+impl BusEntry {
+    /// The bus name as a plain str.
+    pub fn name(&self) -> &str {
+        self.name.get_ref()
+    }
+
+    /// The bus kind as a plain str.
+    pub fn kind(&self) -> &str {
+        self.kind.get_ref()
+    }
+
+    /// The bus fidelity level (`"transaction"` when omitted).
+    pub fn level(&self) -> &str {
+        self.level.as_ref().map_or(DEFAULT_BUS_LEVEL, |l| l.get_ref().as_str())
     }
 }

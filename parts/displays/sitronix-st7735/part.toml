@@ -1,0 +1,59 @@
+# Sitronix ST7735S 128x160 1.8" SPI TFT LCD breakout (VCC, GND, SCK, MOSI, CS, DC, RST).
+# Datasheet: Sitronix ST7735S V1.4.
+format = 1
+
+[part]
+id = "sitronix.st7735"
+name = "ST7735 128x160 SPI TFT Display"
+category = "display/tft"
+datasheet = "https://www.displayfuture.com/Display/datasheet/controller/ST7735.pdf"
+model = "rust:st7735"
+verification = "datasheet"
+api = 1
+capabilities = ["rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "VCC"
+kind = "power"
+[[pin]]
+number = "2"
+name = "GND"
+kind = "ground"
+[[pin]]
+number = "3"
+name = "SCK"
+kind = "input"
+[[pin]]
+number = "4"
+name = "MOSI"
+kind = "input"
+[[pin]]
+number = "5"
+name = "CS"
+kind = "input"
+[[pin]]
+number = "6"
+name = "DC"
+kind = "input"
+[[pin]]
+number = "7"
+name = "RST"
+kind = "input"
+
+[electrical]
+vdd = { min = 2.5, typ = 3.3, max = 3.6, unit = "V", note = "ST7735S V1.4 §7.1" }
+
+[[variant]]
+label = "ST7735S 1.8\" 128x160 SPI TFT"
+mpn = "ST7735S"
+manufacturer = "Sitronix"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "ST7735"
+body = [0.0, 0.0, 90.0, 100.0]

@@ -31,8 +31,12 @@ pub mod source {
     pub const GPIO: u8 = 16;
     /// GPIO non-maskable interrupt.
     pub const GPIO_NMI: u8 = 17;
+    /// GPSPI2 (`SPI2_INTR`).
+    pub const SPI2: u8 = 19;
     /// UART0.
     pub const UART0: u8 = 21;
+    /// UART1.
+    pub const UART1: u8 = 22;
     /// LED PWM controller.
     pub const LEDC: u8 = 23;
     /// I2C controller 0 (`I2C_EXT0_INTR`).

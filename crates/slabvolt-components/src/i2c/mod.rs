@@ -22,6 +22,7 @@
 pub mod bme280;
 pub mod eeprom;
 pub mod gy_bme280;
+pub mod mpu6050;
 pub mod phy;
 
 use std::sync::{Arc, Mutex};
