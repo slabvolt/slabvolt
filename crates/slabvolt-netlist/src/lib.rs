@@ -9,6 +9,7 @@
 //! (promoted to the MNA analog solver).
 
 pub mod expr;
+pub mod import;
 pub mod spice;
 
 /// Index of a net. Net 0 is ground.

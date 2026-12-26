@@ -3,7 +3,7 @@
 //! ```text
 //! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd]
 //! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
-//! slabvolt validate-parts <parts-dir> [--official|--personal]
+//! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out bom.csv] [--checklist FILE.md]
 //! slabvolt circuit check [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
@@ -57,13 +57,14 @@ use slabvolt_analog::{analysis, netlist};
 use slabvolt_netlist::spice::{self, Analysis};
 
 mod circuit;
+mod pack_test_run;
 mod part;
 mod run_circuit;
 
 const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd]
   slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
-  slabvolt validate-parts <parts-dir> [--official|--personal]
+  slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
@@ -248,8 +249,13 @@ fn main() -> ExitCode {
             let mut rest: Vec<String> = args[1..].to_vec();
             let official = rest.iter().any(|a| a == "--official");
             let personal = rest.iter().any(|a| a == "--personal");
-            rest.retain(|a| a != "--official" && a != "--personal");
+            let run = rest.iter().any(|a| a == "--run");
+            rest.retain(|a| a != "--official" && a != "--personal" && a != "--run");
             let dir = rest.first().map(Path::new);
+            if rest.len() > 1 {
+                eprintln!("error: validate-parts takes one parts directory");
+                return ExitCode::from(2);
+            }
             match dir {
                 None => {
                     eprintln!("error: validate-parts needs a parts directory");
@@ -272,7 +278,23 @@ fn main() -> ExitCode {
                     match validate_parts(d, mode) {
                         Ok(n) => {
                             eprintln!("validated {n} part(s) ({} mode)", mode.name());
-                            ExitCode::SUCCESS
+                            if !run {
+                                return ExitCode::SUCCESS;
+                            }
+                            match pack_test_run::run_all(d) {
+                                Ok(s) if s.failed == 0 => {
+                                    eprintln!("{} bench(es) passed", s.passed);
+                                    ExitCode::SUCCESS
+                                }
+                                Ok(s) => {
+                                    eprintln!("error: {} of {} bench(es) failed", s.failed, s.failed + s.passed);
+                                    ExitCode::FAILURE
+                                }
+                                Err(e) => {
+                                    eprintln!("error: {e}");
+                                    ExitCode::FAILURE
+                                }
+                            }
                         }
                         Err(e) => {
                             eprintln!("error: {e}");

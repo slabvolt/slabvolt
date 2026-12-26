@@ -19,6 +19,8 @@ pub const PERIPHERALS: (u32, u32) = (0x6000_0000, 0xd_1000);
 
 /// UART0 registers.
 pub const UART0_BASE: u32 = 0x6000_0000;
+/// UART1 registers.
+pub const UART1_BASE: u32 = 0x6001_0000;
 /// SPI1 memory controller (software flash commands).
 pub const SPI1_BASE: u32 = 0x6000_2000;
 /// SPI0 memory controller (cache side).
@@ -45,6 +47,8 @@ pub const TIMG1_BASE: u32 = 0x6002_0000;
 pub const APB_CTRL_BASE: u32 = 0x6002_6000;
 /// SYSTIMER registers.
 pub const SYSTIMER_BASE: u32 = 0x6002_3000;
+/// General-purpose SPI2 (GPSPI2) registers.
+pub const SPI2_BASE: u32 = 0x6002_4000;
 /// SHA accelerator registers.
 pub const SHA_BASE: u32 = 0x6003_b000;
 /// SAR ADC digital controller (APB_SARADC) registers.

@@ -1,5 +1,5 @@
 ---
-title: d7 — Serial monitor: lean console + queued host→device
+title: d7: Serial monitor: lean console + queued host→device
 type: decision
 domain: ux
 status: stable
@@ -9,7 +9,7 @@ confidence: high
 tags: [design, serial-monitor, uart, instruments]
 ---
 
-# d7 — Serial monitor: lean console + queued host→device
+# d7: Serial monitor: lean console + queued host→device
 
 ## Decision
 

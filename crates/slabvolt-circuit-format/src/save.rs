@@ -4,8 +4,8 @@
 use std::fmt::Write as _;
 
 use crate::{
-    CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, Keepout, LabelEntry, LabelKind, NetEntry, ParamValue,
-    SchematicPin, SimSettings, SymbolEntry,
+    BusEntry, CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, Keepout, LabelEntry, LabelKind, NetEntry,
+    ParamValue, SchematicPin, SimSettings, SymbolEntry,
 };
 
 /// Canonical text for `file`. Comments are not kept; use `note` and
@@ -48,6 +48,9 @@ pub fn save(file: &CircuitFile) -> String {
     }
     for i in &file.instruments {
         write_instrument(&mut w, i);
+    }
+    for b in &file.buses {
+        write_bus(&mut w, b);
     }
     w
 }
@@ -364,4 +367,21 @@ pub(crate) fn string(s: &str) -> String {
     }
     out.push('"');
     out
+}
+
+fn write_bus(w: &mut String, b: &BusEntry) {
+    w.push_str("\n[[bus]]\n");
+    kv(w, "name", &string(b.name()));
+    kv(w, "kind", &string(b.kind()));
+    if let Some(level) = &b.level {
+        kv(w, "level", &string(level.get_ref()));
+    }
+    if !b.nets.is_empty() {
+        let pairs: Vec<String> = b
+            .nets
+            .iter()
+            .map(|(role, net)| format!("{role} = {}", string(net.get_ref())))
+            .collect();
+        kv(w, "nets", &format!("{{ {} }}", pairs.join(", ")));
+    }
 }

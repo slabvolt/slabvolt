@@ -1,0 +1,64 @@
+format = 1
+
+[circuit]
+name = "ESP32-C3 GPSPI2 SD Card"
+ground = "gnd"
+description = "ESP32-C3 sending SD CMD0 over pin-level GPSPI2 (GPIO6 SCK, GPIO7 MOSI, GPIO2 MISO, GPIO10 CS0) to a pin-level SPI SD card and printing the R1 response on UART0."
+
+[sim]
+quantum_us = 1
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.016 }
+
+[component.firmware]
+app = "../../firmware/esp32c3-bus-spi/bus_spi.elf"
+app_sha256 = "d2332434e6aed8cf8bbb835ca65c196bec79c26a1d5decea6611386b96ee7bb4"
+boot = "direct"
+
+[[component]]
+ref = "U2"
+part = "generic.sd-card-spi"
+
+[[net]]
+name = "3v3"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "U2.VCC"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "U2.GND"]
+
+[[net]]
+name = "sck"
+kind = "signal"
+pins = ["U1.GPIO6", "U2.SCK"]
+
+[[net]]
+name = "mosi"
+kind = "signal"
+pins = ["U1.GPIO7", "U2.MOSI"]
+
+[[net]]
+name = "miso"
+kind = "signal"
+pins = ["U1.GPIO2", "U2.MISO"]
+
+[[net]]
+name = "cs"
+kind = "signal"
+pins = ["U1.GPIO10", "U2.CS"]
+
+[[bus]]
+name = "spi2"
+kind = "spi"
+level = "pin"
+nets = { cs = "cs", miso = "miso", mosi = "mosi", sck = "sck" }

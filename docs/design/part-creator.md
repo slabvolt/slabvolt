@@ -10,15 +10,15 @@ The quality and size of the parts library is the main limit on whether common ho
 
 ## Contents
 
-1. [Data model](part-creator/data-model.md) — every `part.toml` field the code actually parses today, planned extensions, pins, variants, IDs, versioning.
-2. [Units and numbers](part-creator/units-and-numbers.md) — SI suffixes, `1M` versus `1meg`, micro signs, locale commas, tolerances, float precision.
-3. [SPICE import](part-creator/spice-import.md) — what `slabvolt-netlist` accepts, `.lib` and behavioural sources, encrypted-file refusal, licence records, pin-order traps.
-4. [Verification](part-creator/verification.md) — ngspice out of process, 1 % of span, datasheet tests, CI, what to do when results diverge.
-5. [Ratings, citations, symbols and BOM](part-creator/ratings-symbols-bom.md) — citation shape, abs-max versus recommended, symbol/KiCad pitfalls, MPN and ZAR prices.
-6. [Licensing](part-creator/licensing.md) — official CC-BY-SA packs, user packs, provenance, KiCad and vendor-model rules.
-7. [UX and testing](part-creator/ux-and-testing.md) — flows, undo, autosave, errors, tests per milestone, acceptance and definition of done for C1–C5.
-8. [Pitfalls, checks, risks and open decisions](part-creator/pitfalls-and-decisions.md) — numbered checklist (detection, mitigation, test), risk register, decisions that need a maintainer call.
-9. [Sources, datasheet fill and KiCad import](part-creator/sources.md) — JLCSearch backlog, Tabula and WebPlotDigitizer, official KiCad libraries, marking lookup, and what must never enter an official pack (see also [`ecosystem-integrations.md`](ecosystem-integrations.md)).
+1. [Data model](part-creator/data-model.md): every `part.toml` field the code actually parses today, planned extensions, pins, variants, IDs, versioning.
+2. [Units and numbers](part-creator/units-and-numbers.md): SI suffixes, `1M` versus `1meg`, micro signs, locale commas, tolerances, float precision.
+3. [SPICE import](part-creator/spice-import.md): what `slabvolt-netlist` accepts, `.lib` and behavioural sources, encrypted-file refusal, licence records, pin-order traps.
+4. [Verification](part-creator/verification.md): ngspice out of process, 1 % of span, datasheet tests, CI, what to do when results diverge.
+5. [Ratings, citations, symbols and BOM](part-creator/ratings-symbols-bom.md): citation shape, abs-max versus recommended, symbol/KiCad pitfalls, MPN and ZAR prices.
+6. [Licensing](part-creator/licensing.md): official CC-BY-SA packs, user packs, provenance, KiCad and vendor-model rules.
+7. [UX and testing](part-creator/ux-and-testing.md): flows, undo, autosave, errors, tests per milestone, acceptance and definition of done for C1 to C5.
+8. [Pitfalls, checks, risks and open decisions](part-creator/pitfalls-and-decisions.md): numbered checklist (detection, mitigation, test), risk register, decisions that need a maintainer call.
+9. [Sources, datasheet fill and KiCad import](part-creator/sources.md): JLCSearch backlog, Tabula and WebPlotDigitizer, official KiCad libraries, marking lookup, and what must never enter an official pack (see also [`ecosystem-integrations.md`](ecosystem-integrations.md)).
 
 ## 1. Why this, and not another plan item
 
@@ -59,7 +59,7 @@ Limits of today's validator, which the creator must not silently inherit: `PartF
 
 ## 4. Goals, non-goals and packaging
 
-Goals, non-goals, crate placement (`of-part-creator` or an extension of `slabvolt-parts`), CLI versus desktop versus standalone, and the C1–C5 phase list are unchanged in intent from the first draft; the detailed requirements now live in the sub-notes. In short:
+Goals, non-goals, crate placement (`of-part-creator` or an extension of `slabvolt-parts`), CLI versus desktop versus standalone, and the C1 to C5 phase list are unchanged in intent from the first draft; the detailed requirements now live in the sub-notes. In short:
 
 - C1 (P3): CLI, schema hygiene, unencrypted SPICE import, ngspice-runnable deck, a stricter validator.
 - C2 (P3): desktop authoring UI.

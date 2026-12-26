@@ -38,6 +38,10 @@ pub const CAPABILITIES: &[&str] = &[
     "analog.mosfet",
     // A brushed DC motor: armature circuit plus a shaft speed unknown.
     "analog.motor",
+    // An electromechanical relay: inductive coil plus hysteretic delayed contacts.
+    "analog.relay",
+    // A PWM hobby servo: pulse-width decoder, angular slew and supply current.
+    "analog.servo",
     // A behavioural bipolar half-H driver (slabvolt-analog `HalfH`, L293D class).
     "analog.driver",
     // Behavioural CMOS logic gates with analog I/O (slabvolt-analog `CmosGate`).
@@ -67,6 +71,8 @@ pub const SUPPORTED_CAPABILITIES: &[&str] = &[
     "analog.subckt",
     "analog.mosfet",
     "analog.motor",
+    "analog.relay",
+    "analog.servo",
     "analog.driver",
     "analog.logic",
     "logic.sequential",
@@ -450,6 +456,10 @@ pub struct PackTest {
     /// Conditions and source.
     #[serde(default)]
     pub note: Option<String>,
+    /// For `tran`: the simulation time (s) at which `expect.signal` is read.
+    /// A `dc` bench reads the operating point and ignores it.
+    #[serde(default)]
+    pub at: Option<f64>,
 }
 
 /// An expected reading with a cited band.
@@ -537,6 +547,24 @@ impl PartFile {
         if self.in_bom() && self.variants.is_empty() {
             out.push("on the BOM but has no orderable [[variant]] (or set `bom = false`)".into());
         }
+        if let (Some(ms), Some(file)) = (&self.model_source, self.analog.as_ref().and_then(|a| a.file.as_deref())) {
+            let path = dir.join(file);
+            if !ms.redistributable {
+                if path.exists() {
+                    out.push(format!(
+                        "model_source.redistributable is false, so '{file}' must not be copied into the pack"
+                    ));
+                }
+            } else if let Ok(bytes) = std::fs::read(&path) {
+                let got = slabvolt_netlist::import::sha256_hex(&bytes);
+                if !got.eq_ignore_ascii_case(&ms.sha256) {
+                    out.push(format!(
+                        "model_source.sha256 mismatch for '{file}': expected {}, got {got}",
+                        ms.sha256
+                    ));
+                }
+            }
+        }
         for v in &self.variants {
             for key in self.value_params() {
                 if !v.params.contains_key(*key) {
@@ -567,6 +595,8 @@ impl PartFile {
             Some("subckt") => need.push("analog.subckt"),
             Some("nmos" | "pmos") => need.push("analog.mosfet"),
             Some("motor") => need.push("analog.motor"),
+            Some("relay") => need.push("analog.relay"),
+            Some("servo") => need.push("analog.servo"),
             Some("half_h") => need.push("analog.driver"),
             Some("hc_gates") => need.push("analog.logic"),
             Some("hc595") => need.extend(["analog.logic", "logic.sequential"]),

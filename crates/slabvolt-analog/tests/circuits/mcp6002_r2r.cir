@@ -1,0 +1,11 @@
+MCP6002 macromodel: 3.3 V rail-to-rail G=2 DC sweep
+* compare: v(out)
+.include ../../../../parts/opamps/mcp6002/mcp6002.lib
+VDD vdd 0 3.3
+VIN in 0 0
+R1 fb 0 10k
+RF out fb 10k
+RL out 0 10k
+XU1 out fb in 0 0 u2 u2 vdd mcp6002
+.dc VIN 0 2.2 0.05
+.end

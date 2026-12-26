@@ -1,6 +1,7 @@
 //! Simulation worker thread: the kernel never ticks on the UI thread.
 
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -8,6 +9,9 @@ use std::time::{Duration, Instant};
 use slabvolt_components::BounceSettings;
 use slabvolt_soc_esp32c3::UartByte;
 
+use slabvolt_circuit::CircuitFile;
+
+use crate::editor::SimMode;
 use crate::kind::DemoKind;
 use slabvolt_instruments::{Multimeter, PartPins, Reading};
 
@@ -53,6 +57,15 @@ pub(crate) enum Command {
     SetScopeWindow(f64),
     /// The placed meters (id, meter); replaces the previous set (E5c).
     SetMeters(Vec<(u64, Multimeter)>),
+    /// Re-elaborate the simulation from an edited schematic document (Editor E5, #168).
+    LoadDocument {
+        revision: u64,
+        file: Box<CircuitFile>,
+        src: String,
+        base_dir: Option<PathBuf>,
+        /// Whether to resume transient stepping if the build succeeds.
+        play: bool,
+    },
     /// Fail the running simulation with this error, as a failed step in
     /// the play loop does (tests: no supply setting fails any more).
     #[cfg(test)]
@@ -107,6 +120,10 @@ pub(crate) struct Snapshot {
     /// Every net's voltage and every part's pin currents at `time` (time
     /// travel keeps them; moving-current wires will draw from them).
     pub circuit: CircuitState,
+    /// Document revision last elaborated via `Command::LoadDocument`, if any.
+    pub doc_revision: Option<u64>,
+    /// Normal simulation vs. DC operating point Preview fallback (M0 §7.1 #4).
+    pub sim_mode: SimMode,
 }
 
 /// The solved circuit at one instant: node voltages and branch currents.
@@ -154,6 +171,8 @@ impl Snapshot {
             scope_warning: None,
             generation: 0,
             circuit: CircuitState::default(),
+            doc_revision: None,
+            sim_mode: SimMode::Normal,
         }
     }
 }
@@ -224,6 +243,12 @@ struct Worker {
     /// The last snapshot of a running simulation: the instruments keep
     /// showing it while an error has paused the run.
     last_good: Option<Snapshot>,
+    /// Last edited document loaded via `Command::LoadDocument`.
+    active_doc: Option<(u64, CircuitFile, String, Option<PathBuf>)>,
+    /// Normal vs. Preview (DC-only) fallback mode.
+    sim_mode: SimMode,
+    /// Consecutive slices where transient stepping stalled (for Preview fallback).
+    stall_slices: u32,
 }
 
 impl Worker {
@@ -243,6 +268,9 @@ impl Worker {
         if !kind.has_pot() {
             self.pot = 0.5;
         }
+        self.active_doc = None;
+        self.sim_mode = SimMode::Normal;
+        self.stall_slices = 0;
         self.sim = Err("booting".into());
     }
 
@@ -268,6 +296,40 @@ impl Worker {
         self.generation = self.generation.saturating_add(1);
         self.rt_factor = 0.0;
         self.lagging = false;
+    }
+
+    /// Re-elaborate the simulation from an edited `CircuitDocument` revision.
+    fn load_document(&mut self, revision: u64, file: CircuitFile, src: String, base_dir: Option<PathBuf>, play: bool) {
+        self.booting = false;
+        self.sim_mode = SimMode::Normal;
+        self.stall_slices = 0;
+        let doc_supply = crate::session_sim::file_supply_for_doc(&file);
+        self.supply = doc_supply;
+        let opts = StartOptions {
+            supply: Some(doc_supply),
+            position: self.pot,
+            event_headroom: self.event_headroom,
+            ..StartOptions::default()
+        };
+        let res = SessionSim::start_document(self.kind, &file, &src, base_dir.as_deref(), opts);
+        self.active_doc = Some((revision, file, src, base_dir));
+        match res {
+            Ok(sim) => {
+                self.sim = Ok(sim);
+                self.playing = play;
+                self.apply_scope_window();
+                self.apply_meters();
+                self.generation = self.generation.saturating_add(1);
+                self.rt_factor = 0.0;
+                self.lagging = false;
+            }
+            Err(err) => {
+                self.sim = Err(err);
+                self.playing = false;
+                self.rt_factor = 0.0;
+                self.lagging = false;
+            }
+        }
     }
 
     /// Rebuild after a simulation error, keeping the user's settings (supply,
@@ -367,6 +429,8 @@ impl Worker {
         snap.bounce = self.bounce;
         snap.supply = self.supply;
         snap.generation = self.generation;
+        snap.doc_revision = self.active_doc.as_ref().map(|(rev, _, _, _)| *rev);
+        snap.sim_mode = self.sim_mode.clone();
         match &mut self.sim {
             Err(_) if self.booting => {}
             Err(e) => snap.error = Some(e.clone()),
@@ -465,6 +529,9 @@ fn worker(rx: Receiver<Command>, shared: Arc<Mutex<Snapshot>>, start: DemoKind, 
         event_headroom,
         meters: Vec::new(),
         last_good: None,
+        active_doc: None,
+        sim_mode: SimMode::Normal,
+        stall_slices: 0,
     };
     // Publish a booting/starting snapshot, then build the first sim.
     publish(&shared, w.snapshot());
@@ -483,6 +550,7 @@ fn worker(rx: Receiver<Command>, shared: Arc<Mutex<Snapshot>>, start: DemoKind, 
         match rx.recv_timeout(timeout) {
             Ok(Command::Shutdown) => break,
             Ok(cmd) => {
+                let cmd = coalesce_load_document(cmd, &rx);
                 if !handle(&mut w, cmd, &shared) {
                     break;
                 }
@@ -520,13 +588,23 @@ fn worker(rx: Receiver<Command>, shared: Arc<Mutex<Snapshot>>, start: DemoKind, 
                 ALPHA * capacity + (1.0 - ALPHA) * w.rt_factor
             };
             if let Some(e) = err {
-                w.sim = Err(e);
-                w.playing = false;
+                if w.active_doc.is_some() && w.time() == 0.0 {
+                    // DC operating point succeeded on load, but transient stepping stalled:
+                    // fall back to a labelled DC preview instead of blanking readings.
+                    w.sim_mode = SimMode::Preview {
+                        reason: format!("DC preview only: transient step failed ({e}) — press Play to retry"),
+                    };
+                    w.playing = false;
+                } else {
+                    w.sim = Err(e);
+                    w.playing = false;
+                }
                 publish(&shared, w.snapshot());
                 continue;
             }
             if w.time() >= want - 1e-9 {
                 w.lagging = false;
+                w.stall_slices = 0;
                 if let Some(sleep) = park_after_slice(sim_adv, speed, Instant::now(), &mut anchor) {
                     thread::sleep(sleep);
                 }
@@ -534,11 +612,39 @@ fn worker(rx: Receiver<Command>, shared: Arc<Mutex<Snapshot>>, start: DemoKind, 
                 // Could not catch up in this slice: drop leftover debt so we
                 // run as fast as we can without skipping simulated time.
                 w.lagging = true;
+                if w.active_doc.is_some() && sim_adv < 1e-9 {
+                    w.stall_slices = w.stall_slices.saturating_add(1);
+                    if w.stall_slices >= 8 {
+                        w.sim_mode = SimMode::Preview {
+                            reason: "DC preview only: transient step limit reached — press Play to retry".into(),
+                        };
+                        w.playing = false;
+                    }
+                } else {
+                    w.stall_slices = 0;
+                }
                 anchor = Instant::now();
             }
             publish(&shared, w.snapshot());
         }
     }
+}
+
+/// When multiple `LoadDocument` commands are already queued in `rx`, drop stale
+/// intermediate revisions and elaborate only the latest (M0 §7.1 #2).
+fn coalesce_load_document(cmd: Command, rx: &Receiver<Command>) -> Command {
+    let mut latest = match cmd {
+        c @ Command::LoadDocument { .. } => c,
+        other => return other,
+    };
+    loop {
+        match rx.try_recv() {
+            Ok(c @ Command::LoadDocument { .. }) => latest = c,
+            Ok(Command::Shutdown) => return Command::Shutdown,
+            Ok(_) | Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
+        }
+    }
+    latest
 }
 
 fn handle(w: &mut Worker, cmd: Command, shared: &Arc<Mutex<Snapshot>>) -> bool {
@@ -563,10 +669,15 @@ fn handle(w: &mut Worker, cmd: Command, shared: &Arc<Mutex<Snapshot>>) -> bool {
             publish(shared, w.snapshot());
         }
         Command::Reset => {
-            w.boot(w.kind);
-            publish(shared, w.snapshot());
-            w.finish_boot();
-            publish(shared, w.snapshot());
+            if let Some((rev, file, src, base_dir)) = w.active_doc.clone() {
+                w.load_document(rev, file, src, base_dir, true);
+                publish(shared, w.snapshot());
+            } else {
+                w.boot(w.kind);
+                publish(shared, w.snapshot());
+                w.finish_boot();
+                publish(shared, w.snapshot());
+            }
         }
         Command::SetSpeed(s) => w.speed = clamp_speed(s),
         Command::SetScopeWindow(visible) => {
@@ -574,6 +685,10 @@ fn handle(w: &mut Worker, cmd: Command, shared: &Arc<Mutex<Snapshot>>) -> bool {
             w.apply_scope_window();
         }
         Command::SetPlaying(p) => {
+            if p && matches!(w.sim_mode, SimMode::Preview { .. }) {
+                w.sim_mode = SimMode::Normal;
+                w.stall_slices = 0;
+            }
             w.playing = p && w.sim.is_ok();
             // Publish now: a paused worker steps no more, so nothing else would
             // tell the UI (its Play/Pause buttons read this snapshot).
@@ -623,6 +738,16 @@ fn handle(w: &mut Worker, cmd: Command, shared: &Arc<Mutex<Snapshot>>) -> bool {
         Command::SetMeters(meters) => {
             w.meters = meters;
             w.apply_meters();
+            publish(shared, w.snapshot());
+        }
+        Command::LoadDocument {
+            revision,
+            file,
+            src,
+            base_dir,
+            play,
+        } => {
+            w.load_document(revision, *file, src, base_dir, play);
             publish(shared, w.snapshot());
         }
     }
@@ -1002,5 +1127,173 @@ mod tests {
         let d = sleep2.unwrap();
         assert!(d > Duration::ZERO);
         assert!(d <= Duration::from_millis(16));
+    }
+
+    #[test]
+    fn load_document_re_elaborates_live_and_updates_readings() {
+        use super::Command;
+
+        let circuit_for_r = |r_ohms: f64| {
+            let src = format!(
+                r#"format = 1
+[circuit]
+name = "Live LED"
+ground = "gnd"
+
+[[component]]
+ref = "PSU"
+part = "bench.psu"
+[component.params]
+volts = 5.0
+series_r = 0.05
+current_limit = 0.5
+on = true
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+[component.params]
+resistance = {r_ohms}
+
+[[component]]
+ref = "D1"
+part = "generic.led-red-0603"
+
+[[net]]
+name = "vcc"
+pins = ["PSU.+", "R1.1"]
+
+[[net]]
+name = "led_a"
+pins = ["R1.2", "D1.A"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU.-", "D1.K"]
+"#
+            );
+            let file = slabvolt_circuit::parse(&src).expect("parse");
+            (file, src)
+        };
+
+        let live = super::LiveSession::start(DemoKind::Ne555Astable);
+        let _ = wait_for(&live, |s| !s.booting);
+
+        let (file1, src1) = circuit_for_r(330.0);
+        live.send(Command::LoadDocument {
+            revision: 1,
+            file: Box::new(file1),
+            src: src1,
+            base_dir: None,
+            play: true,
+        });
+        let s1 = wait_for(&live, |s| s.doc_revision == Some(1) && s.time > 1e-4);
+        assert_eq!(s1.error, None, "rev 1 should build cleanly");
+        assert!(
+            s1.led_instant > 5.0,
+            "expected >5 mA with 330 ohm, got {}",
+            s1.led_instant
+        );
+
+        // Increase R1 to 3300 ohm: current should drop sharply without clicking Run.
+        let (file2, src2) = circuit_for_r(3300.0);
+        live.send(Command::LoadDocument {
+            revision: 2,
+            file: Box::new(file2),
+            src: src2,
+            base_dir: None,
+            play: true,
+        });
+        let s2 = wait_for(&live, |s| s.doc_revision == Some(2) && s.time > 1e-4);
+        assert_eq!(s2.error, None, "rev 2 should build cleanly");
+        assert!(
+            s2.led_instant < s1.led_instant * 0.25,
+            "expected current to drop with 10x resistance: r1={} mA, r2={} mA",
+            s1.led_instant,
+            s2.led_instant
+        );
+    }
+
+    #[test]
+    fn load_document_surfaces_error_and_recovers_on_fix() {
+        use super::Command;
+
+        let live = super::LiveSession::start(DemoKind::Ne555Astable);
+        let _ = wait_for(&live, |s| !s.booting);
+
+        // Invalid circuit (unknown part id) -> build error, never panics.
+        let bad_src = r#"format = 1
+[circuit]
+name = "Broken"
+ground = "gnd"
+
+[[component]]
+ref = "U99"
+part = "nonexistent.part"
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["U99.1"]
+"#;
+        let bad_file = slabvolt_circuit::parse(bad_src).expect("parse bad");
+        live.send(Command::LoadDocument {
+            revision: 10,
+            file: Box::new(bad_file),
+            src: bad_src.to_owned(),
+            base_dir: None,
+            play: true,
+        });
+        let err_snap = wait_for(&live, |s| s.doc_revision == Some(10) && s.error.is_some());
+        assert!(err_snap.error.is_some(), "expected build error for unknown part");
+
+        // Fix the circuit -> error clears automatically.
+        let good_src = r#"format = 1
+[circuit]
+name = "Fixed"
+ground = "gnd"
+
+[[component]]
+ref = "PSU"
+part = "bench.psu"
+[component.params]
+volts = 3.3
+on = true
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+[component.params]
+resistance = 1000.0
+
+[[net]]
+name = "vcc"
+pins = ["PSU.+", "R1.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU.-", "R1.2"]
+"#;
+        let good_file = slabvolt_circuit::parse(good_src).expect("parse good");
+        live.send(Command::LoadDocument {
+            revision: 11,
+            file: Box::new(good_file),
+            src: good_src.to_owned(),
+            base_dir: None,
+            play: true,
+        });
+        let ok_snap = {
+            let t0 = Instant::now();
+            loop {
+                let s = live.snapshot();
+                if s.doc_revision == Some(11) || t0.elapsed() > Duration::from_secs(10) {
+                    break s;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        assert_eq!(ok_snap.error, None, "expected error to clear after fix");
     }
 }

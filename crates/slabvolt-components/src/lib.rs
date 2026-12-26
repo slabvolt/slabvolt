@@ -7,12 +7,17 @@ pub mod hc595;
 pub mod i2c;
 pub mod library_component;
 pub mod psu;
+pub mod relay;
+pub mod servo;
+pub mod spi;
 pub mod tb6612;
 
 pub use bounce::BounceSettings;
 pub use hc595::{Hc595, Hc595State};
 pub use library_component::LibraryComponent;
 pub use psu::{BenchPsu, SupplyMode, SupplySettings};
+pub use relay::{Relay, RelayState};
+pub use servo::{Servo, ServoMode, ServoState};
 pub use slabvolt_parts::Corner;
 pub use tb6612::{Tb6612, Tb6612State};
 
@@ -24,6 +29,7 @@ use slabvolt_engine::{ComponentSpec, Registry};
 pub const LIBRARY_MODELS: &[&str] = &[
     "rust:resistor",
     "rust:capacitor",
+    "rust:inductor",
     "rust:led",
     "rust:diode",
     "rust:bjt",
@@ -83,6 +89,36 @@ pub fn register_builtin(reg: &mut Registry, lib: Arc<Library>, corner: Corner, e
             Ok(Box::new(Hc595::new(c)) as Box<dyn Component>)
         }),
     );
+    let relay_lib = Arc::clone(&lib);
+    reg.register(
+        "rust:relay",
+        Box::new(move |spec: ComponentSpec<'_>| {
+            let c = LibraryComponent::new(
+                spec.refdes,
+                spec.part_id,
+                Arc::clone(&relay_lib),
+                spec.numeric_params(),
+                corner,
+                env,
+            )?;
+            Ok(Box::new(Relay::new(c)) as Box<dyn Component>)
+        }),
+    );
+    let servo_lib = Arc::clone(&lib);
+    reg.register(
+        "rust:servo",
+        Box::new(move |spec: ComponentSpec<'_>| {
+            let c = LibraryComponent::new(
+                spec.refdes,
+                spec.part_id,
+                Arc::clone(&servo_lib),
+                spec.numeric_params(),
+                corner,
+                env,
+            )?;
+            Ok(Box::new(Servo::new(c)) as Box<dyn Component>)
+        }),
+    );
     let tb_lib = Arc::clone(&lib);
     reg.register(
         "rust:tb6612",
@@ -110,6 +146,27 @@ pub fn register_builtin(reg: &mut Registry, lib: Arc<Library>, corner: Corner, e
         Box::new(|spec: ComponentSpec<'_>| {
             let settings = i2c::bme280::Bme280Settings::from_params(spec.refdes, spec.params)?;
             let c = i2c::bme280::Bme280::from_settings(spec.refdes, settings);
+            Ok(Box::new(c) as Box<dyn Component>)
+        }),
+    );
+    reg.register(
+        "rust:mpu6050",
+        Box::new(|spec: ComponentSpec<'_>| {
+            let c = i2c::mpu6050::Mpu6050::from_params(spec.refdes, spec.params)?;
+            Ok(Box::new(c) as Box<dyn Component>)
+        }),
+    );
+    reg.register(
+        "rust:sd_card",
+        Box::new(|spec: ComponentSpec<'_>| {
+            let c = spi::sd_card::SdCard::from_params(spec.refdes, spec.params)?;
+            Ok(Box::new(c) as Box<dyn Component>)
+        }),
+    );
+    reg.register(
+        "rust:st7735",
+        Box::new(|spec: ComponentSpec<'_>| {
+            let c = spi::st7735::St7735::from_params(spec.refdes, spec.params)?;
             Ok(Box::new(c) as Box<dyn Component>)
         }),
     );

@@ -1,0 +1,44 @@
+* LM393 dual differential open-collector comparator: Slabvolt macromodel
+* (original work, CC-BY-SA-4.0). Targets TI LM393 / LM393B (SLCS005AE):
+* VCC 2..36 V, AOL ~ 200 V/mV, open-collector NPN output (VOL ~ 150 mV at
+* 4 mA, max 400 mV, sink limit ~ 16..20 mA), response time ~ 0.3..1.3 us,
+* input bias 25 nA, IQ ~ 0.6 mA total (dual, 5 V).
+*
+* Ports (DIP-8 / SOIC-8 pin order 1..8):
+*   out1 inm1 inp1 vee inp2 inm2 out2 vcc
+.subckt lm393 out1 inm1 inp1 vee inp2 inm2 out2 vcc params: vos=0
+X1 inp1 inm1 vcc vee out1 lm393_ch vos={vos}
+X2 inp2 inm2 vcc vee out2 lm393_ch vos={vos}
+.ends lm393
+
+.subckt lm393_ch inp inm vcc vee out params: vos=0
+Iq vcc vee 0.3m
+Vos inp inpi {vos}
+Rin inpi inm 2meg
+Ib1 vee inpi 25n
+Ib2 vee inm 25n
+* Differential stage driving open-collector NPN base (IN+ < IN- -> drv HIGH -> Qout ON).
+Ediff vd vee inpi inm 1
+Rdiff vd vee 1meg
+Vpos pos vee 5
+Vneg neg vee -5
+Q1 c1 vd ee qdiff
+Q2 c2 vee ee qdiff
+Itail ee neg 40u
+Rc1 pos c1 1k
+Rc2 pos c2 1k
+Gg vee drv c1 c2 20m
+Rdrv drv vee 100k
+Cdrv drv vee 40p
+Vhi chi vee 1.2
+Dhi drv chi dclamp
+Vlo clo vee -0.58
+Dlo clo drv dclamp
+* True open-collector NPN output stage (collector at OUT, emitter at GND).
+Rb drv b 1.5k
+Qout out b vee qout
+Rleak out vee 100meg
+.model qdiff npn(is=1e-16 bf=1000)
+.model dclamp d(is=1e-12 n=1.0 rs=1)
+.model qout npn(is=1e-14 bf=80 rc=12 vaf=60)
+.ends lm393_ch

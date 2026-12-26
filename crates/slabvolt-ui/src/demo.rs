@@ -1,7 +1,7 @@
 //! Demo picker, live playback and instruments for the bundled ESP32-C3 firmware.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use egui::{
     Align2, Color32, ComboBox, Event, FontId, Frame, Margin, Pos2, Rect, RichText, Sense, Shape, Slider, Stroke, Ui,
@@ -147,6 +147,16 @@ pub struct SlabvoltDemo {
     editor: crate::editor::EditorState,
     /// Last non-blocking editor canvas/command error (naming the component).
     editor_error: Option<String>,
+    /// Live re-simulation debounce/commit scheduler (Editor E5, #168).
+    live_sim: crate::editor::LiveSimScheduler,
+    /// Last `doc.revision` observed by `sync_live_editor`.
+    last_observed_doc_rev: u64,
+    /// Whether the previous frame had an active drag or focused text edit.
+    was_debouncing_input: bool,
+    /// Cached ERC findings keyed by `(doc.revision, supply_centivolts)`.
+    erc_cache: (u64, i64, Vec<crate::editor::CheckFinding>),
+    /// One-shot DC operating point requested while paused.
+    pending_dc_op: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,6 +262,11 @@ impl SlabvoltDemo {
             last_window_title: String::new(),
             editor: crate::editor::EditorState::default(),
             editor_error: None,
+            live_sim: crate::editor::LiveSimScheduler::new(0),
+            last_observed_doc_rev: 0,
+            was_debouncing_input: false,
+            erc_cache: (u64::MAX, i64::MIN, Vec::new()),
+            pending_dc_op: false,
         };
         demo.log_loaded();
         demo
@@ -616,7 +631,9 @@ impl SlabvoltDemo {
     /// Pause sim / Resume sim both come here, and both read the state from
     /// the same snapshot, so they stay in sync.
     fn toggle_play(&mut self, snap: &Snapshot) {
-        self.session.send(Command::SetPlaying(!snap.playing));
+        let next_paused = snap.playing;
+        self.live_sim.set_paused(next_paused, Instant::now());
+        self.session.send(Command::SetPlaying(!next_paused));
         let text = if snap.playing { "Paused" } else { "Playing" };
         self.log(Level::Info, Source::Ui, text, Some(snap.time));
     }
@@ -643,9 +660,18 @@ impl SlabvoltDemo {
 
     /// The wires draw the same snapshot as the rest of the view.
     fn wire_overlay(&self, view_snap: &Snapshot) -> Option<crate::wire_flow::Overlay> {
-        self.show_current_flow
-            .then(|| crate::wire_flow::Overlay::new(self.kind, view_snap, self.pin.is_some()))
-            .flatten()
+        if !self.show_current_flow {
+            return None;
+        }
+        if self.is_editor_active() {
+            Some(crate::wire_flow::Overlay::from_file(
+                &self.doc.file,
+                view_snap,
+                self.pin.is_some() || !view_snap.playing,
+            ))
+        } else {
+            crate::wire_flow::Overlay::new(self.kind, view_snap, self.pin.is_some())
+        }
     }
 
     fn save_console_prefs(&mut self) {
@@ -701,6 +727,7 @@ impl SlabvoltDemo {
             return;
         }
         self.doc = fresh;
+        self.reset_live_sim();
         self.bom = None;
         self.switch_to(DemoKind::Open);
         self.editor.palette_open = true;
@@ -874,6 +901,7 @@ impl SlabvoltDemo {
             }
         };
         self.doc = crate::editor::CircuitDocument::from_file(opened.file.clone(), Some(opened.path.clone()));
+        self.reset_live_sim();
         // Not under test: it would overwrite this machine's saved list.
         if !cfg!(test) {
             self.open_prefs.remember(path);
@@ -896,6 +924,7 @@ impl SlabvoltDemo {
             && let Ok(file) = crate::session_sim::parsed(kind)
         {
             self.doc = crate::editor::CircuitDocument::from_demo(file.clone());
+            self.reset_live_sim();
             self.editor.palette_open = false;
         }
         self.kind = kind;
@@ -1211,6 +1240,8 @@ impl SlabvoltDemo {
             ui.ctx().request_repaint();
         }
 
+        self.sync_live_editor(&ctx, &snap);
+
         if snap.playing || snap.booting {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
@@ -1222,6 +1253,78 @@ impl SlabvoltDemo {
         match self.layout {
             Layout::Classic => 20,
             Layout::Dashboard => 8,
+        }
+    }
+
+    fn reset_live_sim(&mut self) {
+        self.live_sim.reset(self.doc.revision);
+        self.last_observed_doc_rev = self.doc.revision;
+        self.was_debouncing_input = false;
+        self.erc_cache = (u64::MAX, i64::MIN, Vec::new());
+        self.pending_dc_op = false;
+    }
+
+    fn refresh_erc(&mut self) {
+        let supply_cv = (self.supply.volts * 100.0).round() as i64;
+        if self.erc_cache.0 == self.doc.revision && self.erc_cache.1 == supply_cv {
+            return;
+        }
+        let override_v = self.supply.on.then_some(self.supply.volts);
+        let findings = crate::editor::run_checks(&self.doc.file, override_v);
+        self.erc_cache = (self.doc.revision, supply_cv, findings);
+    }
+
+    fn sync_live_editor(&mut self, ctx: &egui::Context, snap: &Snapshot) {
+        if let Some(rev) = snap.doc_revision {
+            self.live_sim.mark_synced(rev);
+        }
+        let now = Instant::now();
+        let active_drag = matches!(
+            self.editor.tool,
+            crate::editor::CanvasTool::DragMove { .. } | crate::editor::CanvasTool::SegmentDrag { .. }
+        );
+        let debouncing_input = active_drag || ctx.egui_wants_keyboard_input();
+
+        if self.doc.revision != self.last_observed_doc_rev {
+            let kind = if debouncing_input {
+                crate::editor::EditKind::Debounced
+            } else {
+                crate::editor::EditKind::Committed
+            };
+            self.live_sim.note_edit(self.doc.revision, kind, now);
+            self.last_observed_doc_rev = self.doc.revision;
+        } else if self.was_debouncing_input && !debouncing_input && self.live_sim.has_pending() {
+            // Pointer-up, Enter, or blur commits any pending debounced edit immediately.
+            self.live_sim
+                .note_edit(self.doc.revision, crate::editor::EditKind::Committed, now);
+        }
+        self.was_debouncing_input = debouncing_input;
+
+        if self.pending_dc_op {
+            self.pending_dc_op = false;
+            if let Some(rev) = self.live_sim.request_dc_op() {
+                let src = slabvolt_circuit::save(&self.doc.file);
+                self.session.send(Command::LoadDocument {
+                    revision: rev,
+                    file: Box::new(self.doc.file.clone()),
+                    src,
+                    base_dir: self.doc.path.clone(),
+                    play: false,
+                });
+            }
+        } else if let Some(rev) = self.live_sim.poll_dispatch(now) {
+            let src = slabvolt_circuit::save(&self.doc.file);
+            self.session.send(Command::LoadDocument {
+                revision: rev,
+                file: Box::new(self.doc.file.clone()),
+                src,
+                base_dir: self.doc.path.clone(),
+                play: !self.live_sim.is_paused(),
+            });
+        }
+
+        if let Some(wake) = self.live_sim.next_wake_in(now) {
+            ctx.request_repaint_after(wake.max(Duration::from_millis(1)));
         }
     }
 
@@ -1244,6 +1347,38 @@ impl SlabvoltDemo {
                 .min_size(170.0)
                 .max_size(320.0)
                 .show(ui, |ui| crate::editor::ui::show_palette(ui, &mut self.editor));
+        }
+        if self.is_editor_active() {
+            self.refresh_erc();
+            let sim_status = self
+                .live_sim
+                .status(snap.playing, snap.error.as_deref(), &snap.sim_mode);
+            egui::Panel::right("editor_inspector_classic")
+                .resizable(true)
+                .default_size(250.0)
+                .min_size(210.0)
+                .max_size(340.0)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("editor_inspector_classic_scroll")
+                        .show(ui, |ui| {
+                            crate::editor::ui::show_inspector(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                &mut self.editor_error,
+                            );
+                            ui.add_space(8.0);
+                            crate::editor::ui::show_checks(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                &self.erc_cache.2,
+                                &sim_status,
+                                &mut self.pending_dc_op,
+                            );
+                        });
+                });
         }
         // One page scroll per demo, so a switch starts at the top.
         egui::ScrollArea::vertical()
@@ -1335,6 +1470,8 @@ impl SlabvoltDemo {
                             &mut self.doc,
                             &mut self.editor,
                             view_snap.supply_status,
+                            &self.erc_cache.2,
+                            wires.as_ref(),
                             &mut self.editor_error,
                         );
                         ui.add_space(12.0);
@@ -1469,6 +1606,28 @@ impl SlabvoltDemo {
                 egui::ScrollArea::vertical()
                     .id_salt(("dash-right", self.kind.label()))
                     .show(ui, |ui| {
+                        if self.is_editor_active() {
+                            self.refresh_erc();
+                            let sim_status = self
+                                .live_sim
+                                .status(snap.playing, snap.error.as_deref(), &snap.sim_mode);
+                            crate::editor::ui::show_inspector(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                &mut self.editor_error,
+                            );
+                            ui.add_space(DASH_GAP);
+                            crate::editor::ui::show_checks(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                &self.erc_cache.2,
+                                &sim_status,
+                                &mut self.pending_dc_op,
+                            );
+                            ui.add_space(DASH_GAP);
+                        }
                         let live = if view_snap.playing {
                             pal.ok
                         } else {
@@ -1541,6 +1700,8 @@ impl SlabvoltDemo {
                                     &mut self.doc,
                                     &mut self.editor,
                                     view_snap.supply_status,
+                                    &self.erc_cache.2,
+                                    wires.as_ref(),
                                     &mut self.editor_error,
                                 );
                                 SchematicHit {
@@ -1656,25 +1817,28 @@ impl SlabvoltDemo {
     /// Handle document keyboard shortcuts (Ctrl+N/O/S/Shift+S/Z/Y/Shift+Z).
     fn handle_document_shortcuts(&mut self, ctx: &egui::Context) {
         let typing = ctx.egui_wants_keyboard_input();
-        let (new, open, save, save_as, undo, redo, rot_cw, rot_ccw, del, dup, esc) = ctx.input(|i| {
-            let cmd = i.modifiers.command;
-            let shift = i.modifiers.shift;
-            (
-                cmd && !shift && i.key_pressed(egui::Key::N),
-                cmd && !shift && i.key_pressed(egui::Key::O),
-                cmd && !shift && i.key_pressed(egui::Key::S),
-                cmd && shift && i.key_pressed(egui::Key::S),
-                !typing && cmd && !shift && i.key_pressed(egui::Key::Z),
-                !typing
-                    && ((cmd && !shift && i.key_pressed(egui::Key::Y))
-                        || (cmd && shift && i.key_pressed(egui::Key::Z))),
-                !typing && !cmd && !shift && i.key_pressed(egui::Key::R),
-                !typing && !cmd && shift && i.key_pressed(egui::Key::R),
-                !typing && !cmd && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)),
-                !typing && cmd && !shift && i.key_pressed(egui::Key::D),
-                !typing && i.key_pressed(egui::Key::Escape),
-            )
-        });
+        let (new, open, save, save_as, undo, redo, rot_cw, rot_ccw, del, dup, esc, wire_key, label_key) =
+            ctx.input(|i| {
+                let cmd = i.modifiers.command;
+                let shift = i.modifiers.shift;
+                (
+                    cmd && !shift && i.key_pressed(egui::Key::N),
+                    cmd && !shift && i.key_pressed(egui::Key::O),
+                    cmd && !shift && i.key_pressed(egui::Key::S),
+                    cmd && shift && i.key_pressed(egui::Key::S),
+                    !typing && cmd && !shift && i.key_pressed(egui::Key::Z),
+                    !typing
+                        && ((cmd && !shift && i.key_pressed(egui::Key::Y))
+                            || (cmd && shift && i.key_pressed(egui::Key::Z))),
+                    !typing && !cmd && !shift && i.key_pressed(egui::Key::R),
+                    !typing && !cmd && shift && i.key_pressed(egui::Key::R),
+                    !typing && !cmd && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)),
+                    !typing && cmd && !shift && i.key_pressed(egui::Key::D),
+                    !typing && i.key_pressed(egui::Key::Escape),
+                    !typing && !cmd && !shift && i.key_pressed(egui::Key::W),
+                    !typing && !cmd && !shift && i.key_pressed(egui::Key::L),
+                )
+            });
         if save_as {
             self.start_save_as(ctx);
         } else if save {
@@ -1710,6 +1874,10 @@ impl SlabvoltDemo {
             && let Err(e) = crate::editor::duplicate_selected(&mut self.doc)
         {
             self.editor_error = Some(e.to_string());
+        } else if wire_key && self.is_editor_active() {
+            self.editor.arm_wire();
+        } else if label_key && self.is_editor_active() {
+            self.editor.arm_label("");
         }
     }
 
@@ -2339,8 +2507,12 @@ impl SlabvoltDemo {
     /// The dashboard's BOM, from the current demo's circuit file and the
     /// bundled part library, with a tick box per line (this session only).
     fn bom_panel(&mut self, ui: &mut Ui) {
-        if self.bom.as_ref().map(|b| b.kind) != Some(self.kind) {
-            self.bom = Some(if self.kind == DemoKind::Open {
+        let live_rev = self.is_editor_active().then_some(self.doc.revision);
+        let stale = self.bom.as_ref().map(|b| (b.kind, b.doc_revision)) != Some((self.kind, live_rev));
+        if stale {
+            self.bom = Some(if let Some(rev) = live_rev {
+                BomView::from_document(self.kind, &self.doc.file, rev)
+            } else if self.kind == DemoKind::Open {
                 BomView::opened(self.kind)
             } else {
                 BomView::build(self.kind)
@@ -2507,6 +2679,7 @@ impl BomView {
     fn opened(kind: DemoKind) -> Self {
         Self {
             kind,
+            doc_revision: None,
             rows: Vec::new(),
             ticked: Vec::new(),
             notes: vec![format!(
@@ -2530,6 +2703,7 @@ struct BomRow {
 /// The current demo's BOM for the dashboard.
 struct BomView {
     kind: DemoKind,
+    doc_revision: Option<u64>,
     rows: Vec<BomRow>,
     ticked: Vec<bool>,
     /// Parts left off, each naming its component (for example
@@ -2541,11 +2715,62 @@ struct BomView {
 }
 
 impl BomView {
+    /// Build live from the editable `CircuitFile` and the editor's bundled parts catalog.
+    fn from_document(kind: DemoKind, file: &slabvolt_circuit::CircuitFile, revision: u64) -> Self {
+        let lib = match slabvolt_circuit::demos::parts() {
+            Ok(p) => p,
+            Err(e) => {
+                return Self {
+                    kind,
+                    doc_revision: Some(revision),
+                    rows: Vec::new(),
+                    ticked: Vec::new(),
+                    notes: vec![format!("Part library: {e}")],
+                    total: String::new(),
+                    csv: String::new(),
+                };
+            }
+        };
+        let (bom, errors) = slabvolt_circuit::bom::bom_lenient(file, &lib);
+        let notes = errors.iter().map(ToString::to_string).collect();
+        let csv = bom.to_csv();
+        let priced = bom.lines.iter().filter(|l| l.unit_price_zar_cents.is_some()).count();
+        let total = format!(
+            "{} ({priced} of {} lines priced)",
+            slabvolt_bom::Bom::format_zar(bom.total_zar_cents()),
+            bom.lines.len()
+        );
+        let rows: Vec<BomRow> = bom
+            .lines
+            .into_iter()
+            .map(|l| BomRow {
+                references: l.references.join(", "),
+                price: l
+                    .unit_price_zar_cents
+                    .map(|p| slabvolt_bom::Bom::format_zar(p * u64::from(l.quantity)))
+                    .unwrap_or_else(|| "\u{2014}".to_owned()),
+                mpn: l.mpn,
+                quantity: l.quantity,
+            })
+            .collect();
+        let ticked = vec![false; rows.len()];
+        Self {
+            kind,
+            doc_revision: Some(revision),
+            rows,
+            ticked,
+            notes,
+            total,
+            csv,
+        }
+    }
+
     /// Build from the demo's circuit file and the bundled part library.
     /// Bench instruments (the PSU) are not bought for the board.
     fn build(kind: DemoKind) -> Self {
         let mut view = Self {
             kind,
+            doc_revision: None,
             rows: Vec::new(),
             ticked: Vec::new(),
             notes: Vec::new(),

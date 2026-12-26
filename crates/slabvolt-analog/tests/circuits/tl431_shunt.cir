@@ -1,0 +1,10 @@
+TL431 macromodel: programmable 5 V shunt reference cathode sweep
+* compare: v(k)
+.include ../../../../parts/regulators/tl431/tl431.lib
+VIN in 0 0
+RS in k 500
+R1 k ref 10k
+R2 ref 0 10k
+XU1 ref 0 k tl431
+.dc VIN 0 12 0.2
+.end

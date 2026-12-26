@@ -1,0 +1,50 @@
+* LM358 dual operational amplifier: Slabvolt macromodel (original work,
+* not a vendor model). Licence: CC-BY-SA-4.0, like the rest of parts/.
+*
+* Built from standard SPICE primitives only (R, C, D, Q, E, G, V, I) so
+* ngspice runs it unchanged for validation. Targets TI LM358 / LM358B
+* (SLOS068AA) typicals at 25 C: AOL ~ 100 dB, GBW ~ 1.0 MHz, slew rate
+* ~ 0.36 V/us, input bias 45 nA (PNP input), VOH ~ VCC - 1.5 V, VOL near
+* GND, IQ ~ 0.7 mA total (dual).
+*
+* Ports (DIP-8 / SOIC-8 pin order 1..8):
+*   out1 inm1 inp1 vee inp2 inm2 out2 vcc
+.subckt lm358 out1 inm1 inp1 vee inp2 inm2 out2 vcc params: vos=0
+X1 inp1 inm1 vcc vee out1 lm358_ch vos={vos}
+X2 inp2 inm2 vcc vee out2 lm358_ch vos={vos}
+.ends lm358
+
+.subckt lm358_ch inp inm vcc vee out params: vos=0
+* Quiescent supply current (~0.35 mA per channel, 0.7 mA dual).
+Iq vcc vee 0.35m
+* Input offset, differential resistance and PNP input bias currents.
+Vos inp inpi {vos}
+Rin inpi inm 2meg
+Ib1 vee inpi 45n
+Ib2 vee inm 45n
+* Ground-referenced differential stage with smooth BJT tanh slew limiting.
+Ediff vd vee inpi inm 1
+Rdiff vd vee 1meg
+Vpos pos vee 5
+Vneg neg vee -5
+Q1 c1 vd ee qdiff
+Q2 c2 vee ee qdiff
+Itail ee neg 8u
+Rc1 pos c1 1k
+Rc2 pos c2 1k
+* Dominant-pole gain stage: gm_eff ~ 155 uS, Cc = 22 pF -> GBW ~ 1.1 MHz,
+* SR = 8 uA / 22 pF ~ 0.36 V/us, AOL = 155 uS * 650 MOhm ~ 1.0e5 (100 dB).
+Gg vee gp c2 c1 1m
+Rg gp vee 650meg
+Cg gp vee 22p
+* Non-rail-to-rail output swing clamps: VOH ~ VCC - 1.5 V, VOL ~ GND.
+Vhi vcc chi 2.08
+Dhi gp chi dclamp
+Vlo clo vee -0.56
+Dlo clo gp dclamp
+* Buffered output stage.
+Eout out0 vee gp vee 1
+Rout out0 out 50
+.model qdiff npn(is=1e-16 bf=1000)
+.model dclamp d(is=1e-12 n=1.0 rs=1)
+.ends lm358_ch

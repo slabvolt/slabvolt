@@ -8,7 +8,20 @@
 //! 0.7 VDD, low below 0.3 VDD), such as `slabvolt_components::i2c::I2cMonitor`'s
 //! edges or a logic analyser channel pair.
 
+use std::io::{self, Write};
+
 use slabvolt_component_api::bus::i2c::{I2cEvent, I2cLine};
+
+use crate::logic::LogicChannel;
+
+/// One decoded I²C event with its timestamp in seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimedI2cEvent {
+    /// Simulation time of the event (s).
+    pub time: f64,
+    /// The decoded I²C event.
+    pub event: I2cEvent,
+}
 
 /// Streaming I²C decoder.
 #[derive(Debug, Clone)]
@@ -91,6 +104,78 @@ impl I2cDecoder {
             }
         }
     }
+    /// Decode I²C traffic directly from `sda` and `scl` [`LogicChannel`] captures.
+    #[must_use]
+    pub fn decode_channels(sda: &LogicChannel, scl: &LogicChannel) -> Vec<TimedI2cEvent> {
+        let sda_init = sda.initial.is_none_or(|(_, s)| s);
+        let scl_init = scl.initial.is_none_or(|(_, s)| s);
+        let mut decoder = Self::new(scl_init, sda_init);
+
+        let mut i = 0;
+        let mut j = 0;
+        let mut out = Vec::new();
+        while i < sda.edges.len() || j < scl.edges.len() {
+            let take_sda = match (sda.edges.get(i), scl.edges.get(j)) {
+                (Some(_), None) => true,
+                (None, Some(_)) => false,
+                (Some(&(ts, s_lvl)), Some(&(tc, c_lvl))) => {
+                    if ts < tc {
+                        true
+                    } else if tc < ts {
+                        false
+                    } else {
+                        // Identical sample tick: when SCL is falling during an active
+                        // transfer, process SCL first so short t_HD;DAT data transitions
+                        // right after SCL falls are not mistaken for START/STOP.
+                        if decoder.in_transfer && decoder.scl && !c_lvl {
+                            false
+                        } else {
+                            !(c_lvl && s_lvl && !decoder.scl)
+                        }
+                    }
+                }
+                (None, None) => break,
+            };
+            let (t, line, lvl) = if take_sda {
+                let (t, lvl) = sda.edges[i];
+                i += 1;
+                (t, I2cLine::Sda, lvl)
+            } else {
+                let (t, lvl) = scl.edges[j];
+                j += 1;
+                (t, I2cLine::Scl, lvl)
+            };
+            if let Some(event) = decoder.feed(line, lvl) {
+                out.push(TimedI2cEvent { time: t, event });
+            }
+        }
+        out
+    }
+}
+
+/// Write decoded I²C events as CSV (`time_s,event,address,rw,byte,ack`).
+///
+/// # Errors
+/// Returns any I/O error from `w`.
+pub fn write_i2c_csv(events: &[TimedI2cEvent], w: &mut impl Write) -> io::Result<()> {
+    writeln!(w, "time_s,event,address,rw,byte,ack")?;
+    for ev in events {
+        match ev.event {
+            I2cEvent::Start { repeated: false } => writeln!(w, "{:.9},start,,,,", ev.time)?,
+            I2cEvent::Start { repeated: true } => writeln!(w, "{:.9},repeated_start,,,,", ev.time)?,
+            I2cEvent::Address { addr, read, ack } => {
+                let rw = if read { "R" } else { "W" };
+                let ack_s = if ack { "ACK" } else { "NACK" };
+                writeln!(w, "{:.9},address,0x{addr:02X},{rw},,{ack_s}", ev.time)?;
+            }
+            I2cEvent::Data { byte, ack } => {
+                let ack_s = if ack { "ACK" } else { "NACK" };
+                writeln!(w, "{:.9},data,,,0x{byte:02X},{ack_s}", ev.time)?;
+            }
+            I2cEvent::Stop => writeln!(w, "{:.9},stop,,,,", ev.time)?,
+        }
+    }
+    Ok(())
 }
 
 /// Decode a whole capture (both lines idle high at the start).

@@ -10,7 +10,7 @@ Slabvolt already has its own analog solver, checked against ngspice as an extern
 
 - The analog solver exports a SPICE deck (`to_spice`) for goldens and can flatten `part.toml` subcircuits. `slabvolt run` writes CSV and VCD. There is no documented, licence-recorded import path for a third-party `.lib` or `.model`, and no standard analog waveform file (for example the common SPICE raw format) alongside VCD.
 - Encrypted or term-restricted vendor models must not be committed (`DESIGN_AND_PLAN.md` §7 already says to reference them by URL and checksum and fetch them locally). The rule for *encrypted* files is not yet explicit, and there is no pack-level licence record for a bound model file.
-- The desktop demos run live, with play, pause, a pot and a button, but there is no schematic editor yet, so there is also no “keep solving while I place and wire” behaviour.
+- The desktop demos run live, with play, pause, a pot and a button, but there is no schematic editor yet, so there is also no "keep solving while I place and wire" behaviour.
 - Verilog-A compact models, IBIS pin models, an ideal-switch converter mode, HDL blocks used as circuit components, and S-parameter or harmonic-balance analyses are not in the plan today.
 
 ## 2. Goals and non-goals
@@ -34,7 +34,7 @@ Non-goals:
 
 When the schematic editor lands, the default should be that the circuit keeps solving as the user places parts, moves a pot or edits a value, with an explicit pause. Today's demos already play live; the editor must not step backwards to a run-only workflow. A paused edit can still offer the DC preview already planned for stress states (V3). Heavy transient work may drop to a cheaper preview (for example a DC operating point, or a cap on live timestep cost) and say so, rather than silently freezing the UI.
 
-Acceptance: in the editor, placing a resistor or turning a pot updates voltages and currents without a separate Run click; Pause stops the solve; an expensive circuit shows a clear “preview only” or paused state instead of dropping frames without explanation.
+Acceptance: in the editor, placing a resistor or turning a pot updates voltages and currents without a separate Run click; Pause stops the solve; an expensive circuit shows a clear "preview only" or paused state instead of dropping frames without explanation.
 
 ### 3.2 Vendor SPICE import, licence records, and a runnable deck (P3)
 
@@ -63,7 +63,7 @@ Acceptance: one public, permissively licensed Verilog-A compact model compiles o
 
 ### 3.5 Ideal-switch / piecewise-linear converter mode (P5)
 
-Switched-mode supplies and LED drivers are stiff for a continuous Newton–Raphson transient. An optional mode that treats ideal or piecewise-linear switches as events (and keeps the SPICE-grade path as the default) would make converters cheaper to run without dropping the 1 % ngspice bar on the reference set. The two modes must be selectable and labelled; goldens stay on the SPICE-grade path unless a test is explicitly marked for the switch mode.
+Switched-mode supplies and LED drivers are stiff for a continuous Newton-Raphson transient. An optional mode that treats ideal or piecewise-linear switches as events (and keeps the SPICE-grade path as the default) would make converters cheaper to run without dropping the 1 % ngspice bar on the reference set. The two modes must be selectable and labelled; goldens stay on the SPICE-grade path unless a test is explicitly marked for the switch mode.
 
 Acceptance: a documented buck or LED-driver fixture runs substantially faster in the switch mode than in the default transient, and a SPICE-grade golden of the same circuit still passes; the UI or CLI makes the mode obvious.
 
@@ -99,7 +99,7 @@ S-parameter and harmonic-balance analyses matter for radio-frequency matching, b
 | Ideal-switch converter mode | P5 | Optional; default remains SPICE-grade |
 | IBIS pin models | P5 | Extension of interconnects W4, not a field solver |
 | HDL blocks out of process | P6 | Optional sidecar; WASM parts remain the in-process community path |
-| S-parameters / harmonic balance | Parked | Future ideas, not a 0.2–1.0 requirement |
+| S-parameters / harmonic balance | Parked | Future ideas, not a 0.2 to 1.0 requirement |
 
 ## 5. Open questions
 

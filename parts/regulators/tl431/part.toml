@@ -1,0 +1,64 @@
+# TL431 programmable precision shunt voltage reference. Analog model:
+# tl431.lib (Slabvolt macromodel, original work, CC-BY-SA-4.0). Figures
+# from TI "TL43xx Precision Programmable Reference", SLVS543Q:
+# Vref = 2.495 V typ (2.44..2.55 V TL431, +-1% TL431A), VKA up to 36 V,
+# IK = 1..100 mA, Imin = 0.4 mA typ / 1 mA max, Iref = 2 uA typ,
+# |ZKA| = 0.22 Ohm typ / 0.5 Ohm max, Ioff = 0.1 uA typ / 1 uA max.
+format = 1
+
+[part]
+id = "ti.tl431"
+name = "TL431 programmable shunt voltage reference"
+category = "power/reference"
+datasheet = "https://www.ti.com/lit/ds/symlink/tl431.pdf"
+model = "spice:tl431.lib"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.subckt", "symbol.schematic"]
+
+# Pin numbers are the TO-92 (LP) package, TI SLVS543S Table 5-1:
+# cathode 1, anode 2, reference 3. The DBZ SOT-23 pinout differs
+# (cathode 1, reference 2, anode 3), so that variant is not listed here.
+[[pin]]
+number = "1"
+name = "K"
+kind = "power"
+[[pin]]
+number = "2"
+name = "A"
+kind = "power"
+[[pin]]
+number = "3"
+name = "REF"
+kind = "input"
+
+[electrical]
+vref = { min = 2.44, typ = 2.495, max = 2.55, unit = "V", note = "SLVS543Q at IK = 10 mA, 25 C" }
+vka_max = { max = 36.0, unit = "V", note = "recommended maximum cathode voltage" }
+ik = { min = 1e-3, max = 100e-3, unit = "A", note = "cathode regulation current range" }
+iref = { typ = 2e-6, max = 4e-6, unit = "A", note = "reference input current" }
+zka = { typ = 0.22, max = 0.5, unit = "ohm", note = "dynamic impedance, 1..100 mA" }
+ioff = { typ = 0.1e-6, max = 1e-6, unit = "A", note = "off-state cathode current at Vref = 0" }
+
+[analog]
+kind = "subckt"
+pins = ["REF", "A", "K"]
+file = "tl431.lib"
+subckt = "tl431"
+params = { vref = { min = 2.44, typ = 2.495, max = 2.55, unit = "V", note = "internal bandgap reference" } }
+
+[[variant]]
+label = "TO-92"
+mpn = "TL431CLP"
+manufacturer = "Texas Instruments"
+footprint = "Package_TO_SOT_THT:TO-92_Inline"
+offers = [{ supplier = "lcsc", sku = "C2004" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "TL431"
+body = [0.0, 0.0, 60.0, 40.0]

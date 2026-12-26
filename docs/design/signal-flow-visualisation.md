@@ -1,6 +1,6 @@
 # Signal flow and memory: seeing where signals go
 
-Status: proposed (design only, no code). Nothing in this document is implemented yet; section 1 lists what exists today. Phase G0 is this document (P2). G1 to G3 are planned in P3 / 0.2, G4 to G7 in P4 / 0.3 and G8 in P5 / 0.4 (section 7).
+Status: proposed (design only, no code). Phase G0 is this document (P2). G1 to G3 are planned in P3b / 0.3, G4 to G7 in P4 / 0.4 and G8 in P5 / 0.4 (section 7).
 Date: 2026-11-24.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (accuracy tiers), §9 (user interface, logic analyser, scope); [`engine-components.md`](engine-components.md) (base engine, instruments); [`interconnects.md`](interconnects.md) (ideal nets today, parasitics in W4); [`buses.md`](buses.md) (pin-level edges, transaction packets, decoders); [`component-stress-states.md`](component-stress-states.md) (additive visuals, reduce-motion); [`schematic-themes.md`](schematic-themes.md) (canvas-only theme colours); [`wire-routing.md`](wire-routing.md) (routed net paths, schematic look and feel); [`editor-integration.md`](editor-integration.md) (I3 `slabvolt-gdb`, later source-level debug); [`arduino-idf-mvp-demos.md`](arduino-idf-mvp-demos.md).
 
@@ -16,7 +16,7 @@ Stefan asked to see where signals go inside the ESP32, and where they move on th
 | SAR ADC | `slabvolt-soc-esp32c3::saradc` | One-time sampling. ADC1 channels 0 to 4 are GPIO0 to GPIO4; ADC2 channel 0 is GPIO5. These are **fixed analog pads**, not GPIO-matrix inputs. Pad voltages come from the analog engine; the result is eFuse-calibrated. DMA, filters and the temperature sensor are not modelled. |
 | UART0 | `slabvolt-soc-esp32c3::uart`, port `uart0` | TX bytes are captured instantly (no pin-level TX waveform). RX is baud-timed into a FIFO, with RX interrupts. Default pins are GPIO21 (TX, IO MUX function 0) and GPIO20 (RX). Pin-level TX and UART1 are bus item B4. |
 | SPI flash and cache MMU | `flash`, `spi_mem`, `cache`, `map` | A 4 MiB SPI NOR chip behind SPI0 (cache) and SPI1 (software commands). EXTMEM and a 128-entry MMU, shared by the IROM (`0x4200_0000`) and DROM (`0x3c00_0000`) 8 MiB windows, map 64 KiB virtual pages to 64 KiB flash pages. **No cache lines or miss timing**: a window read goes straight through the MMU. Maintenance operations complete at once. `SocBus::peek` and `mmu_lookup` read flash windows without side effects. |
-| Memory map | `slabvolt-soc-esp32c3::map`, `SocBus` | Internal ROM (384 KiB at `0x4000_0000`, data-bus alias of ROM1 at `0x3ff0_0000`), SRAM through IRAM (`0x4037_c000`) and DRAM (`0x3fc7_c000`) — 400 KiB, first 16 KiB of IRAM is the ICache region, same bytes — RTC fast (8 KiB at `0x5000_0000`), peripheral space (`0x6000_0000`, 836 KiB). Unmodelled peripheral registers read back the last write and are counted in `SocBus::unmodelled`. There is no access-heat counter and no hex viewer. |
+| Memory map | `slabvolt-soc-esp32c3::map`, `SocBus` | Internal ROM (384 KiB at `0x4000_0000`, data-bus alias of ROM1 at `0x3ff0_0000`), SRAM through IRAM (`0x4037_c000`) and DRAM (`0x3fc7_c000`): 400 KiB, first 16 KiB of IRAM is the ICache region, same bytes, RTC fast (8 KiB at `0x5000_0000`), peripheral space (`0x6000_0000`, 836 KiB). Unmodelled peripheral registers read back the last write and are counted in `SocBus::unmodelled`. There is no access-heat counter and no hex viewer. |
 | ROM | `slabvolt-soc-esp32c3::rom`, `slabvolt-ui::rom` | The real revision 3 mask ROM is fetched from esp-rom-elfs (pinned, checksummed, **never committed**). The GUI already refuses to invent it: demos that need it explain how to fetch it. `RomImage` carries ROM symbols for diagnostics. |
 | Debugger and ELF | `slabvolt-cpu-riscv::Hart`, `slabvolt-firmware::ElfImage` | The hart exposes `pc`, `reg` / `regs` (x2 is the stack pointer), CSR peek/poke, execution breakpoints and `disassemble_at`. `ElfImage` parses `.symtab` (name, value, size). DWARF line info is still a P2 leftover. `slabvolt-gdb` is a placeholder (editor item I3). There are no watchpoints or breakpoint-on-write. |
 | Engine and nets | `slabvolt-engine`, `slabvolt-analog`, `Esp32c3Engine` | `slabvolt-engine` elaborates components into the analog solver. **Every net is one ideal node**: all pins on a net share one voltage; a wire has zero resistance, inductance and capacitance, and no propagation delay ([`interconnects.md`](interconnects.md)). Live demos still run through `Esp32c3Engine` and a `slabvolt-ui` worker thread. |
@@ -33,8 +33,8 @@ Goals:
 - A **schematic view** that shows where signals move along the already-routed nets: logic-level colouring of digital nets, current-direction dots scaled to magnitude, and, when it is slow enough to watch, an edge pulse travelling along a wire.
 - Honest handling of **high speeds**: because wires are ideal, motion is a visual metaphor, not a simulated delay. Above a perceptual threshold (about 30 Hz on screen) the view switches to a summary (activity glow, toggle-rate heat, duty-cycle fill, frequency labels, and later bus transaction packets). Slow-motion follows the existing playback speed, down to `1e-6×`.
 - A **memory view**: a live map of the C3 address space, a hex/ASCII viewer with sampled read/write heat, follow-PC and follow-stack-pointer, ELF symbol names where the image has them, and a link from the flash window (and, later, a flash symbol on the schematic) to the bytes on the SPI NOR chip.
-- **Toggleable**, theme-aware and kind to the schematic look: the default canvas is unchanged until the user turns a flow overlay on; colours come from the active schematic theme (canvas only); stress-state outlines and badges stay on top; reduce-motion uses static summaries.
-- **A performance budget**: no dropped UI frames; sample from the scope ring and a committed-step snapshot, not a hook on every solver step or every bus access.
+- Toggleable, theme-aware and kind to the schematic look: the default canvas is unchanged until the user turns a flow overlay on; colours come from the active schematic theme (canvas only); stress-state outlines and badges stay on top; reduce-motion uses static summaries.
+- A performance budget: no dropped UI frames; sample from the scope ring and a committed-step snapshot, not a hook on every solver step or every bus access.
 
 Non-goals:
 
@@ -53,10 +53,10 @@ A dockable panel (beside or below the schematic, not painted over the board) sho
 
 A `SignalRoute` is a list of hops (pad, IO MUX function, matrix in or out select, peripheral block, bus, CPU, interrupt line, cache/MMU, flash). It is rebuilt from the live SoC registers each UI frame, for example:
 
-- **LEDC on GPIO8** (the blink and fade demos): LEDC channel 0 output (`LEDC_LS_SIG_OUT0`, signal 45) → GPIO matrix `OUT_SEL` for pin 8 → IO MUX `MCU_SEL` 1 → GPIO8 pad. Inversion and output-enable bits are part of the hop.
-- **ADC on GPIO4** (the dimmer): GPIO4 pad (analog function, **fixed**; not a matrix input) → SAR ADC1 channel 4 → `APB_SARADC` result register → a CPU read on the peripheral bus. The digital GPIO path of the same pad, if also enabled, is a separate route.
-- **UART0 TX** (default): UART0 → IO MUX function 0 on GPIO21, unless firmware has remapped it through the matrix. Until pin-level TX exists (B4), the route still lights from the register state; the schematic wire shows a summarised or transaction cue rather than a bit waveform.
-- **GPIO input**, for example a button on GPIO9: pad → IO MUX (`FUN_IE`) → `GPIO_IN` and, if configured, `IN_SEL` to a peripheral, plus the GPIO interrupt source into the interrupt matrix and the mapped CPU line.
+- LEDC on GPIO8 (the blink and fade demos): LEDC channel 0 output (`LEDC_LS_SIG_OUT0`, signal 45) → GPIO matrix `OUT_SEL` for pin 8 → IO MUX `MCU_SEL` 1 → GPIO8 pad. Inversion and output-enable bits are part of the hop.
+- ADC on GPIO4 (the dimmer): GPIO4 pad (analog function, **fixed**; not a matrix input) → SAR ADC1 channel 4 → `APB_SARADC` result register → a CPU read on the peripheral bus. The digital GPIO path of the same pad, if also enabled, is a separate route.
+- UART0 TX (default): UART0 → IO MUX function 0 on GPIO21, unless firmware has remapped it through the matrix. Until pin-level TX exists (B4), the route still lights from the register state; the schematic wire shows a summarised or transaction cue rather than a bit waveform.
+- GPIO input, for example a button on GPIO9: pad → IO MUX (`FUN_IE`) → `GPIO_IN` and, if configured, `IN_SEL` to a peripheral, plus the GPIO interrupt source into the interrupt matrix and the mapped CPU line.
 
 Hover or click a pin on the schematic, or a pad or block in the chip view, to focus that route and dim the others. A short caption lists the hops, the last level or value, and the toggle rate. Clicking an interrupt source or a flashing CPU line does the same for that path.
 
@@ -72,14 +72,14 @@ Overlays are painted on the existing routed paths (`slabvolt-ui` `Route` / `Hop`
 
 ### 4a. Modes
 
-Because a net is one ideal node, a pulse that “travels” along a wire is a metaphor. The view says so in the UI copy, and it never claims to show propagation delay until G8.
+Because a net is one ideal node, a pulse that "travels" along a wire is a metaphor. The view says so in the UI copy, and it never claims to show propagation delay until G8.
 
 | Mode | When it is used | What the user sees |
 |---|---|---|
 | Live levels | Digital nets slow enough to read, or any net when paused | High / low / high-Z / unknown colour on the stroke, from the theme's net or logic colours |
 | Current dots | Analog and supply paths, and digital nets that carry a measurable current | Dots along the route, direction from the sign of the branch current, size or spacing from magnitude |
 | Slow-motion edges (G4) | The user slows playback, or a single edge is being inspected | A pulse moves along the wire in lock-step with playback (down to `1e-6×`) |
-| Summarised | On-screen event rate above the threshold (default about 30 Hz), or reduce-motion | Activity glow or toggle-rate heat, duty-cycle fill for PWM, a frequency (and duty) label, and later bus “packets” (G5) from the buses design |
+| Summarised | On-screen event rate above the threshold (default about 30 Hz), or reduce-motion | Activity glow or toggle-rate heat, duty-cycle fill for PWM, a frequency (and duty) label, and later bus "packets" (G5) from the buses design |
 
 The threshold is measured **on the screen**, so it tracks playback speed: a 1 kHz PWM at `1e-3×` is 1 Hz on screen and can show edges; at `1×` it is summarised. The switch is automatic, with a manual override, and is configurable.
 
@@ -91,7 +91,7 @@ Current on an ideal net is not a property of the shared node. Each routed segmen
 - Stress outlines, tints and badges ([`component-stress-states.md`](component-stress-states.md)) stay on top and are never replaced by flow colour.
 - Reduce-motion turns off pulses, travelling edges, interrupt flashes and glow animation; summarised, static cues remain.
 - The overlay is a toggle (off by default, section 10). It must not change router geometry or symbol shapes.
-- **Performance**: each UI frame reads the latest worker snapshot and, for traces, `TraceBuf` (and the E5 measurement service once it exists). Do not install per-step or per-edge hooks on the solver or the hart just to feed this view. LEDC and GPIO already stamp exact edges for the engine; the overlay samples those, it does not subscribe at a finer rate. A budget: the overlay adds well under a millisecond per frame on the reference machine, and the live demos keep their frame rate.
+- Performance: each UI frame reads the latest worker snapshot and, for traces, `TraceBuf` (and the E5 measurement service once it exists). Do not install per-step or per-edge hooks on the solver or the hart just to feed this view. LEDC and GPIO already stamp exact edges for the engine; the overlay samples those, it does not subscribe at a finer rate. A budget: the overlay adds well under a millisecond per frame on the reference machine, and the live demos keep their frame rate.
 
 ## 5. Memory view
 
@@ -99,7 +99,7 @@ A second panel (or a tab next to the chip view) shows the C3 as a memory map and
 
 ### 5a. Map and dump
 
-The map lists the regions in section 1: internal SRAM (IRAM/DRAM alias, with the ICache slice marked), internal ROM, flash through the cache windows (each MMU page shown as a window offset → flash offset, or “invalid”), RTC fast memory, and peripheral register space, broken into the modelled blocks in `map.rs`. Selecting a region or typing an address opens a hex/ASCII view of those bytes, read with `SocBus::peek` (no side effects). Peripheral words can be shown as a register decode when a block is modelled, otherwise as raw values.
+The map lists the regions in section 1: internal SRAM (IRAM/DRAM alias, with the ICache slice marked), internal ROM, flash through the cache windows (each MMU page shown as a window offset → flash offset, or "invalid"), RTC fast memory, and peripheral register space, broken into the modelled blocks in `map.rs`. Selecting a region or typing an address opens a hex/ASCII view of those bytes, read with `SocBus::peek` (no side effects). Peripheral words can be shown as a register decode when a block is modelled, otherwise as raw values.
 
 **Follow PC** keeps the instruction window and the dump centred on `Hart::pc`, with a disassembly line (`disassemble_at`) and, when the loaded ELF or ROM has a symbol covering that address, its name (`ElfImage::symbols`, `RomImage::symbols`). **Follow SP** does the same for `x2`. The user can pin a region, or jump from a symbol name.
 
@@ -113,21 +113,21 @@ The external 4 MiB `SpiFlash` is the same object the cache windows read. Choosin
 
 ### 5c. ROM contents
 
-The ROM region is shown **only when the user has fetched the pinned ROM**. If it is absent, the map lists the region as “ROM not fetched” with the same fetch instructions the GUI already uses; the dump stays empty and no placeholder bytes are invented. Slabvolt still never commits or bundles ROM or bootloader blobs.
+The ROM region is shown **only when the user has fetched the pinned ROM**. If it is absent, the map lists the region as "ROM not fetched" with the same fetch instructions the GUI already uses; the dump stays empty and no placeholder bytes are invented. Slabvolt still never commits or bundles ROM or bootloader blobs.
 
 ## 6. Tie-ins
 
-- **Interconnects.** Until W1, wires stay ideal and motion is a metaphor. When W4 adds inductance and capacitance, G8 can show a real (lumped) delay on nets that have conductor data, still labelled as a lumped model, not a field solve.
-- **Buses.** Pin-level edges from B2 to B4 feed logic-level colouring and summaries. G5 draws short “transaction” packets on a bus net (address, ack, a byte count) from the B5 decoders, instead of thousands of edges.
-- **Stress states.** Flow colour never hides a warning, over-limit or damaged state.
-- **Scope and logic analyser.** A click on a net or a hop can offer “open in scope” / “open in analyser” once E5 and B5 exist. This view is an overview, not a second instrument.
-- **Firmware debugging.** Later (G7, after I3 and DWARF), a hop or a memory row can name the source line and the peripheral driver where possible. That is a link into the editor integration, not a second debugger.
+- Interconnects. Until W1, wires stay ideal and motion is a metaphor. When W4 adds inductance and capacitance, G8 can show a real (lumped) delay on nets that have conductor data, still labelled as a lumped model, not a field solve.
+- Buses. Pin-level edges from B2 to B4 feed logic-level colouring and summaries. G5 draws short "transaction" packets on a bus net (address, ack, a byte count) from the B5 decoders, instead of thousands of edges.
+- Stress states. Flow colour never hides a warning, over-limit or damaged state.
+- Scope and logic analyser. A click on a net or a hop can offer "open in scope" / "open in analyser" once E5 and B5 exist. This view is an overview, not a second instrument.
+- Firmware debugging. Later (G7, after I3 and DWARF), a hop or a memory row can name the source line and the peripheral driver where possible. That is a link into the editor integration, not a second debugger.
 
 ## 7. Phasing
 
 | Item | Phase | Work | Depends on | Acceptance criteria |
 |---|---|---|---|---|
-| **G0** Design | P2 (now) | This document; roadmap, README, mdBook and changelog pointers. | — | Reviewed and merged by Stefan. No code change. |
+| **G0** Design | P2 (now) | This document; roadmap, README, mdBook and changelog pointers. | -| Reviewed and merged by Stefan. No code change. |
 | **G1** Schematic levels, current dots and summaries | P3 | Toggleable overlay: logic-level colouring, current-direction dots, automatic summarised mode above the on-screen threshold (glow / heat, duty-cycle fill, frequency labels); theme colours; reduce-motion; samples from `TraceBuf` / the live snapshot (E5 when it lands). | E4 routed circuit files (demos can land earlier on the hand-written boards); T1 theme model preferred but today's constants are enough to start | With the overlay off, blink / dimmer / fade / button snapshots match today. On the blink demo, GPIO8 and the LED net show High/Low in step with the pin. On the dimmer, current dots on the LED path scale with the wiper and do not draw a travelling edge at 1 kHz at 1×; at a playback speed that brings the on-screen rate under the threshold, edges or a duty fill appear. Reduce-motion is static. Frame time stays within the budget. |
 | **G2** Chip view for the C3 | P3 | Block-diagram panel from C3 diagram data; live routes for GPIO / IO MUX / matrix, LEDC, SAR ADC, UART0, the interrupt matrix and the CPU; hover or click a schematic pin to focus its route; activity cues and interrupt flashes; a read-only field decode for the focused route. | G1 for the shared snapshot; the SoC register state as it is today | Fade lights LEDC ch0 → matrix signal 45 → GPIO8. Dimmer lights GPIO4 pad → ADC1 channel 4 → APB → CPU, without inventing a matrix hop. A button edge lights GPIO9 → GPIO interrupt → the mapped CPU line and flashes that source. Changing `OUT_SEL` in a test fixture moves the drawn route. Unmodelled blocks stay muted. |
 | **G3** Memory map and hex view | P3 | Live map of SRAM, RTC, flash windows (with MMU translation), peripheral space; hex/ASCII dump via `peek`; follow-PC and follow-SP; ELF symbol names; sampled access heat; ROM region only if the ROM was fetched; jump from a flash window to `SpiFlash` bytes. | G2 panel chrome (can share a tab); `ElfImage` symbols; existing `peek` / `mmu_lookup` | Follow-PC on the blinky tracks the instruction stream and shows a symbol when the ELF has one. An IROM address shows the same bytes as the flash page the MMU maps. With no ROM fetched, the ROM region explains how to fetch it and shows no bytes. Heat appears on a recently written SRAM or flash page without hooking every bus access (a test that runs a tight loop does not regress the hart hot path). |
@@ -139,13 +139,13 @@ The ROM region is shown **only when the user has fetched the pinned ROM**. If it
 
 ## 8. Invariants
 
-1. **The default schematic looks exactly as today.** Flow, heat and packets are an overlay the user turns on.
-2. **Routes come from simulated register state**, not from a hard-coded demo path. Diagram layout may be curated; connections may not.
-3. **Ideal wires have no propagation delay.** Any travel along them is a metaphor until G8, and is labelled as such.
-4. **Do not hook every bus access or solver step** on the default path. Sample.
-5. **No ROM or bootloader blobs are committed.** The ROM dump is empty until the user has fetched the pinned image.
-6. **Reduce-motion disables animation**; static level, heat and summary cues remain.
-7. **Stress visuals stay visible** and are not re-coloured away by the overlay.
+1. The default schematic looks exactly as today. Flow, heat and packets are an overlay the user turns on.
+2. Routes come from simulated register state, not from a hard-coded demo path. Diagram layout may be curated; connections may not.
+3. Ideal wires have no propagation delay. Any travel along them is a metaphor until G8, and is labelled as such.
+4. Do not hook every bus access or solver step on the default path. Sample.
+5. No ROM or bootloader blobs are committed. The ROM dump is empty until the user has fetched the pinned image.
+6. Reduce-motion disables animation; static level, heat and summary cues remain.
+7. Stress visuals stay visible and are not re-coloured away by the overlay.
 
 ## 9. Licensing
 
@@ -158,11 +158,11 @@ The ROM region is shown **only when the user has fetched the pinned ROM**. If it
 
 Decided (24 November 2026, Stefan):
 
-- **Schematic overlay** (former open question 1). Off by default. Today's look stays the default, as with themes and stress visuals. Chip view and memory view are panels the user opens. A single “Signal flow” toggle (with the automatic summary) is enough for the first slice.
-- **Auto-summary threshold** (former open question 2). 30 Hz on screen by default, configurable. It is measured after playback speed is applied. Reduce-motion always uses the static summary, regardless of the threshold.
-- **Hex view writes** (former open question 3). Read-only while running. While paused, optional debugger pokes, off until the user enables them, and clearly labelled. Same idea as a GDB memory write (I3).
-- **Flash symbol on demos** (former open question 4). Not in G3. The memory panel and the chip-view flash block are enough. A package flash symbol can wait for circuit files (E4) and a part in the library, or a later “show module flash” option.
-- **Access heat** (former open question 5). A sampled page or line bitmap by default, plus dense heat only for the visible page, a watch, or an explicit trace mode. A tight loop in SRAM must not regress the hart hot path.
-- **Panel placement** (former open question 6). Dockable side or bottom panels, sharing a tab strip, not a modal over the schematic. Clicking a pin focuses the route and can open the panel if it is closed.
+- Schematic overlay (former open question 1). Off by default. Today's look stays the default, as with themes and stress visuals. Chip view and memory view are panels the user opens. A single "Signal flow" toggle (with the automatic summary) is enough for the first slice.
+- Auto-summary threshold (former open question 2). 30 Hz on screen by default, configurable. It is measured after playback speed is applied. Reduce-motion always uses the static summary, regardless of the threshold.
+- Hex view writes (former open question 3). Read-only while running. While paused, optional debugger pokes, off until the user enables them, and clearly labelled. Same idea as a GDB memory write (I3).
+- Flash symbol on demos (former open question 4). Not in G3. The memory panel and the chip-view flash block are enough. A package flash symbol can wait for circuit files (E4) and a part in the library, or a later "show module flash" option.
+- Access heat (former open question 5). A sampled page or line bitmap by default, plus dense heat only for the visible page, a watch, or an explicit trace mode. A tight loop in SRAM must not regress the hart hot path.
+- Panel placement (former open question 6). Dockable side or bottom panels, sharing a tab strip, not a modal over the schematic. Clicking a pin focuses the route and can open the panel if it is closed.
 
 Open questions: none at present.

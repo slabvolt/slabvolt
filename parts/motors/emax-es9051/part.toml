@@ -1,0 +1,74 @@
+# Emax ES9051 4.3g digital micro PWM servo, 4.8 V nominal (4.0 to 5.5 V).
+# Datasheet: Emax ES9051 Digital Micro Servo spec: operating voltage 4.0 to
+# 5.5 V, speed 0.09 s / 60° at 4.8 V (667 °/s), stall torque 0.8 kg·cm
+# (0.0785 N·m) at 4.8 V, 50 Hz standard RC PWM (1.0 to 2.0 ms -> 0 to 180°).
+#
+# Idle, running and stall currents are typical 4.3g micro-servo estimates
+# (not printed on the Emax spec card); override from a bench measurement.
+# Benches: crates/slabvolt-components/tests/servo_datasheet.rs.
+format = 1
+
+[part]
+id = "emax.es9051"
+name = "ES9051 4.3g digital micro PWM servo"
+category = "electromechanical/servo"
+datasheet = "https://emaxmodel.com/products/emax-es9051-digital-micro-servo"
+model = "rust:servo"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.servo", "symbol.schematic", "currents.terminals"]
+
+[[pin]]
+number = "1"
+name = "VCC"
+kind = "power"
+[[pin]]
+number = "2"
+name = "GND"
+kind = "ground"
+[[pin]]
+number = "3"
+name = "SIG"
+kind = "input"
+
+[electrical]
+voltage = { min = 4.0, typ = 4.8, max = 5.5, unit = "V", note = "operating supply" }
+slew_rate = { typ = 667.0, unit = "deg/s", note = "0.09 s / 60° at 4.8 V" }
+stall_torque = { typ = 0.0785, unit = "N·m", note = "0.8 kg·cm at 4.8 V" }
+idle_current = { typ = 5.0e-3, unit = "A", note = "typical micro-servo estimate" }
+running_current = { typ = 100.0e-3, unit = "A", note = "no-load slewing estimate" }
+stall_current = { typ = 450.0e-3, unit = "A", note = "typical stall estimate" }
+
+[analog]
+kind = "servo"
+pins = ["VCC", "GND", "SIG"]
+[analog.params]
+r_in = { typ = 100.0e3, unit = "Ω", note = "PWM input pull-down" }
+v_thresh = { typ = 1.5, unit = "V", note = "logic threshold (3.3 V / 5 V compatible)" }
+v_min = { typ = 3.0, unit = "V", note = "under-voltage lockout" }
+pulse_min = { typ = 1.0e-3, unit = "s", note = "0° command pulse" }
+pulse_max = { typ = 2.0e-3, unit = "s", note = "180° command pulse" }
+angle_min = { typ = 0.0, unit = "deg" }
+angle_max = { typ = 180.0, unit = "deg" }
+slew_rate = { typ = 667.0, unit = "deg/s", note = "0.09 s / 60° at 4.8 V" }
+deadband = { typ = 0.5, unit = "deg", note = "digital micro-servo dead band" }
+i_idle = { typ = 5.0e-3, unit = "A", note = "quiescent holding current" }
+i_run = { typ = 100.0e-3, unit = "A", note = "no-load slewing current" }
+i_stall = { typ = 450.0e-3, unit = "A", note = "stall current" }
+stall_torque = { typ = 0.0785, unit = "N·m", note = "0.8 kg·cm" }
+signal_timeout = { typ = 0.10, unit = "s", note = "relax to idle after 100 ms without pulses" }
+
+[[variant]]
+label = "Emax ES9051, 3-pin JR lead"
+mpn = "ES9051"
+manufacturer = "Emax"
+package = "Micro-4.3g"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "ES9051"
+body = [0.0, 0.0, 80.0, 64.0]

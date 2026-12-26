@@ -567,3 +567,91 @@ fn parts_folders_merge_and_a_repeated_id_fails() {
     );
     std::fs::remove_dir_all(&dup).ok();
 }
+
+#[test]
+fn relay_and_servo_circuit_runs_headless() {
+    let dir = std::env::temp_dir().join(format!("slabvolt-electromech-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("electromech.circuit.toml");
+    std::fs::write(
+        &file,
+        r#"format = 1
+[circuit]
+name = "Relay and servo bench"
+ground = "gnd"
+
+[sim]
+quantum_us = 200
+max_step = 50e-6
+
+[[component]]
+ref = "PSU"
+part = "bench.psu"
+[component.params]
+volts = 5.0
+current_limit = 2.0
+
+[[component]]
+ref = "K1"
+part = "omron.g5le-1-5vdc"
+
+[[component]]
+ref = "RNO"
+part = "generic.resistor"
+[component.params]
+resistance = 1000.0
+
+[[component]]
+ref = "RNC"
+part = "generic.resistor"
+[component.params]
+resistance = 1000.0
+
+[[component]]
+ref = "SRV1"
+part = "emax.es9051"
+
+[[net]]
+name = "v5"
+kind = "power"
+pins = ["PSU.+", "K1.COIL+", "K1.COM", "SRV1.VCC"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU.-", "K1.COIL-", "RNO.2", "RNC.2", "SRV1.GND", "SRV1.SIG"]
+
+[[net]]
+name = "no"
+pins = ["K1.NO", "RNO.1"]
+
+[[net]]
+name = "nc"
+pins = ["K1.NC", "RNC.1"]
+
+[[probe]]
+name = "NO voltage"
+signal = "v(no)"
+"#,
+    )
+    .unwrap();
+    let csv = dir.join("out.csv");
+    let o = run(&[
+        file.to_str().unwrap(),
+        "--until",
+        "2ms",
+        "--step",
+        "1ms",
+        "--out",
+        csv.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let data = std::fs::read_to_string(&csv).unwrap();
+    let mut lines = data.lines();
+    let head: Vec<&str> = lines.next().unwrap().split(',').collect();
+    let no_col = head.iter().position(|h| *h == "v(no)").unwrap();
+    let nc_col = head.iter().position(|h| *h == "v(nc)").unwrap();
+    let last: Vec<f64> = lines.last().unwrap().split(',').map(|v| v.parse().unwrap()).collect();
+    assert!(last[no_col] > 4.9, "relay NO should be closed at 5 V DC: {last:?}");
+    assert!(last[nc_col] < 0.1, "relay NC should be open at 5 V DC: {last:?}");
+}

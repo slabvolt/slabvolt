@@ -1,5 +1,5 @@
 ---
-title: Multimeter — Click-to-Probe Surface Spec
+title: Multimeter: Click-to-Probe Surface Spec
 type: screen-spec
 domain: ux
 status: stable
@@ -9,11 +9,10 @@ confidence: medium
 tags: [screen-spec, multimeter, click-to-probe, probe, instrument, dmm]
 ---
 
-# Multimeter — Click-to-Probe Surface Spec
+# Multimeter: click-to-probe surface spec
 
-> One tool, many modes — by interaction. The probe is the instrument; the user's highest-frequency action in the simulator.
+> One tool, many modes, by interaction. The probe is the instrument; the user's highest-frequency action in the simulator.
 
----
 
 ## 1. Surface overview
 
@@ -21,7 +20,6 @@ tags: [screen-spec, multimeter, click-to-probe, probe, instrument, dmm]
 - The probe binds to a net or part and turns the DMM into that measurement.
 - Header shows the numeric readout + bar scale, with mode and auto/manual range controls.
 
----
 
 ## 2. Probe interaction model
 
@@ -34,7 +32,6 @@ The defining interaction is click-to-probe:
 | Click-drag across a net / part | → transient oscilloscope on that net |
 | Shift-drag-multi | → multi-point capture (optional) |
 
----
 
 ## 3. One tool, many modes
 
@@ -46,21 +43,18 @@ The defining interaction is click-to-probe:
 | Auto-range | Trigger on probe | Best range automatically |
 | Manual-range | Stepper / rotate | Explicit range |
 
----
 
 ## 4. Numeric + bar scale
 
-- **Numeric readout**: most-used measurement value; auto-scaled.
-- **Bar scale**: visual; fills proportionally to the measured value; gives immediate magnitude without reading a number.
+- Numeric readout: most-used measurement value; auto-scaled.
+- Bar scale: visual; fills proportionally to the measured value; gives immediate magnitude without reading a number.
 
----
 
 ## 5. Auto-range
 
-- **Auto-range**: trigger on probe; picks the best range automatically.
-- **Manual override**: stepper / rotate to set range explicitly.
+- Auto-range: trigger on probe; picks the best range automatically.
+- Manual override: stepper / rotate to set range explicitly.
 
----
 
 ## 6. Validation plan (before EVT)
 
@@ -72,11 +66,10 @@ The defining interaction is click-to-probe:
 | Cross-instrument consistency | Probe on schematic; matches instrument panels |
 | Touch support | Probe drag on canvas; needs touch-device discovery (UDK target?) |
 
----
 
 ## 7. Design decisions summary
 
-- Probe is the instrument — the highest-frequency action in the simulator.
+- Probe is the instrument: the highest-frequency action in the simulator.
 - One tool re-purposes by interaction (per-part, net, transient).
 - Numeric-led + bar scale.
 - Auto-range on; manual override available.

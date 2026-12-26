@@ -12,12 +12,12 @@ One folder per part, as `parts/README.md` and `CONTRIBUTING.md` already say:
 
 - Official: `parts/<category>/<manufacturer>-<part>/part.toml`, or `parts/<category>/<part>/` for generics (`parts/passives/resistor`).
 - A SPICE macromodel lives next to `part.toml` and is named by `[analog].file` (relative path only). Examples: `parts/timers/ne555/ne555.lib`, `parts/regulators/ams1117/ams1117.lib`.
-- Instrument profiles are a *different* schema (`parts/instruments/<vendor>.<model>/instrument.toml`) and are out of scope for C1–C3.
+- Instrument profiles are a *different* schema (`parts/instruments/<vendor>.<model>/instrument.toml`) and are out of scope for C1 to C3.
 - `load_dir` in `slabvolt-parts` walks every `part.toml` below a directory, sorted by path. It does not require the folder name to match `part.id`. The creator should still follow the folder convention, and C1 validation for official packs should warn (then, once decided, error) on a mismatch.
 
 There is no `format` or schema-version field today.
 
-## 2. `[part]` — `PartMeta`
+## 2. `[part]`: `PartMeta`
 
 | Field | Type | Required today | Notes |
 |---|---|---|---|
@@ -28,7 +28,7 @@ There is no `format` or schema-version field today.
 | `model` | `String` | yes | Behaviour reference. Values in the tree: `rust:resistor`, `rust:capacitor`, `rust:led`, `rust:bjt`, `rust:switch`, `rust:potentiometer`, `rust:bme280`, `rust:esp32c3`, `rust:bench-psu`, `spice:ne555.lib`, `spice:ams1117.lib`. The comment on `bosch.bme280` also documents `wasm:bme280.wasm`. Keep the `rust:` / `wasm:` / `spice:` prefixes. For a `subckt` part, `model` should stay consistent with `[analog].file` (today `ti.ne555` has `model = "spice:ne555.lib"` and `file = "ne555.lib"`). C1 must flag a mismatch. |
 | `verification` | `String` | yes | Documented as `datasheet`, `bench-measured` or `community` (`PartMeta` rustdoc and the BME280 comment). **Not enum-checked** by `check()` or `validate-parts`. C1 must allow only those three strings. |
 
-## 3. `[[pin]]` — `Pin`
+## 3. `[[pin]]`: `Pin`
 
 Serde rename: the TOML table is `[[pin]]`, the field is `pins: Vec<Pin>`.
 
@@ -46,7 +46,7 @@ Rules already enforced by the engine plan and by current parts:
 
 `PartFile::check` pin rules today: unique numbers; every `[analog].pins` entry must resolve through `pin()`; kind-specific counts (`npn`/`pnp`/`potentiometer` need 3, `subckt` any length, every other analog kind needs 2). It does **not** require unique names, a `kind`, or a minimum number of pins on parts without `[analog]` (the ESP32-C3 has many pins and no `[analog]` section, which is correct).
 
-## 4. `[electrical]` — untyped today
+## 4. `[electrical]`: untyped today
 
 ```rust
 pub electrical: BTreeMap<String, toml::Value>
@@ -59,11 +59,11 @@ This is **not** a `Param` map. The `Param` struct (`min`/`typ`/`max`/`unit`/`not
 
 Units actually used: `V`, `A`, `W`, `ohm`, `s`, `deg`, `dB`, `K/W`. There is no check that `min ≤ typ ≤ max`, that a unit is present, or that a note exists.
 
-**C1 policy:** keep the free-form map so existing parts still parse, but when the creator *writes* a numeric rating it must use a table with SI values (see [units-and-numbers.md](units-and-numbers.md)), a `unit`, and a citation for official packs (see [ratings-symbols-bom.md](ratings-symbols-bom.md)). Do not bind `[electrical]` automatically to the model; they can drift. A real example on `main`: `parts/mcu/esp32-c3/part.toml` still has `idd_modem_sleep = { typ = 5e-3, …, note = "quiescent load used by Esp32c3Component" }`, while the component and the demo files use the datasheet 23 mA / 16 mA figures. “Check model” must compare cited currents to what the model actually draws, or at least warn.
+**C1 policy:** keep the free-form map so existing parts still parse, but when the creator *writes* a numeric rating it must use a table with SI values (see [units-and-numbers.md](units-and-numbers.md)), a `unit`, and a citation for official packs (see [ratings-symbols-bom.md](ratings-symbols-bom.md)). Do not bind `[electrical]` automatically to the model; they can drift. A real example on `main`: `parts/mcu/esp32-c3/part.toml` still has `idd_modem_sleep = { typ = 5e-3, …, note = "quiescent load used by Esp32c3Component" }`, while the component and the demo files use the datasheet 23 mA / 16 mA figures. "Check model" must compare cited currents to what the model actually draws, or at least warn.
 
 Planned (compatibility checks / D2): a structured interface/limits block with `source = { url, page, rev, date }`. Until that schema is accepted, official citations stay in `note` plus the datasheet URL, and the creator should prefer a consistent note style (document, section or page, conditions).
 
-## 5. `[analog]` — `AnalogModel` (`deny_unknown_fields`)
+## 5. `[analog]`: `AnalogModel` (`deny_unknown_fields`)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -87,12 +87,12 @@ Primitive param names expected by `slabvolt-components/src/analog.rs` (from `Ana
 | `npn` / `pnp` | 3, C B E | Gummel-Poon names (`is`, `bf`, …) |
 | `load` | 2 | `voltage` and/or `current` |
 | `switch` | 2 | `ron`, `roff`; placement param `closed` (and engine-path `bounce`) |
-| `potentiometer` | 3, end–wiper–end | `resistance`; placement param `position` (0 to 1, default 0.5) |
+| `potentiometer` | 3, end-wiper-end | `resistance`; placement param `position` (0 to 1, default 0.5) |
 | `subckt` | port count of the subcircuit | passed through as subcircuit parameters |
 
 Placement-time parameters (`resistance` on a generic resistor, `closed`, `position`) are not variant fields; they belong on the circuit placement. The creator should document them on the part (as the resistor `part.toml` comment does) but not bake a 330 Ω typ into a generic resistor's only variant by accident: today's `generic.resistor` has `params.resistance.typ = 1000.0` in `[analog]` and a 330 Ω *variant* used on the demo boards. That split is easy to get wrong.
 
-## 6. `[[variant]]` — `Variant`
+## 6. `[[variant]]`: `Variant`
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -102,13 +102,13 @@ Placement-time parameters (`resistance` on a generic resistor, `closed`, `positi
 | `footprint` | `Option<String>` | no | **Name only**, for example `Package_DIP:DIP-8_W7.62mm`, `Resistor_SMD:R_0603_1608Metric`. `parts/LICENSE.md` forbids committing third-party footprint libraries. |
 | `offers` | `Vec<Offer>`, default empty | no | See below. |
 
-`Offer`: `supplier` (string key, e.g. `lcsc`), `sku`, optional `url`, optional `price_zar_cents` (`Option<u64>` — **integer ZAR cents**, not rand, not millionths). There is **no date, currency, or quantity-break field** on `Offer` today. Staleness cannot be represented in the current schema; A1 in `parts-availability.md` plans `fetched_at` and a `Money` type in millionths. The creator must write `price_zar_cents` until that migration is accepted (open decision).
+`Offer`: `supplier` (string key, e.g. `lcsc`), `sku`, optional `url`, optional `price_zar_cents` (`Option<u64>`, **integer ZAR cents**, not rand, not millionths). There is **no date, currency, or quantity-break field** on `Offer` today. Staleness cannot be represented in the current schema; A1 in `parts-availability.md` plans `fetched_at` and a `Money` type in millionths. The creator must write `price_zar_cents` until that migration is accepted (open decision).
 
 **BOM pitfall:** `Bom::from_placements` (`crates/slabvolt-bom/src/lib.rs`) buys the first `[[variant]]` whose `params` match the placement's value (E6: a resistor's `resistance`, a capacitor's `capacitance`; no match is an error naming the reference), then the first offer that has a price, else the first offer. Variants that differ only in package still resolve to the first: `ti.ne555` lists DIP-8 (`NE555P`) first and SOIC-8 (`NE555DR`) second, so a BOM today always buys the DIP. The creator must show this clearly, and circuit files still need a way to name a package variant (open decision).
 
 Bench instruments (`bench.psu`) have no variant and are omitted from the BOM on purpose. Official *circuit* parts need at least one orderable variant; `validate-parts` does not yet enforce that (BOM build fails with `NoVariant` instead).
 
-## 7. `[license]` — `PartLicense` (required)
+## 7. `[license]`: `PartLicense` (required)
 
 | Field | Type | Required | Notes |
 |---|---|---|---|

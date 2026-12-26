@@ -575,6 +575,39 @@ fn read_cards(
             cards.extend(sub);
             continue;
         }
+        if lower.starts_with(".lib ") || lower.starts_with(".lib\t") {
+            let rest = body
+                .trim()
+                .split_once(char::is_whitespace)
+                .map(|x| x.1.trim())
+                .unwrap_or("");
+            let parts: Vec<&str> = rest.split_whitespace().collect();
+            if parts.len() >= 2 {
+                let file_arg = parts[0].trim_matches(|c| c == '"' || c == '\'');
+                let section = parts[1].trim_matches(|c| c == '"' || c == '\'');
+                let path = match base {
+                    Some(b) => b.join(file_arg),
+                    None => PathBuf::from(file_arg),
+                };
+                let lib_text = std::fs::read_to_string(&path).map_err(|e| ParseError {
+                    line,
+                    message: format!("cannot read .lib {}: {e}", path.display()),
+                })?;
+                let sec_text = crate::import::extract_lib_section(&lib_text, section).map_err(|m| ParseError {
+                    line,
+                    message: format!(".lib {}: {m}", path.display()),
+                })?;
+                let (_, mut sub) = read_cards(&sec_text, false, &path.parent().map(Path::to_path_buf), depth + 1)?;
+                for c in &mut sub {
+                    c.line = line;
+                }
+                cards.extend(sub);
+                continue;
+            }
+        }
+        if lower.starts_with(".endl") {
+            continue;
+        }
         if lower.starts_with(".end") && !lower.starts_with(".ends") {
             break;
         }

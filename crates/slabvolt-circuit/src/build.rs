@@ -21,10 +21,136 @@ use crate::library::{PartsIndex, Resolver, check_firmware, check_parts, pin_name
 use crate::validate::{RefTarget, ref_table, split_pin};
 use crate::{BootKind, CircuitError, CircuitFile, ComponentEntry, FirmwareRef, ParamValue, SimCorner, SimMethod};
 
-/// A runnable circuit: the session and the file it came from.
+/// Resolved simulation fidelity level for a `[[bus]]` entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BusLevel {
+    /// Transaction-level bus routing (default when `level` is omitted).
+    Transaction,
+    /// Pin-level analog/digital bus routing.
+    Pin,
+}
+
+/// One validated `[[bus]]` entry resolved against the circuit's nets and components.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedBus {
+    /// Unique bus name from `[[bus]]`.
+    pub name: String,
+    /// Bus kind (`i2c`, `spi`, `uart`, `can`).
+    pub kind: String,
+    /// Simulation fidelity level (`Transaction` or `Pin`).
+    pub level: BusLevel,
+    /// Role-to-net mapping.
+    pub nets: BTreeMap<String, String>,
+    /// Deduplicated component reference designators connected to this bus.
+    pub components: Vec<String>,
+}
+
+/// Allowed net role names for a `[[bus]]` kind.
+fn allowed_bus_roles(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "i2c" => &["sda", "scl"],
+        "spi" => &["sck", "mosi", "miso", "cs", "cs0", "cs1", "cs2", "dc", "rst"],
+        "uart" => &["tx", "rx", "rts", "cts", "de"],
+        "can" => &["tx", "rx", "canh", "canl"],
+        _ => &[],
+    }
+}
+
+/// Roles whose nets require digital input watches on an MCU when `level = "pin"`.
+fn is_mcu_input_role(kind: &str, role: &str) -> bool {
+    match kind {
+        "i2c" => matches!(role, "sda" | "scl"),
+        "spi" => role == "miso",
+        "uart" => matches!(role, "rx" | "cts"),
+        "can" => matches!(role, "rx" | "canh" | "canl"),
+        _ => false,
+    }
+}
+
+/// Validate and resolve every `[[bus]]` entry in `file` against its component pins.
+pub fn resolve_buses(
+    src: &str,
+    file: &CircuitFile,
+    pins: &[Vec<(String, String)>],
+) -> Result<Vec<ResolvedBus>, CircuitError> {
+    let mut out = Vec::with_capacity(file.buses.len());
+    for b in &file.buses {
+        let name = b.name();
+        let kind = b.kind();
+        let level = match b.level() {
+            "transaction" => BusLevel::Transaction,
+            "pin" => BusLevel::Pin,
+            other => {
+                let span = b.level.as_ref().map_or_else(|| b.name.span(), |l| l.span());
+                return Err(CircuitError::at(
+                    src,
+                    span,
+                    format!("bus '{name}': unknown bus level '{other}' (expected 'transaction' or 'pin')"),
+                ));
+            }
+        };
+        let allowed = allowed_bus_roles(kind);
+        let mut nets = BTreeMap::new();
+        let mut bus_components: Vec<String> = Vec::new();
+        for (role, net) in &b.nets {
+            if !allowed.is_empty() && !allowed.contains(&role.as_str()) {
+                return Err(CircuitError::at(
+                    src,
+                    net.span(),
+                    format!(
+                        "bus '{name}': unknown {kind} role '{role}' (expected one of {})",
+                        allowed.join(", ")
+                    ),
+                ));
+            }
+            let net_name = net.get_ref().as_str();
+            let mut connected: Vec<&str> = Vec::new();
+            for (c, c_pins) in file.components.iter().zip(pins.iter()) {
+                if c_pins.iter().any(|(_, n)| n == net_name) {
+                    connected.push(c.reference());
+                }
+            }
+            if connected.is_empty() {
+                return Err(CircuitError::at(
+                    src,
+                    net.span(),
+                    format!("bus '{name}': role '{role}' net '{net_name}' is not connected to any component"),
+                ));
+            }
+            if level == BusLevel::Pin && connected.len() < 2 {
+                return Err(CircuitError::at(
+                    src,
+                    net.span(),
+                    format!(
+                        "bus '{name}': pin-level role '{role}' net '{net_name}' connects only to {} (needs at least 2 components)",
+                        connected[0]
+                    ),
+                ));
+            }
+            for r in connected {
+                if !bus_components.iter().any(|x| x == r) {
+                    bus_components.push(r.to_owned());
+                }
+            }
+            nets.insert(role.clone(), net_name.to_owned());
+        }
+        out.push(ResolvedBus {
+            name: name.to_owned(),
+            kind: kind.to_owned(),
+            level,
+            nets,
+            components: bus_components,
+        });
+    }
+    Ok(out)
+}
+
+/// A runnable circuit: the session, resolved buses, and the file it came from.
 pub struct Built {
     /// The running circuit.
     pub session: Session,
+    /// Resolved `[[bus]]` entries.
+    pub buses: Vec<ResolvedBus>,
     /// The circuit file.
     pub file: CircuitFile,
 }
@@ -71,7 +197,7 @@ pub fn re_elaborate_with_loads(
 ) -> Result<Built, CircuitError> {
     let (now, voltages) = from.snapshot_analog_state();
     let loaded = crate::loads::with_loads(file, extra_loads).map_err(CircuitError::general)?;
-    let engine = build_engine(src, &loaded, parts, reg, res)?;
+    let (engine, buses) = build_engine_with_buses(src, &loaded, parts, reg, res)?;
     let mut cfg = session_config(file);
     cfg.start_time = now;
     cfg.uic = true;
@@ -79,7 +205,11 @@ pub fn re_elaborate_with_loads(
     let session = engine
         .into_session(cfg)
         .map_err(|e| CircuitError::general(format!("cannot resume the circuit after re-elaboration: {e}")))?;
-    Ok(Built { session, file: loaded })
+    Ok(Built {
+        session,
+        buses,
+        file: loaded,
+    })
 }
 
 /// Build and start `file` (parsed from `src`, which error positions refer to).
@@ -90,12 +220,13 @@ pub fn build(
     reg: &Registry,
     res: &dyn Resolver,
 ) -> Result<Built, CircuitError> {
-    let engine = build_engine(src, file, parts, reg, res)?;
+    let (engine, buses) = build_engine_with_buses(src, file, parts, reg, res)?;
     let session = engine
         .into_session(session_config(file))
         .map_err(|e| CircuitError::general(format!("cannot start the circuit: {e}")))?;
     Ok(Built {
         session,
+        buses,
         file: file.clone(),
     })
 }
@@ -113,6 +244,16 @@ pub fn build_engine(
     reg: &Registry,
     res: &dyn Resolver,
 ) -> Result<BuiltEngine, CircuitError> {
+    build_engine_with_buses(src, file, parts, reg, res).map(|(eng, _)| eng)
+}
+
+fn build_engine_with_buses(
+    src: &str,
+    file: &CircuitFile,
+    parts: &PartsIndex,
+    reg: &Registry,
+    res: &dyn Resolver,
+) -> Result<(BuiltEngine, Vec<ResolvedBus>), CircuitError> {
     // Real-world instruments re-elaborate the circuit with their inputs (E5f).
     let loaded =
         crate::loads::with_loads(file, &crate::loads::instrument_loads(file, parts)).map_err(CircuitError::general)?;
@@ -166,11 +307,14 @@ pub fn build_engine(
             pins[i].push((name.to_owned(), net));
         }
     }
+    let buses = resolve_buses(src, file, &pins)?;
     for (c, pins) in file.components.iter().zip(pins) {
-        add_component(src, file, c, &pins, parts, reg, res, &mut eng)?;
+        add_component(src, file, c, &pins, &buses, parts, reg, res, &mut eng)?;
     }
-    eng.elaborate()
-        .map_err(|e| CircuitError::general(format!("the circuit does not elaborate: {e}")))
+    let built = eng
+        .elaborate()
+        .map_err(|e| CircuitError::general(format!("the circuit does not elaborate: {e}")))?;
+    Ok((built, buses))
 }
 
 /// The solver node of no-connect pin `pin` of `reference`.
@@ -184,6 +328,7 @@ fn add_component(
     file: &CircuitFile,
     c: &ComponentEntry,
     pins: &[(String, String)],
+    buses: &[ResolvedBus],
     parts: &PartsIndex,
     reg: &Registry,
     res: &dyn Resolver,
@@ -208,6 +353,30 @@ fn add_component(
         None => None,
     };
     let mut params: BTreeMap<String, ApiParam> = c.params.iter().map(|(k, v)| (k.clone(), api_param(v))).collect();
+    if model == "rust:esp32c3" {
+        let mut pin_inputs: Vec<String> = match params.get("inputs") {
+            Some(ApiParam::List(list)) => list.clone(),
+            _ => Vec::new(),
+        };
+        for bus in buses.iter().filter(|b| b.level == BusLevel::Pin) {
+            for (role, net_name) in &bus.nets {
+                if !is_mcu_input_role(&bus.kind, role) {
+                    continue;
+                }
+                for (pin_name, p_net) in pins {
+                    if p_net == net_name
+                        && (pin_name.starts_with("GPIO") || pin_name.starts_with("gpio"))
+                        && !pin_inputs.iter().any(|x| x.eq_ignore_ascii_case(pin_name))
+                    {
+                        pin_inputs.push(pin_name.clone());
+                    }
+                }
+            }
+        }
+        if !pin_inputs.is_empty() {
+            params.insert("inputs".into(), ApiParam::List(pin_inputs));
+        }
+    }
     if model == "rust:bench-psu" {
         // A cold start has no solved rail at t = 0 for the supply to
         // regulate against (see `BenchPsu`).

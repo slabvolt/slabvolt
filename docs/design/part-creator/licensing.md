@@ -6,9 +6,9 @@ Parent: [`../part-creator.md`](../part-creator.md).
 
 ## 1. Three layers
 
-- **Code** (the creator, the validator, Rust models in `slabvolt-components`, WASM hosts): AGPL-3.0-or-later. The standalone C5 binary stays AGPL. Packs it *writes* are data, not automatically AGPL.
-- **Official part data and artwork** under `parts/`: CC-BY-SA-4.0, as `parts/LICENSE.md` states. `validate-parts` today requires `license.data` and `license.artwork` to equal `CC-BY-SA-4.0` exactly.
-- **Bound model files**: their own terms. Original Slabvolt macromodels (`ne555.lib`, `ams1117.lib`) are CC-BY-SA-4.0. Vendor files may not be redistributable.
+- Code (the creator, the validator, Rust models in `slabvolt-components`, WASM hosts): AGPL-3.0-or-later. The standalone C5 binary stays AGPL. Packs it *writes* are data, not automatically AGPL.
+- Official part data and artwork under `parts/`: CC-BY-SA-4.0, as `parts/LICENSE.md` states. `validate-parts` today requires `license.data` and `license.artwork` to equal `CC-BY-SA-4.0` exactly.
+- Bound model files: their own terms. Original Slabvolt macromodels (`ne555.lib`, `ams1117.lib`) are CC-BY-SA-4.0. Vendor files may not be redistributable.
 
 ## 2. Official packs
 
@@ -26,14 +26,14 @@ CI on `parts/` always uses official-mode validation.
 
 ## 3. Personal and third-party packs
 
-The user may choose another licence, but it must be declared. Slabvolt will not silently relicense a vendor model as CC-BY-SA-4.0. Upstream contributions to `parts/` still require CC-BY-SA-4.0 and the right to grant it (open question: we do not accept a “personal MIT pack” into the official tree without a relicensing step).
+The user may choose another licence, but it must be declared. Slabvolt will not silently relicense a vendor model as CC-BY-SA-4.0. Upstream contributions to `parts/` still require CC-BY-SA-4.0 and the right to grant it (open question: we do not accept a "personal MIT pack" into the official tree without a relicensing step).
 
 `validate-parts` today would **fail** a personal pack that is lawfully not CC-BY-SA. C1 must add a mode:
 
-- `slabvolt validate-parts parts/` — official (current rules, plus the tighter checks in the data-model note).
-- `slabvolt part check <pack> --personal` (name *planned*) — licence must be present and non-empty; encrypted files still refused; redistributable flag respected; CC-BY-SA is not required.
+- `slabvolt validate-parts parts/`: official (current rules, plus the tighter checks in the data-model note).
+- `slabvolt part check <pack> --personal` (name *planned*): licence must be present and non-empty; encrypted files still refused; redistributable flag respected; CC-BY-SA is not required.
 
-Default: official when the path is inside a checkout’s `parts/` directory, personal otherwise, with the mode printed in the first line of the report so it cannot be missed.
+Default: official when the path is inside a checkout's `parts/` directory, personal otherwise, with the mode printed in the first line of the report so it cannot be missed.
 
 ## 4. Tooling and sidecars
 

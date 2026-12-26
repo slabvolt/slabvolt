@@ -1,0 +1,39 @@
+* MCP6002 dual rail-to-rail CMOS operational amplifier: Slabvolt macromodel
+* (original work, CC-BY-SA-4.0). Targets Microchip DS20001733L typicals:
+* VDD 1.8..6.0 V, AOL ~ 100..112 dB, GBW ~ 1.0 MHz, SR ~ 0.6 V/us,
+* rail-to-rail output within ~25 mV of VDD/VSS at 10 kOhm, IQ 100 uA/ch.
+*
+* Ports (SOIC-8 / DIP-8 pin order 1..8):
+*   out1 inm1 inp1 vss inp2 inm2 out2 vdd
+.subckt mcp6002 out1 inm1 inp1 vss inp2 inm2 out2 vdd params: vos=0
+X1 inp1 inm1 vdd vss out1 mcp6002_ch vos={vos}
+X2 inp2 inm2 vdd vss out2 mcp6002_ch vos={vos}
+.ends mcp6002
+
+.subckt mcp6002_ch inp inm vdd vss out params: vos=0
+Iq vdd vss 100u
+Vos inp inpi {vos}
+Rin inpi inm 1e12
+Ediff vd vss inpi inm 1
+Rdiff vd vss 1meg
+Vpos pos vss 5
+Vneg neg vss -5
+Q1 c1 vd ee qdiff
+Q2 c2 vss ee qdiff
+Itail ee neg 12u
+Rc1 pos c1 1k
+Rc2 pos c2 1k
+* gm_eff ~ 232 uS, Cc = 36 pF -> GBW ~ 1.03 MHz, SR = 21.6 uA / 36 pF = 0.6 V/us.
+Gg vss gp c2 c1 1.8m
+Rg gp vss 600meg
+Cg gp vss 36p
+* Rail-to-rail output swing clamps (~15..25 mV from VDD and VSS).
+Vhi vdd chi 0.43
+Dhi gp chi dclamp
+Vlo clo vss -0.43
+Dlo clo gp dclamp
+Eout out0 vss gp vss 1
+Rout out0 out 30
+.model qdiff npn(is=1e-16 bf=1000)
+.model dclamp d(is=1e-12 n=1.0 rs=1)
+.ends mcp6002_ch

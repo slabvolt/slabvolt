@@ -1,0 +1,28 @@
+* TL431 precision programmable shunt voltage reference: Slabvolt macromodel
+* (original work, CC-BY-SA-4.0). Targets TI TL431 / TL431A (SLVS543Q):
+* Vref = 2.495 V typ, Iref = 2 uA typ, dynamic impedance |ZKA| = 0.22 Ohm
+* typ (max 0.5 Ohm), IK = 1..100 mA, off-state leakage Ioff < 1 uA.
+*
+* Ports: ref, a (anode), k (cathode).
+.subckt tl431 ref a k params: vref=2.495
+* Reference input bias current (~2 uA at 2.495 V).
+Rref ref a 1.25meg
+* Internal 2.495 V bandgap reference.
+Vint vr a {vref}
+* Error amplifier comparing ref against internal Vref.
+Gerr a ea ref vr 2m
+Rea ea a 1meg
+Cea ea a 50p
+Vhi chi a 2.2
+Dhi ea chi dtl
+Vlo clo a -0.58
+Dlo clo ea dtl
+* Shunt NPN pass transistor + reverse diode + off-state leakage path.
+Eea eab a ea a 1
+Rb eab b 50
+Qshunt k b a qtl
+Drev a k dtl
+Roff k a 20meg
+.model dtl d(is=1e-13 n=1.0 rs=0.5)
+.model qtl npn(is=1e-13 bf=150 rc=0.15 vaf=80)
+.ends tl431

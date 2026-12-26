@@ -1,0 +1,90 @@
+# LM358 dual operational amplifier. Analog model: lm358.lib (Slabvolt
+# macromodel, original work, CC-BY-SA-4.0). Figures from TI "LM358B,
+# LM2904B, LM358, LM2904 Dual Operational Amplifiers", SLOS068AA:
+# Vcc 3..32 V, AOL 100 V/mV typ, GBW 1.0 MHz typ, SR 0.3..0.5 V/us,
+# Ibias 45 nA typ, VOH = Vcc - 1.5 V typ, VOL 5..20 mV typ, IQ 0.5..0.7 mA.
+format = 1
+
+[part]
+id = "ti.lm358"
+name = "LM358 dual operational amplifier"
+category = "ic/opamp"
+datasheet = "https://www.ti.com/lit/ds/symlink/lm358.pdf"
+model = "spice:lm358.lib"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.subckt", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "OUT1"
+kind = "output"
+[[pin]]
+number = "2"
+name = "IN1-"
+kind = "input"
+[[pin]]
+number = "3"
+name = "IN1+"
+kind = "input"
+[[pin]]
+number = "4"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "5"
+name = "IN2+"
+kind = "input"
+[[pin]]
+number = "6"
+name = "IN2-"
+kind = "input"
+[[pin]]
+number = "7"
+name = "OUT2"
+kind = "output"
+[[pin]]
+number = "8"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 3.0, max = 32.0, unit = "V", note = "SLOS068AA Recommended Operating Conditions" }
+aol = { min = 25e3, typ = 100e3, unit = "V/V", note = "large-signal open-loop voltage gain" }
+gbw = { typ = 1.0e6, unit = "Hz", note = "unity-gain bandwidth" }
+slew_rate = { typ = 0.36e6, unit = "V/s", note = "unity-gain slew rate" }
+vos = { typ = 2e-3, max = 7e-3, unit = "V", note = "input offset voltage at 25 C" }
+ibias = { typ = 45e-9, max = 250e-9, unit = "A", note = "PNP input bias current" }
+voh_drop = { typ = 1.5, max = 2.0, unit = "V", note = "VCC - VOH headroom at RL = 10 kOhm" }
+vol = { typ = 5e-3, max = 20e-3, unit = "V", note = "RL = 10 kOhm" }
+iq = { typ = 0.7e-3, max = 1.2e-3, unit = "A", note = "total supply current (dual, no load, 5 V)" }
+
+[analog]
+kind = "subckt"
+pins = ["OUT1", "IN1-", "IN1+", "GND", "IN2+", "IN2-", "OUT2", "VCC"]
+file = "lm358.lib"
+subckt = "lm358"
+params = { vos = { typ = 0.0, unit = "V", note = "input offset voltage (settable up to +-7 mV)" } }
+
+[[variant]]
+label = "SOIC-8"
+mpn = "LM358DR"
+manufacturer = "Texas Instruments"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+offers = [{ supplier = "lcsc", sku = "C7950" }]
+
+[[variant]]
+label = "DIP-8"
+mpn = "LM358P"
+manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-8_W7.62mm"
+offers = [{ supplier = "lcsc", sku = "C12915" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "LM358"
+body = [0.0, 0.0, 80.0, 80.0]

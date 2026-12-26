@@ -27,7 +27,7 @@ pub use from_circuit::from_circuit;
 pub use golden::serialize;
 pub use hops::poly_with_hops;
 pub use invariants::check;
-pub use router::route;
+pub use router::{clamp_waypoint, route};
 
 #[cfg(test)]
 mod tests {

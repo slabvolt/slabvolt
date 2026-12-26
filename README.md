@@ -8,7 +8,7 @@
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/interop%20crates-MIT%20OR%20Apache--2.0-green" alt="Interop crates: MIT OR Apache-2.0"></a>
 </p>
 
-**Slabvolt (formerly Ohmforge)**
+**Slabvolt™ (formerly Ohmforge)**
 
 Slabvolt™ is an open-source circuit simulator for the ESP32, written in Rust. It runs the firmware you would flash to a real board, unmodified, against an analog circuit solved the way SPICE solves it, and it keeps a bill of materials for the circuit as you build it.
 
@@ -28,7 +28,7 @@ You need Rust 1.95 or newer (edition 2024). `rust-toolchain.toml` selects stable
 
 ```sh
 git clone https://github.com/slabvolt/slabvolt.git
-cd Slabvolt
+cd slabvolt
 
 # Optional: fetch Espressif's ESP32-C3 ROM and the ESP-IDF bootloader.
 # Needed by the real-ROM boot tests and the pot dimmer and LED fade demos. Never committed.
@@ -47,7 +47,7 @@ cargo run -p slabvolt-cli -- circuit check circuits/
 cargo run -p slabvolt-cli -- bom dimmer --out bom.csv
 ```
 
-The startup animation is turned off for now, until a new one replaces it (`slabvolt_ui::splash::ENABLED`). Add `-- --no-splash` to the app command to skip the load screen (`OF_NO_SPLASH=1` also works). In the app, press `~` for the log console, and tick Current flow in the header to see voltage-tinted wires with moving current dots.
+The startup animation is turned off for now, until a new one replaces it (`slabvolt_ui::splash::ENABLED`). In the app, press `~` for the log console, and tick Current flow in the header to see voltage-tinted wires with moving current dots.
 
 ### Open a circuit file in the app
 
@@ -64,7 +64,7 @@ A file that cannot be opened shows an error in the status strip and the log cons
 | `slabvolt circuit check <FILE\|DIR>...` | Validate structure, parts, firmware hashes and probe signals. |
 | `slabvolt circuit fmt [--check] [--update-hashes] <FILE\|DIR>...` | Write the canonical file form, or check that files already match it. |
 | `slabvolt bom <FILE.circuit.toml\|demo> [--out FILE.csv] [--checklist FILE.md]` | Build the BOM and an optional build checklist. |
-| `slabvolt validate-parts <parts-dir>` | Check every part pack: format, capabilities, symbol, licence and BOM data. |
+| `slabvolt validate-parts <parts-dir>` | Check every part pack: format, capabilities, symbol, licence, pin kinds and BOM data; `--run` also simulates the packs' `[[test]]` benches. |
 
 `--parts DIR` can be repeated on the `run`, `bom` and `circuit` commands to add part directories.
 

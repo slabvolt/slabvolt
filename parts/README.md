@@ -23,6 +23,7 @@ Current parts:
 | `leds/green-0603` | `generic.led-green-0603` | LED, green, 0603 |
 | `leds/blue-0603` | `generic.led-blue-0603` | LED, blue, 0603 |
 | `discretes/npn-small-signal` | `generic.npn-small-signal` | Small-signal NPN transistor (MMBT3904 class) |
+| `discretes/1n4148` | `onsemi.1n4148` | 1N4148 small-signal switching diode, DO-35 (Shockley diode fitted to the typical forward curve in onsemi 1N914/D) |
 | `switches/pushbutton-6mm` | `generic.pushbutton` | Tactile push button, 6 mm, SPST-NO (ideal switch: `ron`/`roff`) |
 | `passives/bourns-ptv09a` | `bourns.ptv09a-b103` | Potentiometer, 9 mm rotary, 10 kΩ linear (two resistors split at the wiper: `position`) |
 | `regulators/ams1117` | `ams.ams1117-3.3` | AMS1117-3.3 1 A LDO, with our own macromodel (`ams1117.lib`) |
@@ -40,6 +41,7 @@ Current parts:
 | `logic/sn74hc14` | `ti.sn74hc14n` | SN74HC14N hex Schmitt inverter (fit to TI SCLS085L) |
 | `logic/sn74hc595` | `ti.sn74hc595n` | SN74HC595N shift register, 3-state output latches (fit to TI SCLS041J) |
 | `drivers/l293d` | `ti.l293dne` | L293DNE quadruple half-H driver, 600 mA (behavioural fit to TI SLRS008D) |
+| `drivers/tb6612fng` | `toshiba.tb6612fng` | TB6612FNG dual DC-motor driver, SSOP24 (mixed-signal model: control logic plus DMOS half bridges, fitted to the Toshiba TB6612FNG datasheet) |
 | `motors/mabuchi-fa-130ra` | `mabuchi.fa-130ra-2270` | FA-130RA-2270 brushed DC motor, 1.5 V (fit to the Mabuchi performance table) |
 | `discretes/p2n2222a` | `onsemi.p2n2222a` | P2N2222A NPN, 40 V 600 mA (Gummel-Poon fit to onsemi P2N2222A/D) |
 | `optoelectronic/photodiode-bpw34` | `vishay.bpw34` | BPW34 PIN photodiode (diode plus photocurrent; placement `irradiance` in W/m², `wavelength` in nm, `angle` in degrees; pins 1 = K, 2 = A) |

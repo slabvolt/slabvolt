@@ -1,0 +1,64 @@
+format = 1
+
+[circuit]
+name = "ESP32-C3 I2C0 MPU-6050"
+ground = "gnd"
+description = "ESP32-C3 reading the MPU-6050 WHO_AM_I register (0x75 -> 0x68) over pin-level I2C0 (GPIO6 SDA, GPIO7 SCL) with 4.7 kohm pull-ups."
+
+[sim]
+quantum_us = 2
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.016 }
+
+[component.firmware]
+app = "../../firmware/esp32c3-bus-i2c/bus_i2c.elf"
+app_sha256 = "c50058e90a2ded4c54bf10bcd800c368d0327c77d08b42550b65c317837f5226"
+boot = "direct"
+
+[[component]]
+ref = "U2"
+part = "tdk.mpu6050"
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 4700 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 4700 }
+
+[[net]]
+name = "3v3"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "U2.VCC", "R1.1", "R2.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "U2.GND", "U2.AD0"]
+
+[[net]]
+name = "sda"
+kind = "signal"
+pins = ["U1.GPIO6", "U2.SDA", "R1.2"]
+
+[[net]]
+name = "scl"
+kind = "signal"
+pins = ["U1.GPIO7", "U2.SCL", "R2.2"]
+
+[[bus]]
+name = "i2c0"
+kind = "i2c"
+level = "pin"
+nets = { scl = "scl", sda = "sda" }

@@ -1,0 +1,9 @@
+LM358 macromodel: unity-gain step transient (slew rate)
+* compare: v(out)
+.include ../../../../parts/opamps/lm358/lm358.lib
+VCC vcc 0 10
+VIN in 0 PULSE(0.5 2.5 1u 20n 20n 15u 40u)
+RL out 0 10k
+XU1 out out in 0 0 u2 u2 vcc lm358
+.tran 200n 12u
+.end

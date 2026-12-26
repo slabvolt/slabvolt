@@ -1,10 +1,10 @@
 # Arduino-ESP32 and ESP-IDF MVP demos
 
-Status: in progress. Tracks [#60](https://github.com/slabvolt/slabvolt/issues/60). **D1 (ESP-IDF blink) implemented** (`firmware/esp32c3-idf-blinky`, `tests/idf_blinky.rs`); D2–D5 remain.
+Status: in progress. Tracks [#60](https://github.com/slabvolt/slabvolt/issues/60). **D1 (ESP-IDF blink) implemented** (`firmware/esp32c3-idf-blinky`, `tests/idf_blinky.rs`); D2 to D5 remain.
 Date: 2026-11-23 (updated same day for D1).
 Related: [`ROADMAP.md`](../ROADMAP.md) (P2 MVP demo exit; first-milestone step 8); [`firmware/README.md`](../../firmware/README.md); [`editor-integration.md`](editor-integration.md) (I6 Arduino board package is a different deliverable); [`AGENTS.md`](../../AGENTS.md) §3c (ROM/bootloader fetch rules); [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §8 (firmware loading), §13.1 (licensing).
 
-The four MVP behaviours already run from **unmodified esp-hal** apps under `firmware/` (blink, button poll/irq, pot dimmer, LED fade). Release 0.1 also asks for the same behaviours from **Arduino-ESP32** and **ESP-IDF** firmware, so the claim “unmodified ESP32-C3 ELF (Arduino / ESP-IDF / esp-hal)” is true for each demo, not only for Rust.
+The four MVP behaviours already run from **unmodified esp-hal** apps under `firmware/` (blink, button poll/irq, pot dimmer, LED fade). Release 0.1 also asks for the same behaviours from **Arduino-ESP32** and **ESP-IDF** firmware, so the claim "unmodified ESP32-C3 ELF (Arduino / ESP-IDF / esp-hal)" is true for each demo, not only for Rust.
 
 ## 1. Current state
 
@@ -16,17 +16,17 @@ The four MVP behaviours already run from **unmodified esp-hal** apps under `firm
 | esp-hal ADC/PWM (dimmer + fade) | `firmware/esp32c3-esp-hal-adc-pwm` | Done (#24) |
 | Desktop demos | `slabvolt-ui` (blink, dimmer, fade, button) | Drive the esp-hal (or bare-metal blink) images |
 | Real ROM + espflash bootloader | Fetched by `scripts/fetch-esp-rom-elfs.*`, never committed | Required for the same boot path as esp-hal tests |
-| Arduino-ESP32 / ESP-IDF demo apps | `firmware/esp32c3-idf-blinky` (D1); rest — | **In progress (#60)** |
+| Arduino-ESP32 / ESP-IDF demo apps | `firmware/esp32c3-idf-blinky` (D1); rest: planned | **In progress (#60)** |
 | Arduino IDE board package (upload any sketch) | [`editor-integration.md`](editor-integration.md) I6 | P4; **not** this issue |
 
-Roadmap step 8 still says Arduino/ESP-IDF blink is “deferred: needs an ESP-IDF or Arduino toolchain in CI”. This note un-defers the **design** and records how CI and licensing will work so implementation can start.
+Roadmap step 8 still says Arduino/ESP-IDF blink is "deferred: needs an ESP-IDF or Arduino toolchain in CI". This note un-defers the **design** and records how CI and licensing will work so implementation can start.
 
 ## 2. Goals and non-goals
 
 Goals:
 
 - Each of the four MVP behaviours runs from an **Arduino-ESP32** build and from an **ESP-IDF** build, not only from esp-hal.
-- Apps use the **stock** Arduino-ESP32 / ESP-IDF APIs and the **same boot path** as the esp-hal demos: real ROM → espflash’s ESP-IDF second-stage bootloader → app in flash (partition table at `0x8000`, app at `0x10000` unless a toolchain requires otherwise and tests document it).
+- Apps use the **stock** Arduino-ESP32 / ESP-IDF APIs and the **same boot path** as the esp-hal demos: real ROM → espflash's ESP-IDF second-stage bootloader → app in flash (partition table at `0x8000`, app at `0x10000` unless a toolchain requires otherwise and tests document it).
 - **Pin and circuit parity** with the esp-hal demos (section 4), so the same co-simulation fixtures and desktop circuits apply.
 - **Reproducible committed flash images** (and rebuild scripts), in the same spirit as `esp32c3-esp-hal-*`: CI rebuilds and fails if the bytes drift.
 - ROM and bootloader blobs stay **fetched, never committed**.
@@ -38,13 +38,13 @@ Non-goals:
 - MicroPython, PlatformIO as a third first-class tree (PlatformIO may be used later as a *build helper* if it simplifies CI; it is not a third demo family for #60). MicroPython on the ESP32-C3 is scheduled in P4; see [`micropython.md`](micropython.md).
 - Changing the desktop demo picker to prefer Arduino/IDF images (tests prove the ELFs; the UI may keep loading esp-hal until a follow-up).
 
-## 3. What “unmodified” means here
+## 3. What "unmodified" means here
 
 Same meaning as for esp-hal:
 
 - The app is ordinary firmware someone would flash to a real ESP32-C3 DevKit: Arduino `setup`/`loop` or ESP-IDF `app_main`, stock HAL/driver calls, stock bootloader and app image format.
 - We do **not** strip the RTOS, replace the bootloader, or call into a private Slabvolt ABI.
-- The **source** of each demo is still ours (AGPL-3.0-or-later sketches / IDF components), just as the esp-hal apps are ours. “Unmodified” refers to the **framework and boot path**, not to forbidding our own demo logic.
+- The **source** of each demo is still ours (AGPL-3.0-or-later sketches / IDF components), just as the esp-hal apps are ours. "Unmodified" refers to the **framework and boot path**, not to forbidding our own demo logic.
 
 ## 4. Demo matrix (parity with esp-hal)
 
@@ -80,12 +80,12 @@ Propose pinning (bump only with a deliberate PR):
 
 | Tool | Proposed pin | Notes |
 |---|---|---|
-| ESP-IDF | v5.3.2 or v5.4.x (decide at implementation from “known good with ESP32-C3 + LEDC fade”) | Install via Espressif’s GitHub Action / `esp-idf` export script; do not vendor the tree |
+| ESP-IDF | v5.3.2 or v5.4.x (decide at implementation from "known good with ESP32-C3 + LEDC fade") | Install via Espressif's GitHub Action / `esp-idf` export script; do not vendor the tree |
 | Arduino-ESP32 core | 3.x line that targets IDF 5.x (match the pin above where possible) | Installed with `arduino-cli core install esp32:esp32@…` |
 | `arduino-cli` | Current stable at implementation time, version-pinned in the build script | |
 | Host compilers | Whatever those installs pull (riscv32-esp-elf, etc.) | Never committed |
 
-Record the final pins in each folder’s `README` / `build.sh` and in `firmware/README.md`.
+Record the final pins in each folder's `README` / `build.sh` and in `firmware/README.md`.
 
 ### 5b. Build outputs
 
@@ -100,18 +100,18 @@ Mirror esp-hal:
 Roadmap previously deferred this for lack of a toolchain in CI. Plan:
 
 1. **Linux CI job** (primary): install pinned ESP-IDF (Espressif action or scripted clone + `install.sh` + `export.sh`) and `arduino-cli` + `esp32:esp32@pin`; run each `build.sh`; fail on byte/mode drift.
-2. **Tests** (`slabvolt-soc-esp32c3`): same pattern as `tests/esp_hal_*.rs` — skip without ROM unless `OF_REQUIRE_ESP_ROM` is set; boot through real ROM + fetched bootloader; assert banners, GPIO/ADC/PWM behaviour against the existing circuit fixtures where practical.
+2. **Tests** (`slabvolt-soc-esp32c3`): same pattern as `tests/esp_hal_*.rs`, skip without ROM unless `OF_REQUIRE_ESP_ROM` is set; boot through real ROM + fetched bootloader; assert banners, GPIO/ADC/PWM behaviour against the existing circuit fixtures where practical.
 3. **Windows/macOS**: optional rebuild jobs later; until then, Linux CI is the rebuild gate (as with other heavy firmware jobs if needed). Document that contributors rebuild on Linux or a container.
 
-If full IDF install proves too slow for every PR, keep a **nightly / labeled** rebuild workflow and still run the **simulator tests** on every PR against the committed bins (same split as “committed ELF + optional rebuild” for zig firmware). Prefer full rebuild on every PR if wall time stays acceptable (&lt; ~15 minutes extra).
+If full IDF install proves too slow for every PR, keep a **nightly / labeled** rebuild workflow and still run the **simulator tests** on every PR against the committed bins (same split as "committed ELF + optional rebuild" for zig firmware). Prefer full rebuild on every PR if wall time stays acceptable (&lt; ~15 minutes extra).
 
 ## 6. Licensing
 
 | Artefact | Licence |
 |---|---|
 | Our sketches / IDF `main` components | AGPL-3.0-or-later (same as other `firmware/`) |
-| Arduino-ESP32 core (linked into the user’s/demo binary) | LGPL-2.1 — **not redistributed**; only appears inside built images the way hardware builds do ([`editor-integration.md`](editor-integration.md) §5b) |
-| ESP-IDF | Apache-2.0 (framework) — **not vendored** in-tree |
+| Arduino-ESP32 core (linked into the user's/demo binary) | LGPL-2.1, **not redistributed**; only appears inside built images the way hardware builds do ([`editor-integration.md`](editor-integration.md) §5b) |
+| ESP-IDF | Apache-2.0 (framework): **not vendored** in-tree |
 | espflash bootloader / esp-rom-elfs ROM | Fetched, checksummed, never committed (existing rules) |
 
 `cargo deny` and repo licence policy are unchanged: we do not add GPL-2.0-only or LGPL **dependencies** to the Rust workspace. Running `arduino-cli` / `idf.py` as external tools is the same class of use as ngspice and zig.
@@ -119,7 +119,7 @@ If full IDF install proves too slow for every PR, keep a **nightly / labeled** r
 ## 7. Tests and desktop
 
 - New tests under `crates/slabvolt-soc-esp32c3/tests/` (or shared helpers next to `esp_hal_*`) that load the Arduino/IDF images and reuse circuit setup from the esp-hal tests where possible.
-- Acceptance does **not** require the desktop picker to switch defaults; optional follow-up can offer “firmware family” once images exist.
+- Acceptance does **not** require the desktop picker to switch defaults; optional follow-up can offer "firmware family" once images exist.
 - Document in `firmware/README.md` how to rebuild and which test binary maps to which demo.
 
 ## 8. Phases
@@ -139,7 +139,7 @@ D1 before D2 (or the reverse) is fine if one toolchain is easier to pin first; b
 
 | Deliverable | Issue / phase | Audience |
 |---|---|---|
-| Committed Arduino + IDF **MVP demo images** and simulator tests | #60 (P2) | CI and “does Slabvolt run stock frameworks?” |
+| Committed Arduino + IDF **MVP demo images** and simulator tests | #60 (P2) | CI and "does Slabvolt run stock frameworks?" |
 | Arduino IDE board package / VS Code upload | I6 / I5 (P4) | End users flashing **their** sketches |
 
 Closing #60 does not implement I6. I6 later benefits from the same partition/bootloader knowledge and from proven Arduino core pins.
@@ -148,7 +148,7 @@ Closing #60 does not implement I6. I6 later benefits from the same partition/boo
 
 1. Exact ESP-IDF and Arduino-ESP32 version pins (section 5a).
 2. One repo folder per app vs one multi-target project per family.
-3. Whether LED fade on the pinned Arduino core exposes hardware fade APIs equivalent to esp-hal’s; if not, timed duty steps with the same outer envelope are acceptable if tests document it.
+3. Whether LED fade on the pinned Arduino core exposes hardware fade APIs equivalent to esp-hal's; if not, timed duty steps with the same outer envelope are acceptable if tests document it.
 4. Whether desktop demos gain a firmware-family switch in 0.1 or only in a follow-up.
 
 ## 11. Out of scope reminders

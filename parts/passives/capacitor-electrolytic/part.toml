@@ -1,0 +1,103 @@
+# Nichicon UVR series radial aluminum electrolytic capacitor (25 V, +-20%).
+# Figures from Nichicon UVR datasheet (Cat.81001): 100 uF 25 V typ ESR ~0.4 Ohm.
+format = 1
+
+[part]
+id = "nichicon.uvr1e101mdd"
+name = "Nichicon UVR aluminum electrolytic capacitor"
+category = "passive/capacitor"
+datasheet = "https://www.nichicon.co.jp/english/products/pdfs/e-uvr.pdf"
+model = "rust:capacitor"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "1"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "2"
+kind = "passive"
+
+[electrical]
+rated_voltage = { max = 25.0, unit = "V", note = "Nichicon UVR 1E series" }
+esr = { typ = 0.4, unit = "ohm", note = "100 uF 25 V at 100 kHz" }
+
+[analog]
+kind = "capacitor"
+pins = ["1", "2"]
+params = { capacitance = { typ = 100e-6, tol = 0.2, unit = "F" }, esr = { typ = 0.4, unit = "ohm" }, esl = { typ = 5e-9, unit = "H" } }
+
+[[variant]]
+label = "10 uF 25 V radial"
+mpn = "UVR1E100MDD"
+manufacturer = "Nichicon"
+footprint = "Capacitor_THT:CP_Radial_D5.0mm_P2.00mm"
+params = { capacitance = 10e-6 }
+offers = [{ supplier = "lcsc", sku = "C129376" }]
+
+[[variant]]
+label = "100 uF 25 V radial"
+mpn = "UVR1E101MDD"
+manufacturer = "Nichicon"
+footprint = "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm"
+params = { capacitance = 100e-6 }
+offers = [{ supplier = "lcsc", sku = "C134740" }]
+
+[[variant]]
+label = "470 uF 25 V radial"
+mpn = "UVR1E471MPD"
+manufacturer = "Nichicon"
+footprint = "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm"
+params = { capacitance = 470e-6 }
+offers = [{ supplier = "lcsc", sku = "C129380" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "capacitor"
+frame = "body"
+body = [0.0, 0.0, 24.0, 24.0]
+[[symbol.anchor]]
+pin = "1"
+at = [12.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "2"
+at = [12.0, 24.0]
+dir = "S"
+# Two plates 8 apart; a vertical body also draws its leads.
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, 0.0, -1.0], [-4.0, 0.0]]
+stroke = { role = "wire" }
+when = "vertical"
+[[symbol.shape]]
+kind = "segment"
+points = [[4.0, 0.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+when = "vertical"
+[[symbol.shape]]
+kind = "segment"
+points = [[-4.0, -10.0], [-4.0, 10.0]]
+stroke = { role = "wire" }
+when = "vertical"
+[[symbol.shape]]
+kind = "segment"
+points = [[4.0, -10.0], [4.0, 10.0]]
+stroke = { role = "wire" }
+when = "vertical"
+[[symbol.shape]]
+kind = "segment"
+points = [[-4.0, 10.0], [-4.0, -10.0]]
+stroke = { role = "wire" }
+when = "horizontal"
+[[symbol.shape]]
+kind = "segment"
+points = [[4.0, 10.0], [4.0, -10.0]]
+stroke = { role = "wire" }
+when = "horizontal"
