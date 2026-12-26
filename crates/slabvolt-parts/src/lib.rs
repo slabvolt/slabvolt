@@ -237,6 +237,8 @@ pub const ANALOG_KINDS: &[&str] = &[
     "pmos",
     "photodiode",
     "motor",
+    "relay",
+    "servo",
     "half_h",
     "hc_gates",
     "hc595",
@@ -422,8 +424,15 @@ impl PartFile {
             if !ANALOG_KINDS.contains(&a.kind.as_str()) {
                 out.push(format!("unknown analog kind '{}'", a.kind));
             }
+            if a.kind == "relay" && !(4..=5).contains(&a.pins.len()) {
+                out.push(format!(
+                    "analog kind 'relay' needs 4 (SPST) or 5 (SPDT) pins, got {}",
+                    a.pins.len()
+                ));
+            }
             let want = match a.kind.as_str() {
-                "npn" | "pnp" | "nmos" | "pmos" | "potentiometer" => Some(3),
+                "npn" | "pnp" | "nmos" | "pmos" | "potentiometer" | "servo" => Some(3),
+                "relay" => None,
                 "half_h" => Some(16),
                 "hc_gates" => Some(14),
                 "hc595" => Some(16),
@@ -680,6 +689,124 @@ mod tests {
         assert_eq!(p.part.id, "bosch.bme280");
         assert_eq!(p.license.data, "CC-BY-SA-4.0");
         assert!(!p.variants.is_empty());
+    }
+
+    #[test]
+    fn relay_and_servo_analog_kinds_validate_pins() {
+        let relay_spdt = r#"
+format = 1
+[part]
+id = "test.relay-spdt"
+name = "Test SPDT relay"
+category = "electromechanical/relay"
+model = "rust:relay"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.relay"]
+[[pin]]
+number = "1"
+name = "COIL+"
+[[pin]]
+number = "2"
+name = "COIL-"
+[[pin]]
+number = "3"
+name = "COM"
+[[pin]]
+number = "4"
+name = "NO"
+[[pin]]
+number = "5"
+name = "NC"
+[analog]
+kind = "relay"
+pins = ["COIL+", "COIL-", "COM", "NO", "NC"]
+params = { r_coil = 62.5, l_coil = 0.1 }
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+"#;
+        let p = parse_part(relay_spdt).unwrap();
+        assert!(p.check().is_empty(), "{:?}", p.check());
+
+        let relay_spst = r#"
+format = 1
+[part]
+id = "test.relay-spst"
+name = "Test SPST relay"
+category = "electromechanical/relay"
+model = "rust:relay"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.relay"]
+[[pin]]
+number = "1"
+name = "COIL+"
+[[pin]]
+number = "2"
+name = "COIL-"
+[[pin]]
+number = "3"
+name = "COM"
+[[pin]]
+number = "4"
+name = "NO"
+[analog]
+kind = "relay"
+pins = ["COIL+", "COIL-", "COM", "NO"]
+params = { r_coil = 62.5, l_coil = 0.1 }
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+"#;
+        let p = parse_part(relay_spst).unwrap();
+        assert!(p.check().is_empty(), "{:?}", p.check());
+
+        let mut bad_relay = parse_part(relay_spst).unwrap();
+        bad_relay.analog.as_mut().unwrap().pins.pop();
+        assert!(
+            bad_relay.check().iter().any(|m| m.contains("relay") && m.contains("4")),
+            "{:?}",
+            bad_relay.check()
+        );
+
+        let servo = r#"
+format = 1
+[part]
+id = "test.servo"
+name = "Test PWM servo"
+category = "electromechanical/servo"
+model = "rust:servo"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.servo"]
+[[pin]]
+number = "1"
+name = "VCC"
+[[pin]]
+number = "2"
+name = "GND"
+[[pin]]
+number = "3"
+name = "SIG"
+[analog]
+kind = "servo"
+pins = ["VCC", "GND", "SIG"]
+params = { slew_rate = 600.0 }
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+"#;
+        let p = parse_part(servo).unwrap();
+        assert!(p.check().is_empty(), "{:?}", p.check());
+
+        let mut bad_servo = parse_part(servo).unwrap();
+        bad_servo.analog.as_mut().unwrap().pins.pop();
+        assert!(
+            bad_servo.check().iter().any(|m| m.contains("servo") && m.contains("3")),
+            "{:?}",
+            bad_servo.check()
+        );
     }
 }
 

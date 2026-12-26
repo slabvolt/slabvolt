@@ -1,6 +1,9 @@
 # Runs on every push and pull request (https://github.com/slabvolt/slabvolt/actions).
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 jobs:
   check:
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@ Status: proposed (design only, no code). This note records how accepted open too
 Date: 2026-11-26.
 Related: [`part-creator.md`](part-creator.md) and [`part-creator/sources.md`](part-creator/sources.md); [`parts-availability.md`](parts-availability.md); [`kicad-export.md`](kicad-export.md); [`examples-and-sharing.md`](examples-and-sharing.md); [`model-and-waveform-interop.md`](model-and-waveform-interop.md); [`schematic-layout.md`](schematic-layout.md); [`COMPONENTS.md`](../COMPONENTS.md); [`parts/LICENSE.md`](../../parts/LICENSE.md); [`ROADMAP.md`](../ROADMAP.md).
 
-Slabvolt already has a co-simulation kernel, a growing cited parts library, BOM v1, instruments, and plans for a part creator, KiCad export, availability and shareable packs. The resources below are not a second product. They are how we fill parts faster, hand a design to a board tool, price and order a build, and teach from a running circuit — without taking other people's content into the official library, and without linking copyleft tools into the workspace.
+Slabvolt already has a co-simulation kernel, a growing cited parts library, BOM v1, instruments, and plans for a part creator, KiCad export, availability and shareable packs. The resources below are not a second product. They are how we fill parts faster, hand a design to a board tool, price and order a build, and teach from a running circuit without taking other people's content into the official library, and without linking copyleft tools into the workspace.
 
 ## Contents
 
@@ -94,7 +94,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** The part creator can point at a user-local clone and offer a footprint *name* (and, if the licence of that particular footprint allows, a preview). Official packs still store a name, preferably the official KiCad name, not a copied file.
 
-**Technical integration.** A documented search path in [`part-creator/sources.md`](part-creator/sources.md) and C3. No files from this collection are committed under `parts/` unless a specific footprint's licence is recorded and redistribution is allowed — the default is “do not vendor”.
+**Technical integration.** A documented search path in [`part-creator/sources.md`](part-creator/sources.md) and C3. No files from this collection are committed under `parts/` unless a specific footprint's licence is recorded and redistribution is allowed; the default is "do not vendor".
 
 **Phase / milestone.** P4, with C3.
 
@@ -112,7 +112,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** None directly. Authors follow Slabvolt symbol rules. We do not ship this set as official artwork, even though CC0 would allow reuse, so our symbols stay consistent and cited as our own work.
 
-**Technical integration.** A short “conventions we studied” note in [`part-creator/sources.md`](part-creator/sources.md) and the C2 symbol editor guidance in [`part-creator/ux-and-testing.md`](part-creator/ux-and-testing.md). No files from the set in `parts/`.
+**Technical integration.** A short "conventions we studied" note in [`part-creator/sources.md`](part-creator/sources.md) and the C2 symbol editor guidance in [`part-creator/ux-and-testing.md`](part-creator/ux-and-testing.md). No files from the set in `parts/`.
 
 **Phase / milestone.** P3 (C2), as a reference while the symbol editor is built.
 
@@ -144,11 +144,11 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 ### 2.5 WebPlotDigitizer (curve digitising)
 
-**What it is for us.** An out-of-process, user-run way to digitise a datasheet curve (typical I–V, drop-out versus current, timing versus capacitance) into points the author can use for a verification fixture or a cited `[electrical]` typ/max. Complements Tabula: tables versus plots.
+**What it is for us.** An out-of-process, user-run way to digitise a datasheet curve (typical I-V, drop-out versus current, timing versus capacitance) into points the author can use for a verification fixture or a cited `[electrical]` typ/max. Complements Tabula: tables versus plots.
 
 **User-facing feature.** The C3 fill workflow accepts a CSV or JSON of points the author exported from WebPlotDigitizer, with the figure number in the citation. The creator never silently fits a model to a curve.
 
-**Technical integration.** Same proposal path as Tabula in [`part-creator/sources.md`](part-creator/sources.md) and C3. Optional later: a documented “open this PNG in WebPlotDigitizer” step after a page render (poppler out of process). Do not vendor or link the WebPlotDigitizer application. Do not call Automeris cloud “AI Assist” from Slabvolt.
+**Technical integration.** Same proposal path as Tabula in [`part-creator/sources.md`](part-creator/sources.md) and C3. Optional later: a documented "open this PNG in WebPlotDigitizer" step after a page render (poppler out of process). Do not vendor or link the WebPlotDigitizer application. Do not call Automeris cloud "AI Assist" from Slabvolt.
 
 **Phase / milestone.** P4, with C3 / D3.
 
@@ -158,15 +158,15 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **Acceptance.** A fixture plot (ours, in tests) round-trips as reviewed points with a figure citation. No AGPL source appears in the workspace. No network call to Automeris is made by our crates.
 
-**Effort.** S to accept reviewed point files and cite them; M if we add a guided “render this page, here is how to digitise it” assistant (still user-run).
+**Effort.** S to accept reviewed point files and cite them; M if we add a guided "render this page, here is how to digitise it" assistant (still user-run).
 
 ### 2.6 JLCSearch, and prioritising the path to about 50 parts
 
 **What it is for us.** A planning aid so official library growth in [`COMPONENTS.md`](../COMPONENTS.md) prefers parts that are commonly in stock at LCSC / JLCPCB (and that already have, or can have, a clean MPN, LCSC SKU and datasheet). Two official parts already carry LCSC SKUs. This is not a live availability provider; that remains A2 (LCSC API) and A4 (JLCPCB API).
 
-**User-facing feature.** Contributors see a dated backlog: which target parts to add next, with MPN and LCSC number, and a reminder to re-check stock when authoring. Users of the app benefit because official examples are more likely to be orderable. There is no in-app “JLCSearch” panel required in P3.
+**User-facing feature.** Contributors see a dated backlog: which target parts to add next, with MPN and LCSC number, and a reminder to re-check stock when authoring. Users of the app benefit because official examples are more likely to be orderable. There is no in-app "JLCSearch" panel required in P3.
 
-**Technical integration.** A documented author workflow in [`part-creator/sources.md`](part-creator/sources.md) and a short rule in [`COMPONENTS.md`](../COMPONENTS.md) / [`CONTRIBUTING.md`](../../CONTRIBUTING.md). Optional: an author-local script that queries only what the terms allow and writes a *local* list. If we keep a snapshot in the repo, it lives under docs (not `parts/`), carries a date, and contains identifiers and a popularity or basic/extended class — **not** prices or a live stock count.
+**Technical integration.** A documented author workflow in [`part-creator/sources.md`](part-creator/sources.md) and a short rule in [`COMPONENTS.md`](../COMPONENTS.md) / [`CONTRIBUTING.md`](../../CONTRIBUTING.md). Optional: an author-local script that queries only what the terms allow and writes a *local* list. If we keep a snapshot in the repo, it lives under docs (not `parts/`), carries a date, and contains identifiers and a popularity or basic/extended class, but **not** prices or a live stock count.
 
 **Phase / milestone.** P3 (process and backlog). It should start as soon as we add the next official parts.
 
@@ -182,9 +182,9 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **What it is for us.** Optional variant lookup: a marking on a package (or a photo the author is inspecting) suggests a candidate MPN or manufacturer, which the author then confirms against the datasheet. It is not an automatic identification of a part.
 
-**User-facing feature.** In C2/C3, “look up marking” proposes candidates. The author still types or confirms the MPN, datasheet and variant.
+**User-facing feature.** In C2/C3, "look up marking" proposes candidates. The author still types or confirms the MPN, datasheet and variant.
 
-**Technical integration.** A provider behind the part creator ([`part-creator/sources.md`](part-creator/sources.md)), with the database either user-local or a clearly licensed open dataset. Results attach to a citation or a “proposed, unconfirmed” flag, never as a silent MPN write.
+**Technical integration.** A provider behind the part creator ([`part-creator/sources.md`](part-creator/sources.md)), with the database either user-local or a clearly licensed open dataset. Results attach to a citation or a "proposed, unconfirmed" flag, never as a silent MPN write.
 
 **Phase / milestone.** P4.
 
@@ -198,9 +198,9 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 ### 2.8 Octopart (Nexar) and Findchips
 
-**What it is for us.** Optional dated offer, stock, lifecycle and alternate refresh for a BOM the user already has, in addition to the first-party LCSC, Mouser and DigiKey providers (A2). Nexar (Octopart) is already specified in [`parts-availability.md`](parts-availability.md) §4a and A4. Findchips is the same class of aggregator: useful for a one-off “who stocks this”, not as the default refresh, and only after a terms and API review.
+**What it is for us.** Optional dated offer, stock, lifecycle and alternate refresh for a BOM the user already has, in addition to the first-party LCSC, Mouser and DigiKey providers (A2). Nexar (Octopart) is already specified in [`parts-availability.md`](parts-availability.md) §4a and A4. Findchips is the same class of aggregator: useful for a one-off "who stocks this", not as the default refresh, and only after a terms and API review.
 
-**User-facing feature.** `slabvolt parts refresh` and the in-app “Check availability” already planned (A2, A3, A4): staleness badges, EOL and out-of-stock warnings, never blocking simulation. Snapshot prices in `part.toml` stay lowest-priority, as A1 already says.
+**User-facing feature.** `slabvolt parts refresh` and the in-app "Check availability" already planned (A2, A3, A4): staleness badges, EOL and out-of-stock warnings, never blocking simulation. Snapshot prices in `part.toml` stay lowest-priority, as A1 already says.
 
 **Technical integration.** Host-only `of-suppliers` as designed; user keys in the keychain; `fetched_at` and `Money` in millionths; cache TTLs; no prices in git. Hook A4. Findchips is **not** implemented until access, rate limits and terms are written down in §4a the same way Nexar already is.
 
@@ -210,13 +210,13 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **Licence and terms.** Aggregator terms typically restrict storage, redistribution and display of offers. Follow the availability note: user-local cache, dated facts, no committed prices or stock, evaluation quotas (Nexar is metered per part returned). If Findchips has no official API or forbids this use, it stays a link the user can open, not a provider.
 
-**Acceptance.** Already in the availability note for Nexar: a refresh with the user's key writes dated offers to the cache; `bom check --offline` still works; nothing in git contains prices. Findchips: a terms review recorded, or an explicit “link only” decision.
+**Acceptance.** Already in the availability note for Nexar: a refresh with the user's key writes dated offers to the cache; `bom check --offline` still works; nothing in git contains prices. Findchips: a terms review recorded, or an explicit "link only" decision.
 
 **Effort.** M for Nexar as part of A4; S for a Findchips review (implementation only if the review says yes).
 
 ### 2.9 InvenTree and Part-DB
 
-**What it is for us.** A way to answer “what do I already own?” against a BOM: the user exports (or we read, with permission) their inventory from a local InvenTree or Part-DB instance, and Slabvolt marks BOM lines as in-stock-in-the-lab, short, or untracked.
+**What it is for us.** A way to answer "what do I already own?" against a BOM: the user exports (or we read, with permission) their inventory from a local InvenTree or Part-DB instance, and Slabvolt marks BOM lines as in-stock-in-the-lab, short, or untracked.
 
 **User-facing feature.** `slabvolt bom check --inventory <file>` (and later an in-app import): a column or badge per line, plus a shortfall list. Inventory data never leaves the machine unless the user exports it themselves. Simulation does not depend on it.
 
@@ -226,7 +226,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **Dependencies.** A1; a documented export schema for each tool.
 
-**Licence and terms.** InvenTree is MIT; we may speak its export format freely. Part-DB is copyleft (confirm the exact SPDX at implementation, expected AGPL). We stay clean by using **file exports and, if needed, HTTP to a user-run server** — we do not link Part-DB, vendor it, or ship it. We do not scrape a hosted instance.
+**Licence and terms.** InvenTree is MIT; we may speak its export format freely. Part-DB is copyleft (confirm the exact SPDX at implementation, expected AGPL). We stay clean by using **file exports and, if needed, HTTP to a user-run server**: we do not link Part-DB, vendor it, or ship it. We do not scrape a hosted instance.
 
 **Acceptance.** A fixture inventory file marks known demo BOM lines as owned or short. A pack export still contains no inventory and no tokens. Missing inventory is a warning, not a failed simulation.
 
@@ -244,7 +244,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **Dependencies.** BOM v1 (done). E4 (done). E6 for general symbol art; demos can ship earlier.
 
-**Licence and terms.** InteractiveHtmlBom is MIT, but we will **not** vendor it as a runtime dependency (it is a KiCad plugin). If we later reuse a small MIT helper, we keep the notice. Our HTML and script are AGPL with the rest of the code, or a documented more-permissive exception if we want packs to ship a page others can reuse more easily — open decision in section 6.
+**Licence and terms.** InteractiveHtmlBom is MIT, but we will **not** vendor it as a runtime dependency (it is a KiCad plugin). If we later reuse a small MIT helper, we keep the notice. Our HTML and script are AGPL with the rest of the code, or a documented more-permissive exception if we want packs to ship a page others can reuse more easily (open decision in section 6).
 
 **Acceptance.** Each official demo produces an HTML BOM that lists every placed part with MPN (where present) and the BOM v1 ZAR snapshot, works offline, and highlights the instance when a row is selected. `cargo test` covers the generator from a fixture circuit. No Python/KiCad dependency in CI.
 
@@ -254,11 +254,11 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **What it is for us.** A portable timing-diagram export from logic-analyser and digital-bus captures, so a cited check or a lesson can show a waveform in documentation and in the mdBook without a screenshot.
 
-**User-facing feature.** From the logic analyser (and later UART or bus decodes), “Export WaveDrom” writes JSON the author can paste into docs or render with WaveDrom. Optional: a preview in the app.
+**User-facing feature.** From the logic analyser (and later UART or bus decodes), "Export WaveDrom" writes JSON the author can paste into docs or render with WaveDrom. Optional: a preview in the app.
 
 **Technical integration.** Hook [`model-and-waveform-interop.md`](model-and-waveform-interop.md) and the E5 instrument path (alongside CSV and VCD). A small exporter in `slabvolt-instruments` or the CLI: selected channels, a time window, a clock if the user set one, and a documented subset of the WaveDrom JSON schema. We emit data; we do not need to bundle the renderer in P3 (MIT, so a later preview is allowed with attribution).
 
-**Phase / milestone.** P3, because E5a–E5g are already on `main`.
+**Phase / milestone.** P3, because E5a to E5g are already on `main`.
 
 **Dependencies.** E5 captures; a chosen window of samples.
 
@@ -272,7 +272,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **What it is for us.** A reference and an optional companion for viewing exported KiCad schematics in a browser, including in the P4 web app, without writing a full KiCad viewer ourselves in the first slice.
 
-**User-facing feature.** After `slabvolt-kicad` export, “Open in viewer” can load the `.kicad_sch` in KiCanvas (vendored or clearly attributed) or tell the user how to open it. Slabvolt's own schematic editor remains the place where simulation happens.
+**User-facing feature.** After `slabvolt-kicad` export, "Open in viewer" can load the `.kicad_sch` in KiCanvas (vendored or clearly attributed) or tell the user how to open it. Slabvolt's own schematic editor remains the place where simulation happens.
 
 **Technical integration.** Post-export hook in [`kicad-export.md`](kicad-export.md) and, in P4, the web app. Optional vendor of the MIT viewer with its licence file. Not a dependency of desktop `slabvolt run`.
 
@@ -290,7 +290,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **What it is for us.** A study input for circuits-as-code and for schematic auto-layout ideas, feeding [`schematic-layout.md`](schematic-layout.md) L1/L2. Slabvolt already has a text circuit file (`crates/slabvolt-circuit`, RFC 0003) and a planned deterministic layout.
 
-**User-facing feature.** None from tscircuit itself. Users keep editing `.circuit.toml` (and later the schematic editor). We may, if useful, document a one-way example of how a simple official demo looks as circuits-as-code — in our format, not theirs.
+**User-facing feature.** None from tscircuit itself. Users keep editing `.circuit.toml` (and later the schematic editor). We may, if useful, document a one-way example of how a simple official demo looks as circuits-as-code, in our format, not theirs.
 
 **Technical integration.** Notes and metrics only in the layout design; no dependency, no vendored runtime, no copy of their library of parts.
 
@@ -306,17 +306,17 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 ### 2.14 Rebuild-and-buy starter packs (Kitspace-style)
 
-**What it is for us.** Official examples and user project packs that someone else can open, simulate, and then buy: a Kitspace-style “rebuild this project” path, implemented with our pack format, ZAR BOM, supplier links, and later availability and inventory badges. Optional: a Kitspace-compatible manifest so a user can also publish the same project there, if their licences allow.
+**What it is for us.** Official examples and user project packs that someone else can open, simulate, and then buy: a Kitspace-style "rebuild this project" path, implemented with our pack format, ZAR BOM, supplier links, and later availability and inventory badges. Optional: a Kitspace-compatible manifest so a user can also publish the same project there, if their licences allow.
 
-**User-facing feature.** Each official example has a pack that contains the circuit, firmware or a rebuild pointer, notes, a BOM (CSV and the HTML from §2.10), and buy links or a “check availability” action. Opening the pack is enough to run the circuit offline. Buying is always a click out to a supplier or a file the user uploads, never a silent order.
+**User-facing feature.** Each official example has a pack that contains the circuit, firmware or a rebuild pointer, notes, a BOM (CSV and the HTML from §2.10), and buy links or a "check availability" action. Opening the pack is enough to run the circuit offline. Buying is always a click out to a supplier or a file the user uploads, never a silent order.
 
-**Technical integration.** [`examples-and-sharing.md`](examples-and-sharing.md) pack format (`slabvolt pack` / `unpack`), `crates/slabvolt-bom`, availability A1–A3, and the HTML BOM. Starter packs stay CC-BY-SA-4.0 for text and artwork, AGPL for firmware source we own. Secrets and inventory are never packed. A Kitspace manifest, if added, is generated and optional.
+**Technical integration.** [`examples-and-sharing.md`](examples-and-sharing.md) pack format (`slabvolt pack` / `unpack`), `crates/slabvolt-bom`, availability A1 to A3, and the HTML BOM. Starter packs stay CC-BY-SA-4.0 for text and artwork, AGPL for firmware source we own. Secrets and inventory are never packed. A Kitspace manifest, if added, is generated and optional.
 
 **Phase / milestone.** P3 for packs + ZAR BOM + HTML + documented buy links on official examples (using BOM v1 snapshots, clearly dated). Live refresh and inventory land with A3 and §2.9 in P4.
 
 **Dependencies.** Official example gallery item; BOM v1 (done). E6 for arbitrary user circuits; demos can start now. A3 for live badges.
 
-**Licence and terms.** Our packs are our licences. Kitspace itself is a third-party site with its own terms — we do not upload official packs from CI unless a maintainer later decides to and the terms allow it. We do not copy other people's Kitspace projects into `circuits/`. Supplier links must not scrape or deep-link in a way a site forbids; prefer official product URLs or a cart file the API already allows ([`parts-availability.md`](parts-availability.md)).
+**Licence and terms.** Our packs are our licences. Kitspace itself is a third-party site with its own terms; we do not upload official packs from CI unless a maintainer later decides to and the terms allow it. We do not copy other people's Kitspace projects into `circuits/`. Supplier links must not scrape or deep-link in a way a site forbids; prefer official product URLs or a cart file the API already allows ([`parts-availability.md`](parts-availability.md)).
 
 **Acceptance.** At least five official examples unpack, run, and produce a BOM with MPNs and a dated ZAR total, plus an HTML BOM. A packed project contains no keys. A second machine can open the pack offline and rebuild the firmware from the documented pointer.
 
@@ -328,7 +328,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** Contributors see CI fail if an official demo's export no longer opens or no longer emits the expected BOM fields. Users can optionally run the same config locally after installing KiCad and KiBot.
 
-**Technical integration.** A documented KiBot config and a CI job that starts from `slabvolt` export, then runs KiBot as an external tool (same pattern as `scripts/gen-ngspice-golden.sh`). Not a crate dependency. Hook [`kicad-export.md`](kicad-export.md) and the fabrication “explore” item.
+**Technical integration.** A documented KiBot config and a CI job that starts from `slabvolt` export, then runs KiBot as an external tool (same pattern as `scripts/gen-ngspice-golden.sh`). Not a crate dependency. Hook [`kicad-export.md`](kicad-export.md) and the fabrication "explore" item.
 
 **Phase / milestone.** P3 once `slabvolt-kicad` can emit a schematic; broaden in P4.
 
@@ -342,13 +342,13 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 ### 2.16 Lessons In Electric Circuits, and an interactive-textbook style
 
-**What it is for us.** Open teaching text we can *link* and, where the licence clearly allows, quote with attribution, plus a style for official lessons that are executable: a short page, a packed circuit, a WaveDrom or scope view, and a cited check. “Ultimate Electronics–style” here means interactive, running examples — we do not copy that work.
+**What it is for us.** Open teaching text we can *link* and, where the licence clearly allows, quote with attribution, plus a style for official lessons that are executable: a short page, a packed circuit, a WaveDrom or scope view, and a cited check. "Ultimate Electronics-style" here means interactive, running examples; we do not copy that work.
 
 **User-facing feature.** In P6 (and as short notes beside P3 official examples), lessons in the mdBook that open a pack and show what to measure. Volume links to Lessons In Electric Circuits where a topic is already explained well.
 
 **Technical integration.** [`examples-and-sharing.md`](examples-and-sharing.md), the mdBook under `docs/src/`, cited checks, WaveDrom exports, and later the part-authoring guide (C5). No wholesale import of a textbook into the repo.
 
-**Phase / milestone.** P3: each official example already has a clear write-up (already planned). P6: a fuller lessons path in “complete documentation”.
+**Phase / milestone.** P3: each official example already has a clear write-up (already planned). P6: a fuller lessons path in "complete documentation".
 
 **Dependencies.** Official examples; checks; preferably WaveDrom.
 
@@ -387,11 +387,11 @@ Build in this order. Earlier items unblock later ones or are cheap process wins.
 | 3 | Interactive HTML BOM and starter-pack rebuild-and-buy (§2.10, §2.14) | P3 | M | This is the first user-visible close of the loop: a demo you can run, pack, and take a bill to the supplier with. BOM v1 and E4 are already on `main`. |
 | 4 | WaveDrom export from E5 captures (§2.11) | P3 | S | Instruments are already on `main`. Small, and it feeds lessons and cited timing checks. |
 | 5 | Tabula + WebPlotDigitizer in the C3 / D3 fill workflow (§2.4, §2.5) | P4 (workflow text in P3) | M | Raises the quality of the 50 parts; blocked on C3/D3 for the in-app proposals. |
-| 6 | Availability A1–A3, then A4 Nexar; Findchips only after review (§2.8) | P3 A1–A3; P4 A4 | already planned (M–L) | Live, dated prices and lifecycle are what make the rebuild-and-buy path honest. |
+| 6 | Availability A1 to A3, then A4 Nexar; Findchips only after review (§2.8) | P3 A1 to A3; P4 A4 | already planned (M to L) | Live, dated prices and lifecycle are what make the rebuild-and-buy path honest. |
 | 7 | KiBot CI round-trip (§2.15) | P3 once export exists | M | Guards the handoff. |
 | 8 | InvenTree / Part-DB inventory check (§2.9) | P4 | M | Natural extension of `bom check` after A1. |
-| 9 | KiCanvas companion (§2.12) | P4 | S–M | Useful once there is an export to view. |
-| 10 | SMD marking lookup (§2.7) | P4 | S–M | Nice for variant hunting; needs a clean dataset first. |
+| 9 | KiCanvas companion (§2.12) | P4 | S to M | Useful once there is an export to view. |
+| 10 | SMD marking lookup (§2.7) | P4 | S to M | Nice for variant hunting; needs a clean dataset first. |
 | 11 | `kitspace/kicad_footprints` as a secondary, user-local lookup (§2.2) | P4 | S | After official KiCad names are the default. |
 | 12 | Inkscape Electric Symbols as C2 reference (§2.3) | P3 (docs) | S | Parallel with the symbol editor; no code dependency. |
 | 13 | tscircuit study feeding L2 (§2.13) | P3 (study) | S | Already compatible with the layout note; no ship. |
@@ -422,7 +422,7 @@ These need a maintainer call before the relevant slice is implemented. They do n
 2. **Repo snapshot of the parts backlog.** May we keep a dated, price-free list of target MPNs and LCSC numbers under `docs/` (not `parts/`), or should that list stay author-local?
 3. **Exact KiCad application and official-library revision to pin** (also still open in the part-creator decisions and [`kicad-export.md`](kicad-export.md)).
 4. **Which SMD marking dataset**, if any, has a licence we are willing to ship or to document as a user-supplied file only.
-5. **Findchips:** terms and API review, or “link only”.
+5. **Findchips:** terms and API review, or "link only".
 6. **Interactive HTML BOM licence for the generated page:** keep AGPL with the app, or grant a more permissive licence on the generated HTML so a pack is easy to host. Recommendation: AGPL for the generator, and treat the generated HTML as the user's output (they can ship it with their project).
 7. **Whether official examples ever ship a Kitspace-compatible manifest**, and whether CI may publish them to any third-party gallery (recommendation: generate an optional manifest; do not publish from CI unless later agreed).
 8. **Lessons In Electric Circuits:** record the exact Creative Commons version and required attribution, then decide link-only versus short excerpts.

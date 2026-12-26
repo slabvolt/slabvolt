@@ -16,7 +16,7 @@ These are release aims, not a promise that every checklist row below will be don
 
 The WASM SDK stays in P6. Official parts are the path to 50 in P3. Prefer a smaller set of well-cited, tested, orderable parts over a large set of unsourced symbols. When choosing the next official part, prefer a commonly stocked LCSC/JLC (or otherwise clearly orderable) MPN, and re-check stock at authoring time; the process is in [`design/ecosystem-integrations.md`](design/ecosystem-integrations.md) §2.6 and [`design/part-creator/sources.md`](design/part-creator/sources.md).
 
-Status: 26 November 2026 (Africa/Johannesburg), checked against `main` after the NE555 macromodel (#99). Earlier checkpoints: ADC, LEDC and potentiometer (#24); UART0 RX (#25, #30); the engine plan (#43); green and blue 0603 LEDs (#52); the PSU return and averaging fix (#54); E2/E3 (`bench.psu`, `espressif.esp32-c3`); E4 circuit files; E5 instruments. Checkboxes and "already in the library" notes were taken from the tree, not from plans. The part creator that should grow this list is specified in [`design/part-creator.md`](design/part-creator.md).
+Status: 24 December 2026 (Africa/Johannesburg), checked against the `parts/` tree on `main`. Earlier status: 26 November 2026, after the NE555 macromodel (#99). Earlier checkpoints: ADC, LEDC and potentiometer (#24); UART0 RX (#25, #30); the engine plan (#43); green and blue 0603 LEDs (#52); the PSU return and averaging fix (#54); E2/E3 (`bench.psu`, `espressif.esp32-c3`); E4 circuit files; E5 instruments. Checkboxes and "already in the library" notes were taken from the tree, not from plans. The part creator that should grow this list is specified in [`design/part-creator.md`](design/part-creator.md).
 
 ## How to read the list
 
@@ -24,7 +24,7 @@ Status: 26 November 2026 (Africa/Johannesburg), checked against `main` after the
 - `[ ]` means there is no library part yet. The analog solver may already know the device class (for example diodes, inductors, MOSFETs); that is noted, but it is not the same as a placed, orderable part.
 - **Modelling level:** analog SPICE-style, a digital or protocol model, or both (a mixed part: supply or power pins in the analog solver, bus pins in a digital model).
 - **Interface:** the SoC or circuit hook the part needs (GPIO, ADC, PWM/LEDC, I2C, SPI, UART, 1-Wire, RMT, or passive/power only).
-- **Priority:** checklist tiers, *not* the roadmap phases P0–P6.
+- **Priority:** checklist tiers, *not* the roadmap phases P0 to P6.
   - **P1** essential: needed for a first useful board (passives, power, LED, button, potentiometer) and the MVP demo in the roadmap (blink, button interrupt, potentiometer to ADC, LED dimming).
   - **P2** common: typical maker projects once I2C, SPI, RMT and electromechanical models exist.
   - **P3** nice-to-have: useful, but narrower or blocked on later chips and peripherals.
@@ -32,7 +32,7 @@ Status: 26 November 2026 (Africa/Johannesburg), checked against `main` after the
 
 ## Already in the library
 
-Twelve circuit parts with an `[analog]` section, plus the ESP32-C3 and the bench PSU (Rust models, no `[analog]` bridge kind) and four instrument profiles under `parts/instruments/`. The I²C parts (`rust:bme280`, `rust:bme280-lga`, `rust:24lc02b`) are Rust models in `slabvolt_components::i2c`.
+The tree has 30 `part.toml` files: 26 circuit parts with an `[analog]` section, plus the ESP32-C3, the bench PSU, the 24LC02B and the bare BME280 LGA (Rust models, no `[analog]` bridge kind), and four instrument profiles under `parts/instruments/`. The I²C parts (`rust:bme280`, `rust:bme280-lga`, `rust:24lc02b`) are Rust models in `slabvolt_components::i2c`.
 
 | Part id | Folder | What the model does |
 |---|---|---|
@@ -43,15 +43,19 @@ Twelve circuit parts with an `[analog]` section, plus the ESP32-C3 and the bench
 | `generic.led-green-0603` | `parts/leds/green-0603` | Green 0603 LED (APT1608SGC), typical 2.2 V at 20 mA |
 | `generic.led-blue-0603` | `parts/leds/blue-0603` | Blue 0603 LED (APT1608QBC/D), typical 3.3 V at 20 mA |
 | `generic.npn-small-signal` | `parts/discretes/npn-small-signal` | MMBT3904-class Gummel-Poon NPN (Slabvolt parameters, not a vendor model) |
+| `onsemi.1n4148` | `parts/discretes/1n4148` | 1N4148 small-signal switching diode (Shockley diode fitted to the typical forward curve in onsemi 1N914/D) |
 | `onsemi.2n3904` | `parts/discretes/2n3904` | 2N3904 NPN, Gummel-Poon fit to onsemi 2N3904/D |
 | `onsemi.p2n2222a` | `parts/discretes/p2n2222a` | P2N2222A NPN, Gummel-Poon fit to onsemi P2N2222A/D |
 | `onsemi.bc547b` | `parts/discretes/bc547b` | BC547B NPN, Gummel-Poon fit to onsemi BC546/D |
+| `onsemi.2n7002` | `parts/discretes/2n7002` | 2N7002 N-channel MOSFET, level 3 fit to onsemi NDS7002A/D, with body diode and nonlinear Cgd |
 | `ti.sn74hc04n` | `parts/logic/sn74hc04` | SN74HC04N hex inverter, behavioural CMOS fit to TI SCLS078H |
 | `ti.sn74hc00n` | `parts/logic/sn74hc00` | SN74HC00N quad 2-input NAND, fit to TI SCLS181H |
 | `ti.sn74hc14n` | `parts/logic/sn74hc14` | SN74HC14N hex Schmitt inverter, fit to TI SCLS085L |
 | `ti.sn74hc595n` | `parts/logic/sn74hc595` | SN74HC595N shift register with 3-state latches, register engine plus CMOS outputs fit to TI SCLS041J |
 | `ti.l293dne` | `parts/drivers/l293d` | L293DNE quadruple half-H driver with clamp diodes, fitted to TI SLRS008D |
+| `toshiba.tb6612fng` | `parts/drivers/tb6612fng` | TB6612FNG dual DC-motor driver, mixed-signal model (control logic plus DMOS half bridges) fitted to the Toshiba datasheet |
 | `mabuchi.fa-130ra-2270` | `parts/motors/mabuchi-fa-130ra` | FA-130RA-2270 brushed DC motor, 1.5 V, fitted to the Mabuchi performance table |
+| `vishay.bpw34` | `parts/optoelectronic/photodiode-bpw34` | BPW34 PIN photodiode (diode plus photocurrent from irradiance, wavelength and angle) |
 | `ams.ams1117-3.3` | `parts/regulators/ams1117` | AMS1117-3.3 1 A LDO macromodel (`ams1117.lib`), checked against the datasheet and ngspice |
 | `torex.xc6206p332mr` | `parts/regulators/torex-xc6206` | XC6206P332MR 3.3 V 200 mA LDO macromodel (`xc6206.lib`), checked against Torex ETR03005-008b: 1 µA supply current, dropout, foldback limit |
 | `ti.ne555` | `parts/timers/ne555` | NE555 timer macromodel (`ne555.lib`), checked against TI SLFS022K |
@@ -88,134 +92,132 @@ Taken from `slabvolt-analog`, `slabvolt-components`, `slabvolt-soc-esp32c3` and 
 
 **Engine plan.** Under [`design/engine-components.md`](design/engine-components.md) every part here is a component on one engine API (E2 and E3 in P2, done; E4 done and E5 nearly done in P3; E6, #50, still open): its `part.toml` declares all pins, including supply and ground pins (no hidden connections to ground), names a registered model, and later gains a `[symbol]` and a `bom` flag. The bench supply (`bench.psu`, E2) and the ESP32-C3 (`espressif.esp32-c3`, E3) are on `main`; the bench supply is bench equipment and stays out of the BOM. Instrument profiles live under `parts/instruments/` (E5f, E5g).
 
----
 
 ## Passives
 
-- [x] **Chip resistor** (`generic.resistor`) — Analog SPICE-style (R, tolerance, tempco); passive. P1. Already used as the LED series resistor; the same part covers pull-ups. No new peripheral needed.
-- [x] **Ceramic chip capacitor, X5R/X7R MLCC** (`generic.capacitor-mlcc`) — Analog (C with ESR/ESL); passive. P1. DC-bias derating is documented as not modelled. No new peripheral needed.
-- [x] **Tantalum chip capacitor** (`generic.capacitor-tantalum`) — Analog (22 µF 16 V with ESR); passive. P1. Present because the AMS1117 datasheet asks for it on the output. No new peripheral needed.
-- [ ] **Aluminium electrolytic capacitor** — Analog (C with higher ESR/ESL and polarity); passive. P2. The capacitor kind already exists; this would be a new library part. No new peripheral needed.
-- [ ] **Inductor or ferrite bead** — Analog (L with `rser`); passive. P2. The parts bridge already has an `inductor` kind, but there is no `part.toml`. No new peripheral needed.
-- [ ] **Crystal or ceramic resonator** (for example 40 MHz, 32.768 kHz) — Analog (load capacitors plus a resonator model) or a board-level assumption; passive. P2. The C3 model already has an internal CPU clock (XTAL or PLL); a placed crystal is for completeness and for classic ESP32 boards, not for C3 blinky.
+- [x] **Chip resistor** (`generic.resistor`): Analog SPICE-style (R, tolerance, tempco); passive. P1. Already used as the LED series resistor; the same part covers pull-ups. No new peripheral needed.
+- [x] **Ceramic chip capacitor, X5R/X7R MLCC** (`generic.capacitor-mlcc`): Analog (C with ESR/ESL); passive. P1. DC-bias derating is documented as not modelled. No new peripheral needed.
+- [x] **Tantalum chip capacitor** (`generic.capacitor-tantalum`): Analog (22 µF 16 V with ESR); passive. P1. Present because the AMS1117 datasheet asks for it on the output. No new peripheral needed.
+- [ ] **Aluminium electrolytic capacitor**: Analog (C with higher ESR/ESL and polarity); passive. P2. The capacitor kind already exists; this would be a new library part. No new peripheral needed.
+- [ ] **Inductor or ferrite bead**: Analog (L with `rser`); passive. P2. The parts bridge already has an `inductor` kind, but there is no `part.toml`. No new peripheral needed.
+- [ ] **Crystal or ceramic resonator** (for example 40 MHz, 32.768 kHz): Analog (load capacitors plus a resonator model) or a board-level assumption; passive. P2. The C3 model already has an internal CPU clock (XTAL or PLL); a placed crystal is for completeness and for classic ESP32 boards, not for C3 blinky.
 
 ## Semiconductors
 
 LEDs are listed under [Output](#output).
 
-- [ ] **Small-signal diode** (1N4148 / SOD-123 class) — Analog (Shockley diode); passive. P1. The bridge already has a `diode` kind; no library part yet. No new peripheral needed.
-- [ ] **Rectifier diode** (1N400x class) — Analog; passive. P2. Same `diode` kind, different ratings. No new peripheral needed.
-- [ ] **Schottky diode** (SS14 / BAT54 class) — Analog; passive. P2. Common on power inputs and reverse-protection. No new peripheral needed.
-- [ ] **Zener diode** (3.3 V and 5.1 V class) — Analog (diode with breakdown); passive. P2. The solver already models `BV`/`IBV`. No new peripheral needed.
-- [x] **Small-signal NPN** (`generic.npn-small-signal`, MMBT3904 class) — Analog (Gummel-Poon); GPIO to the base through a resistor. P1. Already used as an LED/relay switch on the MVP board. Firmware hook is GPIO output, which is modelled. Datasheet-fitted NPNs: `onsemi.2n3904`, `onsemi.p2n2222a` and `onsemi.bc547b` (hFE against current and temperature, VBE(on), saturation, fT, capacitances and storage time; `slabvolt-components/tests/bjt_datasheet.rs`).
-- [ ] **Small-signal PNP** (MMBT3906 class) — Analog; GPIO. P2. The bridge already has a `pnp` kind; no library part yet. No new SoC peripheral needed.
-- [x] **N-channel MOSFET** (2N7002 / AO3400 class) — Analog; GPIO. P1. `onsemi.2n7002` (`parts/discretes/2n7002`): the `nmos` bridge kind on the level 3 model with a body diode and a nonlinear gate-drain capacitance, fit to onsemi NDS7002A/D (Rds(on), threshold, output, transfer and capacitance curves) (`slabvolt-components/tests/n7002_datasheet.rs`). An AO3400 class part is still to do.
-- [ ] **P-channel MOSFET** (high-side load switch, AO3401 class) — Analog; GPIO. P2. The `pmos` bridge kind exists; the part needs a datasheet fit.
-- [ ] **Power MOSFET** (logic-level, for motors and heavier loads) — Analog; GPIO or PWM/LEDC. P2. The MOSFET parts kind exists (`nmos`); needs a part and, for heat, the thermal model. PWM drive can use LEDC.
+- [x] **Small-signal diode** (1N4148 / SOD-123 class): Analog (Shockley diode); passive. P1. `onsemi.1n4148` (`parts/discretes/1n4148`, `rust:diode`), fitted to the typical forward curve in onsemi 1N914/D and used in the NE555 PWM dimmer demo. No new peripheral needed.
+- [ ] **Rectifier diode** (1N400x class): Analog; passive. P2. Same `diode` kind, different ratings. No new peripheral needed.
+- [ ] **Schottky diode** (SS14 / BAT54 class): Analog; passive. P2. Common on power inputs and reverse-protection. No new peripheral needed.
+- [ ] **Zener diode** (3.3 V and 5.1 V class): Analog (diode with breakdown); passive. P2. The solver already models `BV`/`IBV`. No new peripheral needed.
+- [x] **Small-signal NPN** (`generic.npn-small-signal`, MMBT3904 class): Analog (Gummel-Poon); GPIO to the base through a resistor. P1. Already used as an LED/relay switch on the MVP board. Firmware hook is GPIO output, which is modelled. Datasheet-fitted NPNs: `onsemi.2n3904`, `onsemi.p2n2222a` and `onsemi.bc547b` (hFE against current and temperature, VBE(on), saturation, fT, capacitances and storage time; `slabvolt-components/tests/bjt_datasheet.rs`).
+- [ ] **Small-signal PNP** (MMBT3906 class): Analog; GPIO. P2. The bridge already has a `pnp` kind; no library part yet. No new SoC peripheral needed.
+- [x] **N-channel MOSFET** (2N7002 / AO3400 class): Analog; GPIO. P1. `onsemi.2n7002` (`parts/discretes/2n7002`): the `nmos` bridge kind on the level 3 model with a body diode and a nonlinear gate-drain capacitance, fit to onsemi NDS7002A/D (Rds(on), threshold, output, transfer and capacitance curves) (`slabvolt-components/tests/n7002_datasheet.rs`). An AO3400 class part is still to do.
+- [ ] **P-channel MOSFET** (high-side load switch, AO3401 class): Analog; GPIO. P2. The `pmos` bridge kind exists; the part needs a datasheet fit.
+- [ ] **Power MOSFET** (logic-level, for motors and heavier loads): Analog; GPIO or PWM/LEDC. P2. The MOSFET parts kind exists (`nmos`); needs a part and, for heat, the thermal model. PWM drive can use LEDC.
 
 ## Power
 
-- [ ] **USB 5 V source** — Analog (voltage source with some series resistance); power. P1. The MVP board test already injects a `VUSB` PWL 5 V stimulus in SPICE; it is not a library part. Planned as an energy part in roadmap phase P4. No SoC peripheral needed.
-- [ ] **Li-ion / LiPo cell** (state of charge and internal resistance) — Analog; power. P2. Named in the roadmap for phase P4, with a power profiler. No SoC peripheral needed.
-- [ ] **Coin cell** (CR2032 class) — Analog; power. P3. Also a phase P4 energy part.
-- [x] **AMS1117-3.3 1 A LDO** (`ams.ams1117-3.3`) — Analog SPICE macromodel (`subckt`); power. P1. Dropout, quiescent current, line/load regulation, current limit, ripple rejection and a thermal network are modelled and checked against the datasheet and ngspice.
-- [ ] **Other common 3.3 V LDOs** (for example AP2112, fixed 1117 variants) — Analog macromodel or `subckt`; power. P2. Same path as the AMS1117 part. No new peripheral needed.
-- [ ] **Buck module** (MP1584 / LM2596 class) — Analog macromodel or functional voltage source plus ripple; power. P2. A full switching model is heavy; a datasheet-checked macromodel is enough for most firmware work. No new peripheral needed.
-- [ ] **Boost module** (MT3608 class) — Analog macromodel; power. P3. Same modelling approach as the buck module.
-- [ ] **Li-ion charger module** (TP4056 class) — Both (analog charge current and a simple charge-state model); power / GPIO status pins. P3. Depends on a battery model to be useful.
+- [ ] **USB 5 V source**: Analog (voltage source with some series resistance); power. P1. The MVP board test already injects a `VUSB` PWL 5 V stimulus in SPICE; it is not a library part. Planned as an energy part in roadmap phase P4. No SoC peripheral needed.
+- [ ] **Li-ion / LiPo cell** (state of charge and internal resistance): Analog; power. P2. Named in the roadmap for phase P4, with a power profiler. No SoC peripheral needed.
+- [ ] **Coin cell** (CR2032 class): Analog; power. P3. Also a phase P4 energy part.
+- [x] **AMS1117-3.3 1 A LDO** (`ams.ams1117-3.3`): Analog SPICE macromodel (`subckt`); power. P1. Dropout, quiescent current, line/load regulation, current limit, ripple rejection and a thermal network are modelled and checked against the datasheet and ngspice.
+- [ ] **Other common 3.3 V LDOs** (for example AP2112, fixed 1117 variants): Analog macromodel or `subckt`; power. P2. Same path as the AMS1117 part. No new peripheral needed.
+- [ ] **Buck module** (MP1584 / LM2596 class): Analog macromodel or functional voltage source plus ripple; power. P2. A full switching model is heavy; a datasheet-checked macromodel is enough for most firmware work. No new peripheral needed.
+- [ ] **Boost module** (MT3608 class): Analog macromodel; power. P3. Same modelling approach as the buck module.
+- [ ] **Li-ion charger module** (TP4056 class): Both (analog charge current and a simple charge-state model); power / GPIO status pins. P3. Depends on a battery model to be useful.
 
 ## Switches and input devices
 
-- [x] **Tactile push-button** (`generic.pushbutton`) — Analog (ideal switch, `switch` kind) with the GPIO's internal or an external pull-up; GPIO. P1. Read by esp-hal firmware, polled and on a GPIO interrupt, with contact bounce driven as press/release events (`firmware/esp32c3-esp-hal-button`). Bounce is not generated by the part itself (the switch is still `ron`/`roff`); the live bench and the firmware tests share a seeded, toggleable script (`slabvolt_components::bounce`, default on, seed 0 is the canonical train). Contact resistance does not vary.
-- [ ] **Slide switch** — Analog switch; GPIO. P2. Can reuse the `switch` kind (SPDT needs two switches or a `subckt`); GPIO inputs now exist.
-- [ ] **DIP switch** — Analog switches; GPIO. P3. One `switch` per position; GPIO inputs now exist.
-- [x] **Potentiometer** (`bourns.ptv09a-b103`, 10 kΩ linear, 9 mm) — Analog (`potentiometer` kind: two resistors split at the wiper; placement `position`, turned at run time with `BuiltBoard::pot_params`); ADC. P1. Read through the C3 ADC by esp-hal firmware that dims an LED (`firmware/esp32c3-esp-hal-adc-pwm`). Linear taper only; end (residual) resistance, wiper noise and the taper's shape error are not modelled. The desktop dimmer demo turns it at run time with a slider.
-- [ ] **Rotary encoder** (incremental, with or without a switch) — Digital quadrature on two GPIOs, plus analog contact bounce if desired; GPIO. P2. GPIO inputs and edge interrupts now exist; needs a quadrature model that turns rotation into contact events.
-- [ ] **Matrix keypad** (4×4 class) — Digital scan (row drive, column sense) with analog optionally for bounce and ghosting; GPIO. P3. GPIO inputs now exist; 16 `switch` devices in a matrix would model it.
+- [x] **Tactile push-button** (`generic.pushbutton`): Analog (ideal switch, `switch` kind) with the GPIO's internal or an external pull-up; GPIO. P1. Read by esp-hal firmware, polled and on a GPIO interrupt, with contact bounce driven as press/release events (`firmware/esp32c3-esp-hal-button`). Bounce is not generated by the part itself (the switch is still `ron`/`roff`); the live bench and the firmware tests share a seeded, toggleable script (`slabvolt_components::bounce`, default on, seed 0 is the canonical train). Contact resistance does not vary.
+- [ ] **Slide switch**: Analog switch; GPIO. P2. Can reuse the `switch` kind (SPDT needs two switches or a `subckt`); GPIO inputs now exist.
+- [ ] **DIP switch**: Analog switches; GPIO. P3. One `switch` per position; GPIO inputs now exist.
+- [x] **Potentiometer** (`bourns.ptv09a-b103`, 10 kΩ linear, 9 mm): Analog (`potentiometer` kind: two resistors split at the wiper; placement `position`, turned at run time with `BuiltBoard::pot_params`); ADC. P1. Read through the C3 ADC by esp-hal firmware that dims an LED (`firmware/esp32c3-esp-hal-adc-pwm`). Linear taper only; end (residual) resistance, wiper noise and the taper's shape error are not modelled. The desktop dimmer demo turns it at run time with a slider.
+- [ ] **Rotary encoder** (incremental, with or without a switch): Digital quadrature on two GPIOs, plus analog contact bounce if desired; GPIO. P2. GPIO inputs and edge interrupts now exist; needs a quadrature model that turns rotation into contact events.
+- [ ] **Matrix keypad** (4×4 class): Digital scan (row drive, column sense) with analog optionally for bounce and ghosting; GPIO. P3. GPIO inputs now exist; 16 `switch` devices in a matrix would model it.
 
 ## Output
 
-- [x] **Red 0603 LED** (`generic.led-red-0603`) — Analog (LED Shockley model with `popt()` / `bright()` probes); GPIO. P1. Already co-simulated with a 330 Ω series resistor on GPIO8 in the blinky tests and the desktop demo. Dimmed and faded through LEDC PWM by esp-hal firmware (`firmware/esp32c3-esp-hal-adc-pwm`).
-- [x] **Green and blue 0603 LEDs** (`generic.led-green-0603`, `generic.led-blue-0603`) — Analog, same `led` kind; GPIO. P2. Kingbright APT1608SGC / APT1608QBC/D; datasheet Vf at 20 mA checked in the bridge tests. Remaining colours and through-hole sizes still open.
-- [ ] **Other LED colours and sizes** (yellow, white; 3 mm / 5 mm through-hole) — Analog, same `led` kind with different Vf and wavelength; GPIO. P2. No new peripheral needed for on/off; PWM dimming can use LEDC.
-- [ ] **Discrete RGB LED** (common cathode or anode) — Analog, three LED devices; GPIO or PWM/LEDC. P2. Full colour mixing can use three LEDC channels.
-- [ ] **Addressable RGB LED, WS2812 / NeoPixel class** — Digital protocol model (and analog supply current if possible); RMT (or very tight GPIO timing). P2. Blocked on RMT, which is a phase P3 peripheral. A bit-banged GPIO path is not realistic until output timing is much tighter than today.
-- [ ] **7-segment display** (single or four-digit, raw or TM1637 class) — Digital (segment map) plus analog LED loads; GPIO or I2C, sometimes a protocol chip. P2. A raw display needs GPIO outputs (modelled) and usually a driver or many pins; TM1637 needs a two-wire protocol on GPIO. An I2C backpack needs I2C (not modelled).
-- [ ] **Buzzer** (active on/off, or passive driven by a square wave) — Analog (simple load, optional sound probe); GPIO or PWM/LEDC. P2. An active buzzer can already be driven from a GPIO output. A passive buzzer can be driven by LEDC (or timed GPIO); it still needs a part.
-- [ ] **Relay** (coil and contacts) — Analog (coil inductance and contact switch) plus GPIO drive, often through the NPN already in the library; GPIO. P2. Named in the roadmap under phase P3 electromechanical parts. The parts bridge has no switch kind yet; contacts can use a `subckt` or a new kind on top of the solver's `S`/`W` switches. Firmware only needs GPIO output.
+- [x] **Red 0603 LED** (`generic.led-red-0603`): Analog (LED Shockley model with `popt()` / `bright()` probes); GPIO. P1. Already co-simulated with a 330 Ω series resistor on GPIO8 in the blinky tests and the desktop demo. Dimmed and faded through LEDC PWM by esp-hal firmware (`firmware/esp32c3-esp-hal-adc-pwm`).
+- [x] **Green and blue 0603 LEDs** (`generic.led-green-0603`, `generic.led-blue-0603`): Analog, same `led` kind; GPIO. P2. Kingbright APT1608SGC / APT1608QBC/D; datasheet Vf at 20 mA checked in the bridge tests. Remaining colours and through-hole sizes still open.
+- [ ] **Other LED colours and sizes** (yellow, white; 3 mm / 5 mm through-hole): Analog, same `led` kind with different Vf and wavelength; GPIO. P2. No new peripheral needed for on/off; PWM dimming can use LEDC.
+- [ ] **Discrete RGB LED** (common cathode or anode): Analog, three LED devices; GPIO or PWM/LEDC. P2. Full colour mixing can use three LEDC channels.
+- [ ] **Addressable RGB LED, WS2812 / NeoPixel class**: Digital protocol model (and analog supply current if possible); RMT (or very tight GPIO timing). P2. Blocked on RMT, which is a phase P3 peripheral. A bit-banged GPIO path is not realistic until output timing is much tighter than today.
+- [ ] **7-segment display** (single or four-digit, raw or TM1637 class): Digital (segment map) plus analog LED loads; GPIO or I2C, sometimes a protocol chip. P2. A raw display needs GPIO outputs (modelled) and usually a driver or many pins; TM1637 needs a two-wire protocol on GPIO. An I2C backpack needs I2C (not modelled).
+- [ ] **Buzzer** (active on/off, or passive driven by a square wave): Analog (simple load, optional sound probe); GPIO or PWM/LEDC. P2. An active buzzer can already be driven from a GPIO output. A passive buzzer can be driven by LEDC (or timed GPIO); it still needs a part.
+- [ ] **Relay** (coil and contacts): Analog (coil inductance and contact switch) plus GPIO drive, often through the NPN already in the library; GPIO. P2. Named in the roadmap under phase P3 electromechanical parts. The parts bridge has no switch kind yet; contacts can use a `subckt` or a new kind on top of the solver's `S`/`W` switches. Firmware only needs GPIO output.
 
 ## Motors and drivers
 
 Electromechanical models (DC motor with back-EMF and inertia, servo) are listed on the roadmap for phase P3.
 
-- [ ] **DC motor** — Analog (back-EMF, inertia, stall current); PWM/LEDC or GPIO through a driver. P2. Blocked on an electromechanical model; LEDC can provide speed-control PWM.
-- [ ] **Hobby servo** (SG90 class) — Both (pulse-width protocol plus an analog or kinematic shaft); PWM/LEDC (50 Hz, ~1–2 ms pulse). P2. LEDC can produce the pulses (14-bit at 50 Hz); blocked on the servo model.
-- [ ] **Stepper motor** (28BYJ-48 or NEMA 17 class) — Both (phase currents and steps); GPIO or a step/dir driver. P3. Blocked on a stepper model; GPIO outputs exist for direct-drive coils through a driver.
-- [ ] **H-bridge, L298N class** — Analog (or a mixed functional model of the two half-bridges); GPIO / PWM/LEDC. P2. Needs the motor model to be interesting; LEDC can drive the PWM enable inputs.
-- [ ] **H-bridge, DRV8833 class** — Analog or mixed; GPIO / PWM/LEDC. P2. Same dependencies as the L298N, at lower voltage and current.
-- [ ] **Stepper driver, A4988 / DRV8825 class** — Digital step/dir/enable plus analog coil current; GPIO (and PWM if used). P3. Fault/home pins can use GPIO inputs; blocked on a stepper model. Step pulses can use GPIO outputs once timing is good enough; a dedicated PWM/LEDC path would help.
+- [x] **DC motor**: Analog (back-EMF, inertia, stall current); PWM/LEDC or GPIO through a driver. P2. `mabuchi.fa-130ra-2270` (`parts/motors/mabuchi-fa-130ra`, `rust:dc-motor`), fitted to the Mabuchi performance table; LEDC can provide speed-control PWM.
+- [ ] **Hobby servo** (SG90 class): Both (pulse-width protocol plus an analog or kinematic shaft); PWM/LEDC (50 Hz, ~1 to 2 ms pulse). P2. LEDC can produce the pulses (14-bit at 50 Hz); blocked on the servo model.
+- [ ] **Stepper motor** (28BYJ-48 or NEMA 17 class): Both (phase currents and steps); GPIO or a step/dir driver. P3. Blocked on a stepper model; GPIO outputs exist for direct-drive coils through a driver.
+- [ ] **H-bridge, L298N class**: Analog (or a mixed functional model of the two half-bridges); GPIO / PWM/LEDC. P2. No L298N part yet; the library has `ti.l293dne` (`parts/drivers/l293d`) and `toshiba.tb6612fng` (`parts/drivers/tb6612fng`), both dual drivers. Needs the motor model to be interesting; LEDC can drive the PWM enable inputs.
+- [ ] **H-bridge, DRV8833 class**: Analog or mixed; GPIO / PWM/LEDC. P2. Same dependencies as the L298N, at lower voltage and current.
+- [ ] **Stepper driver, A4988 / DRV8825 class**: Digital step/dir/enable plus analog coil current; GPIO (and PWM if used). P3. Fault/home pins can use GPIO inputs; blocked on a stepper model. Step pulses can use GPIO outputs once timing is good enough; a dedicated PWM/LEDC path would help.
 
 ## Sensors
 
-- [ ] **DHT11** — Digital protocol (single-wire, not 1-Wire) plus a supply load; GPIO. P2. GPIO inputs (open drain with pull-up) now exist; needs a protocol model with honest bit timing so the start pulse and the data bits can be sampled.
-- [ ] **DHT22 / AM2302** — Digital protocol, same interface as the DHT11; GPIO. P2. Same protocol-model and timing dependency.
-- [ ] **DS18B20** — Digital protocol (1-Wire) plus a supply load; 1-Wire on GPIO, sometimes parasitic power. P2. Open drain, pulls and GPIO inputs now exist; needs a 1-Wire device model with its slot timing. There is no 1-Wire peripheral to wait for; this is bit-banged.
-- [x] **BME280** (`bosch.bme280`, GY-BME280 breakout; `bosch.bme280-lga`, bare LGA) — Both intended; I2C. P2. The bare LGA (`rust:bme280-lga`) has the datasheet's registers, modes, timing and compensation on I2C pins, read by esp-hal firmware through the C3's I2C0. The breakout (`rust:bme280`) wires that model through the module's XC6206 regulator, 10 kΩ pull-ups and 2N7002DW level shifter in the analog solver, with the SDO address jumper and the trimming parameters as settings; esp-hal firmware reads it at 3.3 V and a 5 V controller at 5 V.
-- [ ] **MPU6050** (or a later MPU/ICM 6-axis IMU) — Digital protocol plus a supply load; I2C (sometimes SPI). P2. Blocked on I2C (and SPI if that path is offered).
-- [ ] **HC-SR04 ultrasonic** — Digital (trigger pulse, echo pulse width) with optional analog supply current; GPIO. P2. GPIO inputs now exist; needs the sensor's echo model. Measuring the pulse width needs only GPIO plus a timer.
-- [ ] **PIR motion** (HC-SR501 class) — Digital level, optional analog supply; GPIO. P2. GPIO inputs now exist; needs a part with a scriptable output.
-- [x] **PIN photodiode** (BPW34 class) — Analog (photocurrent into a load resistor or transimpedance stage); ADC or GPIO through a MOSFET. P2. `vishay.bpw34` (`parts/optoelectronic/photodiode-bpw34`): a diode plus `sensitivity × irradiance` at 950 nm, scaled by the datasheet's spectral (Figure 7) and angular (Figure 8) curves and TKIk; irradiance, wavelength and angle are live host parameters (`slabvolt-components/tests/bpw34_datasheet.rs`). The rise of the photocurrent with reverse bias is not modelled.
-- [ ] **LDR (photoresistor)** — Analog (light-dependent resistance in a divider); ADC. P2. The C3 ADC now exists; needs a light-dependent resistance model.
-- [ ] **NTC thermistor** — Analog (resistance against temperature, typically a 10 kΩ divider); ADC. P2. The C3 ADC now exists; needs a temperature-dependent resistance part. A simple interpolating table is enough; a full Steinhart–Hart model can come later.
-- [ ] **Hall sensor** (digital latch such as A3144, or a linear hall) — Digital GPIO, or analog into ADC. P2. The digital form can use GPIO inputs; the linear form can use the ADC once a part exists.
-- [ ] **Soil-moisture probe** (resistive or capacitive module) — Analog (or a digital module output); ADC or GPIO. P3. A resistive probe is an analog load into the ADC. A digital comparator module only needs GPIO inputs, which now exist.
-- [ ] **INA219 current/voltage sensor** — Both (analog shunt and bus sense, I2C register map); I2C. P2. A useful first model is digital-only (scripted current/voltage). A mixed model would also stamp a shunt in the analog circuit. Blocked on I2C.
+- [ ] **DHT11**: Digital protocol (single-wire, not 1-Wire) plus a supply load; GPIO. P2. GPIO inputs (open drain with pull-up) now exist; needs a protocol model with honest bit timing so the start pulse and the data bits can be sampled.
+- [ ] **DHT22 / AM2302**: Digital protocol, same interface as the DHT11; GPIO. P2. Same protocol-model and timing dependency.
+- [ ] **DS18B20**: Digital protocol (1-Wire) plus a supply load; 1-Wire on GPIO, sometimes parasitic power. P2. Open drain, pulls and GPIO inputs now exist; needs a 1-Wire device model with its slot timing. There is no 1-Wire peripheral to wait for; this is bit-banged.
+- [x] **BME280** (`bosch.bme280`, GY-BME280 breakout; `bosch.bme280-lga`, bare LGA): Both intended; I2C. P2. The bare LGA (`rust:bme280-lga`) has the datasheet's registers, modes, timing and compensation on I2C pins, read by esp-hal firmware through the C3's I2C0. The breakout (`rust:bme280`) wires that model through the module's XC6206 regulator, 10 kΩ pull-ups and 2N7002DW level shifter in the analog solver, with the SDO address jumper and the trimming parameters as settings; esp-hal firmware reads it at 3.3 V and a 5 V controller at 5 V.
+- [ ] **MPU6050** (or a later MPU/ICM 6-axis IMU): Digital protocol plus a supply load; I2C (sometimes SPI). P2. Blocked on I2C (and SPI if that path is offered).
+- [ ] **HC-SR04 ultrasonic**: Digital (trigger pulse, echo pulse width) with optional analog supply current; GPIO. P2. GPIO inputs now exist; needs the sensor's echo model. Measuring the pulse width needs only GPIO plus a timer.
+- [ ] **PIR motion** (HC-SR501 class): Digital level, optional analog supply; GPIO. P2. GPIO inputs now exist; needs a part with a scriptable output.
+- [x] **PIN photodiode** (BPW34 class): Analog (photocurrent into a load resistor or transimpedance stage); ADC or GPIO through a MOSFET. P2. `vishay.bpw34` (`parts/optoelectronic/photodiode-bpw34`): a diode plus `sensitivity × irradiance` at 950 nm, scaled by the datasheet's spectral (Figure 7) and angular (Figure 8) curves and TKIk; irradiance, wavelength and angle are live host parameters (`slabvolt-components/tests/bpw34_datasheet.rs`). The rise of the photocurrent with reverse bias is not modelled.
+- [ ] **LDR (photoresistor)**: Analog (light-dependent resistance in a divider); ADC. P2. The C3 ADC now exists; needs a light-dependent resistance model.
+- [ ] **NTC thermistor**: Analog (resistance against temperature, typically a 10 kΩ divider); ADC. P2. The C3 ADC now exists; needs a temperature-dependent resistance part. A simple interpolating table is enough; a full Steinhart to Hart model can come later.
+- [ ] **Hall sensor** (digital latch such as A3144, or a linear hall): Digital GPIO, or analog into ADC. P2. The digital form can use GPIO inputs; the linear form can use the ADC once a part exists.
+- [ ] **Soil-moisture probe** (resistive or capacitive module): Analog (or a digital module output); ADC or GPIO. P3. A resistive probe is an analog load into the ADC. A digital comparator module only needs GPIO inputs, which now exist.
+- [ ] **INA219 current/voltage sensor**: Both (analog shunt and bus sense, I2C register map); I2C. P2. A useful first model is digital-only (scripted current/voltage). A mixed model would also stamp a shunt in the analog circuit. Blocked on I2C.
 
 ## Displays
 
-- [ ] **SSD1306 OLED** (128×64, I2C; SPI variants exist) — Digital protocol (frame buffer); I2C or SPI. P2. Named as a built-in part in the design plan's crate map, but there is no library part or model yet. Blocked on I2C, or on general-purpose SPI for the SPI modules.
-- [ ] **16×2 HD44780 character LCD with an I2C backpack** (PCF8574 class) — Digital protocol; I2C (raw HD44780 would be many GPIOs). P2. Blocked on I2C. A raw parallel model could use GPIO outputs and can read the busy flag through GPIO inputs.
-- [ ] **ST7735 TFT** — Digital protocol (pixel writes); SPI, plus GPIO for DC/RST/CS. P3. Blocked on general-purpose SPI (SPI0/SPI1 are flash only).
-- [ ] **ILI9341 TFT** — Digital protocol; SPI (sometimes 8080 parallel), plus GPIO. P3. Same SPI dependency as the ST7735.
-- [ ] **e-paper module** (SSD1680 / Waveshare class) — Digital protocol; SPI plus GPIO (DC, RST, busy). P3. Blocked on general-purpose SPI (the busy pin can use GPIO inputs).
+- [ ] **SSD1306 OLED** (128×64, I2C; SPI variants exist): Digital protocol (frame buffer); I2C or SPI. P2. Named as a built-in part in the design plan's crate map, but there is no library part or model yet. Blocked on I2C, or on general-purpose SPI for the SPI modules.
+- [ ] **16×2 HD44780 character LCD with an I2C backpack** (PCF8574 class): Digital protocol; I2C (raw HD44780 would be many GPIOs). P2. Blocked on I2C. A raw parallel model could use GPIO outputs and can read the busy flag through GPIO inputs.
+- [ ] **ST7735 TFT**: Digital protocol (pixel writes); SPI, plus GPIO for DC/RST/CS. P3. Blocked on general-purpose SPI (SPI0/SPI1 are flash only).
+- [ ] **ILI9341 TFT**: Digital protocol; SPI (sometimes 8080 parallel), plus GPIO. P3. Same SPI dependency as the ST7735.
+- [ ] **e-paper module** (SSD1680 / Waveshare class): Digital protocol; SPI plus GPIO (DC, RST, busy). P3. Blocked on general-purpose SPI (the busy pin can use GPIO inputs).
 
 ## Communication modules
 
-- [ ] **USB-UART bridge** (CP2102, CH340 or CH343 class) — Digital (UART data path); UART. P1. Needed on classic DevKit-style boards. The C3 often uses its own USB Serial/JTAG, whose TX path is already captured. A discrete bridge part still needs UART RX to send data into firmware, and UART baud timing is not modelled. USB itself is not modelled.
-- [ ] **Logic level shifter** (TXS0108E or BSS138 bidirectional class) — Analog (or a mixed voltage-domain model); often I2C or UART or SPI on both sides. P2. A first model can be analog (FETs and pull-ups) so missing 3.3/5 V shifting shows up on the scope. Open-drain I2C shifting also needs I2C to be useful in a real bus.
-- [ ] **RS-485 transceiver** (MAX485 class) — Both (analog bus plus digital DE/RE); UART and GPIO. P3. Blocked on UART RX (and baud timing). TWAI is not involved.
-- [ ] **CAN transceiver** (SN65HVD230 class) — Both (analog bus plus digital TX/RX); the C3 TWAI controller. P3. Blocked on TWAI, which is not modelled (and is not on the P3 peripheral list, which names I2C, SPI, RMT and DAC).
-- [ ] **SD card** (SPI mode, microSD slot or breakout) — Digital protocol (and optional analog supply current); SPI, plus a CS GPIO. P2. Blocked on general-purpose SPI. This is not the on-chip flash behind SPI0/SPI1.
+- [ ] **USB-UART bridge** (CP2102, CH340 or CH343 class): Digital (UART data path); UART. P1. Needed on classic DevKit-style boards. The C3 often uses its own USB Serial/JTAG, whose TX path is already captured. A discrete bridge part still needs UART RX to send data into firmware, and UART baud timing is not modelled. USB itself is not modelled.
+- [ ] **Logic level shifter** (TXS0108E or BSS138 bidirectional class): Analog (or a mixed voltage-domain model); often I2C or UART or SPI on both sides. P2. A first model can be analog (FETs and pull-ups) so missing 3.3/5 V shifting shows up on the scope. Open-drain I2C shifting also needs I2C to be useful in a real bus.
+- [ ] **RS-485 transceiver** (MAX485 class): Both (analog bus plus digital DE/RE); UART and GPIO. P3. Blocked on UART RX (and baud timing). TWAI is not involved.
+- [ ] **CAN transceiver** (SN65HVD230 class): Both (analog bus plus digital TX/RX); the C3 TWAI controller. P3. Blocked on TWAI, which is not modelled (and is not on the P3 peripheral list, which names I2C, SPI, RMT and DAC).
+- [ ] **SD card** (SPI mode, microSD slot or breakout): Digital protocol (and optional analog supply current); SPI, plus a CS GPIO. P2. Blocked on general-purpose SPI. This is not the on-chip flash behind SPI0/SPI1.
 
 ## ICs
 
-- [x] **NE555 timer** (`ti.ne555`) — Analog SPICE macromodel (`subckt`); passive / GPIO. P3. Comparators, latch with RESET priority, discharge saturation, output drops, supply and pin currents, checked against TI SLFS022K (astable, monostable, RESET, CONT). A 555 output can drive a GPIO input. The CMOS TLC555 is still open.
-- [ ] **Op-amp** (LM358 class) — Analog macromodel or `subckt`; analog pins, sometimes ADC. P2. Named with AMS1117 and TL431 in the roadmap for phase P3. The `subckt` path already works (as the AMS1117 shows). Firmware can read the result through the ADC.
-- [ ] **Comparator** (LM393 class) — Analog macromodel; GPIO or analog. P2. Same `subckt` path. Its output can drive a C3 GPIO input.
-- [ ] **Shunt reference, TL431** — Analog macromodel or `subckt`; power / analog. P2. Also named in the phase P3 macromodel work. No SoC peripheral needed.
-- [ ] **Logic gates** (74HC00 / 08 / 32 / 04 class) — Digital (and analog I/O levels if a mixed model is used); GPIO. P3. `slabvolt-digital` is only a 4-state logic stub, so even a purely digital gate needs that kernel to grow. Electrical levels would use the analog solver.
-- [x] **Shift register, 74HC595** (`ti.sn74hc595n`) — Digital (serial-in, parallel-out); GPIO or SPI. P2. Can be bit-banged on GPIO outputs (modelled) once a digital model exists; a SPI-attached version needs general-purpose SPI. Cascade and output-enable are GPIO.
-- [ ] **Shift register, 74HC165** — Digital (parallel-in, serial-out); GPIO or SPI. P2. Blocked on a digital model (GPIO inputs exist).
-- [ ] **I2C GPIO expander** (PCF8574 or MCP23017 class) — Digital protocol; I2C. P2. Blocked on I2C. The PCF8574 is also the usual HD44780 backpack.
-- [ ] **External ADC** (ADS1115 class) — Digital protocol, optional analog input pins; I2C. P3. A digital-only first model can feed scripted samples. A mixed model would sample analog nets. Blocked on I2C. Useful for higher resolution than the C3 ADC.
-- [ ] **External DAC** (MCP4725 class) — Digital protocol plus an analog output voltage; I2C. P3. The C3 has no DAC; this is the usual hobby substitute. Blocked on I2C, and on writing that voltage into the analog circuit.
+- [x] **NE555 timer** (`ti.ne555`): Analog SPICE macromodel (`subckt`); passive / GPIO. P3. Comparators, latch with RESET priority, discharge saturation, output drops, supply and pin currents, checked against TI SLFS022K (astable, monostable, RESET, CONT). A 555 output can drive a GPIO input. The CMOS TLC555 is still open.
+- [ ] **Op-amp** (LM358 class): Analog macromodel or `subckt`; analog pins, sometimes ADC. P2. Named with AMS1117 and TL431 in the roadmap for phase P3. The `subckt` path already works (as the AMS1117 shows). Firmware can read the result through the ADC.
+- [ ] **Comparator** (LM393 class): Analog macromodel; GPIO or analog. P2. Same `subckt` path. Its output can drive a C3 GPIO input.
+- [ ] **Shunt reference, TL431**: Analog macromodel or `subckt`; power / analog. P2. Also named in the phase P3 macromodel work. No SoC peripheral needed.
+- [x] **Logic gates** (74HC00 / 08 / 32 / 04 class): Digital (and analog I/O levels if a mixed model is used); GPIO. P3. In the library: `ti.sn74hc00n`, `ti.sn74hc04n` and `ti.sn74hc14n` (behavioural CMOS fits to the TI datasheets); 74HC08 and 74HC32 are still to do. `slabvolt-digital` is only a 4-state logic stub, so even a purely digital gate needs that kernel to grow. Electrical levels would use the analog solver.
+- [x] **Shift register, 74HC595** (`ti.sn74hc595n`): Digital (serial-in, parallel-out); GPIO or SPI. P2. Can be bit-banged on GPIO outputs (modelled) once a digital model exists; a SPI-attached version needs general-purpose SPI. Cascade and output-enable are GPIO.
+- [ ] **Shift register, 74HC165**: Digital (parallel-in, serial-out); GPIO or SPI. P2. Blocked on a digital model (GPIO inputs exist).
+- [ ] **I2C GPIO expander** (PCF8574 or MCP23017 class): Digital protocol; I2C. P2. Blocked on I2C. The PCF8574 is also the usual HD44780 backpack.
+- [ ] **External ADC** (ADS1115 class): Digital protocol, optional analog input pins; I2C. P3. A digital-only first model can feed scripted samples. A mixed model would sample analog nets. Blocked on I2C. Useful for higher resolution than the C3 ADC.
+- [ ] **External DAC** (MCP4725 class): Digital protocol plus an analog output voltage; I2C. P3. The C3 has no DAC; this is the usual hobby substitute. Blocked on I2C, and on writing that voltage into the analog circuit.
 
 ## Boards and interconnect
 
 There are no board, breadboard, wire or connector parts in `parts/` today. The ESP32-C3 *SoC* is modelled in `slabvolt-soc-esp32c3`; that is not the same as a DevKit part with a pinout, USB, regulator and onboard LED.
 
-- [ ] **ESP32-C3 DevKitM-1 class board** — Both (board pinout, USB, regulator, strapping, onboard LED/button, plus the existing C3 SoC); GPIO, UART or USB Serial/JTAG, power. P1. The SoC, ROM boot, flash and GPIO output path already exist. A board part still needs a pin map, usually the AMS1117 (already in the library) or another 3.3 V regulator, USB 5 V, and the onboard button (the push button and GPIO inputs now exist; GPIO9 is the BOOT button, also a strapping pin). Some C3 boards use the SoC's USB Serial/JTAG; others include a discrete USB-UART chip.
-- [ ] **ESP32-C3 SuperMini class board** — Both, same pieces as the DevKitM in a smaller pinout; GPIO, USB Serial/JTAG, power. P1. Same SoC and the same missing board-level part.
-- [ ] **ESP32 DevKitC class board** (classic Xtensa ESP32) — Both; GPIO, UART (usually a CP2102 or CH340), ADC, LEDC, and later I2C/SPI/RMT. P2. `slabvolt-soc-esp32` is a placeholder crate. Classic ESP32 is planned through a QEMU sidecar in phase P3, then an owned Xtensa core in P4.
-- [ ] **ESP32-S3 DevKit class board** — Both; GPIO, USB, ADC, LEDC, I2C/SPI/RMT. P3. ESP32-S3 support is planned in phase P6; there is no SoC model yet.
-- [ ] **Solderless breadboard** (830-point / 400-point class) — Connectivity and mechanical fit, not a SPICE device; interconnect. P1. The part is the place to build; the roadmap's breadboard view (true 2.54 mm geometry, shorted rows, parts that do not fit) is phase P3 and depends on the schematic editor, which is not built yet.
-- [ ] **Jumper wires** (male–male, male–female) — BOM and breadboard artwork, not an electrical model beyond the net they belong to; interconnect. P1. Useful once a breadboard or schematic view can show wire colour and length (phase P3 view).
-- [ ] **Pin headers and Dupont connectors** — BOM and footprint; interconnect. P1. No SoC peripheral needed.
-- [ ] **USB connector** (USB-C or Micro-USB) — BOM, and a hook for the USB 5 V source; power / USB. P2. USB data is not modelled; USB Serial/JTAG on the C3 is TX-only capture.
-- [ ] **JST-PH battery connector** (2-pin, as used on LiPo packs and TP4056 modules) — BOM plus connection to a battery part; power. P2. Depends on a battery part to matter.
-- [ ] **Screw terminals** — BOM and footprint; interconnect. P3. No SoC peripheral needed.
+- [ ] **ESP32-C3 DevKitM-1 class board**: Both (board pinout, USB, regulator, strapping, onboard LED/button, plus the existing C3 SoC); GPIO, UART or USB Serial/JTAG, power. P1. The SoC, ROM boot, flash and GPIO output path already exist. A board part still needs a pin map, usually the AMS1117 (already in the library) or another 3.3 V regulator, USB 5 V, and the onboard button (the push button and GPIO inputs now exist; GPIO9 is the BOOT button, also a strapping pin). Some C3 boards use the SoC's USB Serial/JTAG; others include a discrete USB-UART chip.
+- [ ] **ESP32-C3 SuperMini class board**: Both, same pieces as the DevKitM in a smaller pinout; GPIO, USB Serial/JTAG, power. P1. Same SoC and the same missing board-level part.
+- [ ] **ESP32 DevKitC class board** (classic Xtensa ESP32): Both; GPIO, UART (usually a CP2102 or CH340), ADC, LEDC, and later I2C/SPI/RMT. P2. `slabvolt-soc-esp32` is a placeholder crate. Classic ESP32 is planned through a QEMU sidecar in phase P3, then an owned Xtensa core in P4.
+- [ ] **ESP32-S3 DevKit class board**: Both; GPIO, USB, ADC, LEDC, I2C/SPI/RMT. P3. ESP32-S3 support is planned in phase P6; there is no SoC model yet.
+- [ ] **Solderless breadboard** (830-point / 400-point class): Connectivity and mechanical fit, not a SPICE device; interconnect. P1. The part is the place to build; the roadmap's breadboard view (true 2.54 mm geometry, shorted rows, parts that do not fit) is phase P3 and depends on the schematic editor, which is not built yet.
+- [ ] **Jumper wires** (male-male, male-female): BOM and breadboard artwork, not an electrical model beyond the net they belong to; interconnect. P1. Useful once a breadboard or schematic view can show wire colour and length (phase P3 view).
+- [ ] **Pin headers and Dupont connectors**: BOM and footprint; interconnect. P1. No SoC peripheral needed.
+- [ ] **USB connector** (USB-C or Micro-USB): BOM, and a hook for the USB 5 V source; power / USB. P2. USB data is not modelled; USB Serial/JTAG on the C3 is TX-only capture.
+- [ ] **JST-PH battery connector** (2-pin, as used on LiPo packs and TP4056 modules): BOM plus connection to a battery part; power. P2. Depends on a battery part to matter.
+- [ ] **Screw terminals**: BOM and footprint; interconnect. P3. No SoC peripheral needed.
 
----
 
 ## Counts
 
@@ -224,19 +226,19 @@ Checklist tiers below are the P1/P2/P3 *component* priorities, not roadmap phase
 | Category | Items | In library | P1 | P2 | P3 |
 |---|---:|---:|---:|---:|---:|
 | Passives | 6 | 3 | 3 | 3 | 0 |
-| Semiconductors | 9 | 1 | 3 | 6 | 0 |
-| Power | 8 | 1 | 2 | 3 | 3 |
+| Semiconductors | 9 | 6 | 3 | 6 | 0 |
+| Power | 8 | 3 | 2 | 3 | 3 |
 | Switches and input devices | 6 | 2 | 2 | 2 | 2 |
-| Output | 7 | 1 | 1 | 6 | 0 |
-| Motors and drivers | 6 | 0 | 0 | 4 | 2 |
-| Sensors | 12 | 1 | 0 | 11 | 1 |
+| Output | 8 | 3 | 1 | 7 | 0 |
+| Motors and drivers | 6 | 3 | 0 | 4 | 2 |
+| Sensors | 13 | 3 | 0 | 12 | 1 |
 | Displays | 5 | 0 | 0 | 2 | 3 |
 | Communication modules | 5 | 0 | 1 | 2 | 2 |
-| ICs | 10 | 0 | 0 | 6 | 4 |
-| Boards and interconnect | 10 | 0 | 5 | 3 | 2 |
-| **Total** | **84** | **9** | **17** | **48** | **19** |
+| ICs | 10 | 6 | 0 | 6 | 4 |
+| Boards and interconnect | 10 | 1 | 5 | 3 | 2 |
+| **Total** | **86** | **30** | **17** | **49** | **20** |
 
-The twelve circuit library parts are: the chip resistor, MLCC, tantalum capacitor, red/green/blue 0603 LEDs, small-signal NPN, AMS1117-3.3, the NE555 timer, the GY-BME280 breakout, the tactile push button and the potentiometer. The tree also has `espressif.esp32-c3`, `bench.psu`, and instrument profiles for the Fluke 87V, Rigol DS1054Z, Rigol DP832 and Saleae Logic 8.
+The 30 `part.toml` entries in `parts/` are: the chip resistor, MLCC and tantalum capacitors, potentiometer, red/green/blue 0603 LEDs, four small-signal NPNs (generic, 2N3904, P2N2222A, BC547B), 2N7002 MOSFET, 1N4148 diode, AMS1117-3.3 and XC6206 LDOs, NE555 timer, four 74HC logic parts (HC00, HC04, HC14, HC595), GY-BME280 breakout and bare BME280 LGA, 24LC02B EEPROM, BPW34 photodiode, tactile push button, FA-130RA DC motor, L293D and TB6612FNG drivers, `espressif.esp32-c3` and `bench.psu`. There are also instrument profiles for the Fluke 87V, Rigol DS1054Z, Rigol DP832 and Saleae Logic 8.
 
 ## Suggested order
 
@@ -249,9 +251,9 @@ This is not a commitment, just a way to grow the library in step with the SoC:
 
 ## See also
 
-- [`parts/README.md`](../parts/README.md) — current library and the folder layout
-- [`parts/LICENSE.md`](../parts/LICENSE.md) — CC-BY-SA-4.0 rules; no vendor SPICE models or datasheets in the tree
-- [`docs/ROADMAP.md`](ROADMAP.md) — phase checklists, including the 50-part and electromechanical items
-- [`docs/DESIGN_AND_PLAN.md`](DESIGN_AND_PLAN.md) — device-model table (section 4) and the part format
-- [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-part) — how to add a part
+- [`parts/README.md`](../parts/README.md): current library and the folder layout
+- [`parts/LICENSE.md`](../parts/LICENSE.md): CC-BY-SA-4.0 rules; no vendor SPICE models or datasheets in the tree
+- [`docs/ROADMAP.md`](ROADMAP.md): phase checklists, including the 50-part and electromechanical items
+- [`docs/DESIGN_AND_PLAN.md`](DESIGN_AND_PLAN.md): device-model table (section 4) and the part format
+- [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-part): how to add a part
 - [New part or model issue form](https://github.com/slabvolt/slabvolt/issues/new?template=new_part.yml)

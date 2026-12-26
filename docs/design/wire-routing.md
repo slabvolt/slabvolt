@@ -2,7 +2,7 @@
 
 Status: implemented through phase 4 in `crates/slabvolt-ui/src/wiring` (model, orthogonal router, demo ports, hops and rip-up). Later phases (45° mode, waypoints, re-edit) are still open. Since E4d the router's input (components, pins, nets, keepouts) comes from circuit files (`wiring::from_circuit`); the hand-written boards in `wiring/*.rs` were deleted. The router itself did not change.
 Date: 2026-11-21 (status updated 2026-11-26).
-Related: decision d1 ([`docs/UX-Research/decisions/schematic-canvas.md`](../UX-Research/decisions/schematic-canvas.md)), canvas interaction spec ([`docs/UX-Research/Screens/schematic-editor-canvas.md`](../UX-Research/Screens/schematic-editor-canvas.md)), roadmap P2 item “egui schematic editor (place, wire, probe)”; the P3 breadboard view is specified in [`breadboard.md`](breadboard.md).
+Related: decision d1 ([`docs/UX-Research/decisions/schematic-canvas.md`](../UX-Research/decisions/schematic-canvas.md)), canvas interaction spec ([`docs/UX-Research/Screens/schematic-editor-canvas.md`](../UX-Research/Screens/schematic-editor-canvas.md)), roadmap P2 item "egui schematic editor (place, wire, probe)"; the P3 breadboard view is specified in [`breadboard.md`](breadboard.md).
 
 This note specifies how schematic net paths should be generated so they follow ordinary schematic and PCB trace conventions, while keeping the existing Slabvolt schematic look and feel exactly. It is the implementation design under d1 (grid-disciplined, first-class nets, orthogonal snap-to-grid routing). Live voltage colouring and Falstad-style current animation ([`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9) can ride on the same polylines later; they are not part of the first PRs.
 
@@ -27,7 +27,7 @@ The demos already follow several schematic conventions by hand: orthogonal VDD a
 
 The router replaces only net polylines. Symbols stay as hand-drawn or shared primitives in the existing stroke language. Visual style (widths, colours, fonts, symbol shapes, probe overlay) does not change unless a later change is explicitly approved.
 
-- Orthogonal (Manhattan) routing on a grid (4–8 px in the current demo coordinate space).
+- Orthogonal (Manhattan) routing on a grid (4 to 8 px in the current demo coordinate space).
 - Pin stubs: the first and last segment of a route leave the pin perpendicular to the symbol edge, with a minimum stub length of one grid step.
 - Junction dots only at degree-3 nodes (T-junctions). Never emit a 4-way join; if four segments would meet, jog one net by a grid step and make two T-junctions.
 - No route may cross a component body (the body rect plus clearance).
@@ -44,23 +44,23 @@ The router replaces only net polylines. Symbols stay as hand-drawn or shared pri
 
 A small in-repo model, not a file format yet (the engine plan's circuit file, phase E4, will carry it). Likely a module in `slabvolt-ui` at first; a separate `of-schematic` crate only if the breadboard view or KiCad export (P3) needs the same types outside the GUI.
 
-- **Component** — id, reference, body `Rect` (obstacle), and pins.
-- **Pin** — id, name, position in schematic units, departure direction (N/E/S/W), and the net it belongs to.
-- **Net** — id, name, kind (`Signal`, `Power`, or `Ground`), terminal pin refs, optional waypoints (empty until the editor), and a cached `Route`.
-- **Route** — orthogonal (or later 45°) polylines in grid units, a list of degree-3 junction points, and optional hops. The cache is invalidated when a component moves, a pin is reassigned, or a waypoint changes.
+- Component: id, reference, body `Rect` (obstacle), and pins.
+- Pin: id, name, position in schematic units, departure direction (N/E/S/W), and the net it belongs to.
+- Net: id, name, kind (`Signal`, `Power`, or `Ground`), terminal pin refs, optional waypoints (empty until the editor), and a cached `Route`.
+- Route: orthogonal (or later 45°) polylines in grid units, a list of degree-3 junction points, and optional hops. The cache is invalidated when a component moves, a pin is reassigned, or a waypoint changes.
 
-Connectivity is the model; geometry is derived (and later may be stored so a user’s waypoints survive a redraw). Probe points can keep their ids and attach to pins or named points on a route. The meter overlay stays a straight line between two probes.
+Connectivity is the model; geometry is derived (and later may be stored so a user's waypoints survive a redraw). Probe points can keep their ids and attach to pins or named points on a route. The meter overlay stays a straight line between two probes.
 
 The first PR can declare this model and migrate one demo onto it while still painting the existing hand-authored polylines as fixtures, so there is no visual change.
 
 ## 4. Algorithm
 
-A maze router on a modest grid is enough for these boards. Do not take on a PCB autorouter, a C++ engine, or KiCad’s router.
+A maze router on a modest grid is enough for these boards. Do not take on a PCB autorouter, a C++ engine, or KiCad's router.
 
-1. Snap the interior of the canvas to the grid. Pins may sit on-grid after a later cleanup; until then, the stub runs from the exact pin to the first grid point in the pin’s departure direction, and routing happens on the grid after that.
+1. Snap the interior of the canvas to the grid. Pins may sit on-grid after a later cleanup; until then, the stub runs from the exact pin to the first grid point in the pin's departure direction, and routing happens on the grid after that.
 2. Mark occupancy: each component body expanded by clearance is blocked. Existing same-net segments are cheap to join (trunk reuse). Foreign-net cells are blocked for overlap and, if a hop is permitted, costly to cross at a single point.
-3. For each net, in the fixed order above, connect its terminals (and waypoints, when present). Prefer A\* with costs: unit step, a heavy bend penalty, a higher cost for a hop, and a preference for walking along an existing same-net trunk. Lee’s maze algorithm is an equivalent alternative when a net has many terminals (multi-target expansion from a trunk).
-4. If a net cannot be placed, rip up lower-priority conflicting nets and retry in the same deterministic order (rip-up and reroute). Give up only after a fixed number of passes, then fail the test or fall back to an explicit “unrouted” stub for the editor to fix — never silently cross a body or overlap a foreign net.
+3. For each net, in the fixed order above, connect its terminals (and waypoints, when present). Prefer A\* with costs: unit step, a heavy bend penalty, a higher cost for a hop, and a preference for walking along an existing same-net trunk. Lee's maze algorithm is an equivalent alternative when a net has many terminals (multi-target expansion from a trunk).
+4. If a net cannot be placed, rip up lower-priority conflicting nets and retry in the same deterministic order (rip-up and reroute). Give up only after a fixed number of passes, then fail the test or fall back to an explicit "unrouted" stub for the editor to fix, and never silently cross a body or overlap a foreign net.
 5. Post-process: split accidental 4-way meetings into two T-junctions; place junction dots only at degree-3 nodes; emit hops only where two foreign nets cross at a point.
 
 The optional 45° mode (later, off by default) adds diagonal steps of equal X/Y, still with a bend cost, still forbidding body crossings and foreign-net overlap.
@@ -82,7 +82,7 @@ Do not introduce a second canvas or a GPU path for wires. Decision d2 (wgpu) is 
 
 Geometry tests should run without a GUI window (plain Rust unit tests in the crate that owns the router).
 
-- Golden polylines per demo: committed fixtures for blink first, then the pot and button boards. The first PR records today’s hand-authored paths; later PRs update goldens only when a visual change is intended and reviewed.
+- Golden polylines per demo: committed fixtures for blink first, then the pot and button boards. The first PR records today's hand-authored paths; later PRs update goldens only when a visual change is intended and reviewed.
 - Invariants, checked on every golden and on a small set of synthetic pin arrangements:
   - no segment intersects a body rect including clearance;
   - no colinear or coincident overlap between different nets;
@@ -97,26 +97,26 @@ A generated blink route does not have to be pixel-identical to the hand-drawn or
 
 Small, reviewable PRs. None of the first five starts editor chrome (palette, undo, click-to-place). Keep the existing schematic look and feel in every PR.
 
-1. **Data model and blink fixtures.** Declare components, pins and nets for the blink demo; keep painting the current hand-authored routes; add golden geometry tests. No visual change.
-2. **Orthogonal grid router.** A\*/Lee with body obstacles, clearance, perpendicular stubs, T-junctions and the cost model; blink switches to generated paths; goldens plus the invariant tests.
-3. **Port the other demos.** Pot dimmer / LED fade and the push-button board (pot, switch, power-symbol stubs) use the same model and router.
-4. **Crossing policy and rip-up.** Avoid crossings, then hop; rip-up and reroute when a net is blocked; tests for no foreign-net overlap and no body crossings on denser boards.
-5. **Optional 45° mode**, off by default, so schematics stay Manhattan and a later PCB-style view can opt in.
-6. **Waypoints and click-to-wire**, as a slice of the P2 schematic editor (place, wire, probe). This is where user edits and saved routes appear.
-7. **Interactive trace re-edit mode**, in the schematic editor: drag segments, edit waypoints and bends, and re-run autoroute on a net, while keeping the routing invariants.
+1. Data model and blink fixtures. Declare components, pins and nets for the blink demo; keep painting the current hand-authored routes; add golden geometry tests. No visual change.
+2. Orthogonal grid router. A\*/Lee with body obstacles, clearance, perpendicular stubs, T-junctions and the cost model; blink switches to generated paths; goldens plus the invariant tests.
+3. Port the other demos. Pot dimmer / LED fade and the push-button board (pot, switch, power-symbol stubs) use the same model and router.
+4. Crossing policy and rip-up. Avoid crossings, then hop; rip-up and reroute when a net is blocked; tests for no foreign-net overlap and no body crossings on denser boards.
+5. Optional 45° mode, off by default, so schematics stay Manhattan and a later PCB-style view can opt in.
+6. Waypoints and click-to-wire, as a slice of the P2 schematic editor (place, wire, probe). This is where user edits and saved routes appear.
+7. Interactive trace re-edit mode, in the schematic editor: drag segments, edit waypoints and bends, and re-run autoroute on a net, while keeping the routing invariants.
 
 ## 8. Roadmap placement
 
-This work sits under the still-open P2 item “egui schematic editor (place, wire, probe)”, not as a new P3 track. The breadboard view and KiCad schematic/netlist export (`slabvolt-kicad`) in P3 should consume the same routes rather than inventing a second path generator.
+This work sits under the still-open P2 item "egui schematic editor (place, wire, probe)", not as a new P3 track. The breadboard view and KiCad schematic/netlist export (`slabvolt-kicad`) in P3 should consume the same routes rather than inventing a second path generator.
 
 ## 9. Open questions
 
-1. **Grid size** — 4 vs 8 px in today’s demo coordinates, and how that later maps to the canvas spec’s configurable snap (the screen spec mentions a KiCad-like EMU). The first router PR should pick one demo-space pitch and record it.
-2. **Pin snapping** — leave pins at their hand-authored coordinates (stubs take up the off-grid remainder) or nudge symbols onto the grid in a dedicated, visually reviewed step.
-3. **Power and ground** — keep labelled stubs and implicit name-based connectivity (current demos and d1) as the default, and only draw a full rail when the net has no label or the user asks for one?
-4. **Hop style** — decided: a small semicircle in the same stroke, on the later-routed net (power and ground first, then fanout, then name). A vertical hopping wire bulges east; a horizontal hopping wire bulges north. Junction dots are never drawn at a crossing.
-5. **Where the code lives** — `slabvolt-ui` module vs a later `of-schematic` crate. Start in `slabvolt-ui`; extract when P3 breadboard or KiCad export needs the types without pulling in egui.
-6. **Persisting routes** — recompute always (simpler, must stay deterministic) vs storing geometry once waypoints exist so a user’s jog does not vanish on the next open. Proposal: recompute until PR 6, then store waypoints (and the cache) with the project.
-7. **Live styling** — when §9 voltage colouring or current dots arrive, do they attach to the generated polylines only, leaving symbol strokes as they are? (Recommended: yes.)
+1. Grid size: 4 vs 8 px in today's demo coordinates, and how that later maps to the canvas spec's configurable snap (the screen spec mentions a KiCad-like EMU). The first router PR should pick one demo-space pitch and record it.
+2. Pin snapping: leave pins at their hand-authored coordinates (stubs take up the off-grid remainder) or nudge symbols onto the grid in a dedicated, visually reviewed step.
+3. Power and ground: keep labelled stubs and implicit name-based connectivity (current demos and d1) as the default, and only draw a full rail when the net has no label or the user asks for one?
+4. Hop style: decided: a small semicircle in the same stroke, on the later-routed net (power and ground first, then fanout, then name). A vertical hopping wire bulges east; a horizontal hopping wire bulges north. Junction dots are never drawn at a crossing.
+5. Where the code lives: `slabvolt-ui` module vs a later `of-schematic` crate. Start in `slabvolt-ui`; extract when P3 breadboard or KiCad export needs the types without pulling in egui.
+6. Persisting routes: recompute always (simpler, must stay deterministic) vs storing geometry once waypoints exist so a user's jog does not vanish on the next open. Proposal: recompute until PR 6, then store waypoints (and the cache) with the project.
+7. Live styling: when §9 voltage colouring or current dots arrive, do they attach to the generated polylines only, leaving symbol strokes as they are? (Recommended: yes.)
 
 None of these should block PR 1.

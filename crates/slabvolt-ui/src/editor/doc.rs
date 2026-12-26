@@ -465,6 +465,7 @@ impl CircuitDocument {
             schematic: SchematicSettings::default(),
             probes: Vec::new(),
             instruments: Vec::new(),
+            buses: Vec::new(),
         };
         Self::from_file(file, None)
     }

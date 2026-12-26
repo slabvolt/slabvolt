@@ -197,7 +197,7 @@ pub fn re_elaborate_with_loads(
 ) -> Result<Built, CircuitError> {
     let (now, voltages) = from.snapshot_analog_state();
     let loaded = crate::loads::with_loads(file, extra_loads).map_err(CircuitError::general)?;
-    let engine = build_engine(src, &loaded, parts, reg, res)?;
+    let (engine, buses) = build_engine_with_buses(src, &loaded, parts, reg, res)?;
     let mut cfg = session_config(file);
     cfg.start_time = now;
     cfg.uic = true;
@@ -205,7 +205,11 @@ pub fn re_elaborate_with_loads(
     let session = engine
         .into_session(cfg)
         .map_err(|e| CircuitError::general(format!("cannot resume the circuit after re-elaboration: {e}")))?;
-    Ok(Built { session, file: loaded })
+    Ok(Built {
+        session,
+        buses,
+        file: loaded,
+    })
 }
 
 /// Build and start `file` (parsed from `src`, which error positions refer to).

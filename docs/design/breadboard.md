@@ -4,7 +4,7 @@ Status: proposed (design only, no code). The schematic router in [`wire-routing.
 Date: 2026-11-25.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9; [`wire-routing.md`](wire-routing.md); [`interconnects.md`](interconnects.md) (W1 jumper defaults); [`engine-components.md`](engine-components.md) (E4 circuit files, E6 parts); [`compatibility-checks.md`](compatibility-checks.md).
 
-The breadboard view is a second picture of the same circuit: a standard 2.54 mm solderless breadboard, with the same nets, the same simulation and the same BOM as the schematic. It exists to catch mistakes that a symbol view hides — a part that does not fit, two pins in the same tied row that should not be, a jumper that is longer than it looks.
+The breadboard view is a second picture of the same circuit: a standard 2.54 mm solderless breadboard, with the same nets, the same simulation and the same BOM as the schematic. It exists to catch mistakes that a symbol view hides: a part that does not fit, two pins in the same tied row that should not be, a jumper that is longer than it looks.
 
 ## 1. Current state
 
@@ -40,7 +40,7 @@ The user places a part so its pins drop into holes, then places jumpers hole to 
 
 ## 5. Phasing
 
-- **P3 / 0.2:** one standard board type, placement, jumpers, rail and row checks, view switching, jumper lines in the BOM. Needs E4, E6, and W1 for jumper defaults. The official examples should include at least one project that looks right on the breadboard as well as on the schematic.
+- **P3b / 0.3:** one standard board type, placement, jumpers, rail and row checks, view switching, jumper lines in the BOM. Needs E4, E6, and W1 for jumper defaults. The official examples should include at least one project that looks right on the breadboard as well as on the schematic.
 
 ## 6. Acceptance criteria
 
@@ -51,5 +51,5 @@ The user places a part so its pins drop into holes, then places jumpers hole to 
 
 ## 7. Open questions
 
-- Whether the first release includes a 400-point board as well as 830, and whether a “half+” or mini board is worth a second type.
+- Whether the first release includes a 400-point board as well as 830, and whether a "half+" or mini board is worth a second type.
 - How development modules that do not fit a single row (wide ESP32-C3 boards) sit: spanning the gutter is the usual real-world choice and should be the default.

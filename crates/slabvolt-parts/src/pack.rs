@@ -38,6 +38,10 @@ pub const CAPABILITIES: &[&str] = &[
     "analog.mosfet",
     // A brushed DC motor: armature circuit plus a shaft speed unknown.
     "analog.motor",
+    // An electromechanical relay: inductive coil plus hysteretic delayed contacts.
+    "analog.relay",
+    // A PWM hobby servo: pulse-width decoder, angular slew and supply current.
+    "analog.servo",
     // A behavioural bipolar half-H driver (slabvolt-analog `HalfH`, L293D class).
     "analog.driver",
     // Behavioural CMOS logic gates with analog I/O (slabvolt-analog `CmosGate`).
@@ -67,6 +71,8 @@ pub const SUPPORTED_CAPABILITIES: &[&str] = &[
     "analog.subckt",
     "analog.mosfet",
     "analog.motor",
+    "analog.relay",
+    "analog.servo",
     "analog.driver",
     "analog.logic",
     "logic.sequential",
@@ -567,6 +573,8 @@ impl PartFile {
             Some("subckt") => need.push("analog.subckt"),
             Some("nmos" | "pmos") => need.push("analog.mosfet"),
             Some("motor") => need.push("analog.motor"),
+            Some("relay") => need.push("analog.relay"),
+            Some("servo") => need.push("analog.servo"),
             Some("half_h") => need.push("analog.driver"),
             Some("hc_gates") => need.push("analog.logic"),
             Some("hc595") => need.extend(["analog.logic", "logic.sequential"]),

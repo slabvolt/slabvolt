@@ -7,6 +7,8 @@ pub mod hc595;
 pub mod i2c;
 pub mod library_component;
 pub mod psu;
+pub mod relay;
+pub mod servo;
 pub mod spi;
 pub mod tb6612;
 
@@ -14,6 +16,8 @@ pub use bounce::BounceSettings;
 pub use hc595::{Hc595, Hc595State};
 pub use library_component::LibraryComponent;
 pub use psu::{BenchPsu, SupplyMode, SupplySettings};
+pub use relay::{Relay, RelayState};
+pub use servo::{Servo, ServoMode, ServoState};
 pub use slabvolt_parts::Corner;
 pub use tb6612::{Tb6612, Tb6612State};
 
@@ -82,6 +86,36 @@ pub fn register_builtin(reg: &mut Registry, lib: Arc<Library>, corner: Corner, e
                 env,
             )?;
             Ok(Box::new(Hc595::new(c)) as Box<dyn Component>)
+        }),
+    );
+    let relay_lib = Arc::clone(&lib);
+    reg.register(
+        "rust:relay",
+        Box::new(move |spec: ComponentSpec<'_>| {
+            let c = LibraryComponent::new(
+                spec.refdes,
+                spec.part_id,
+                Arc::clone(&relay_lib),
+                spec.numeric_params(),
+                corner,
+                env,
+            )?;
+            Ok(Box::new(Relay::new(c)) as Box<dyn Component>)
+        }),
+    );
+    let servo_lib = Arc::clone(&lib);
+    reg.register(
+        "rust:servo",
+        Box::new(move |spec: ComponentSpec<'_>| {
+            let c = LibraryComponent::new(
+                spec.refdes,
+                spec.part_id,
+                Arc::clone(&servo_lib),
+                spec.numeric_params(),
+                corner,
+                env,
+            )?;
+            Ok(Box::new(Servo::new(c)) as Box<dyn Component>)
         }),
     );
     let tb_lib = Arc::clone(&lib);
