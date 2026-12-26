@@ -176,7 +176,36 @@ pub fn session_config(file: &CircuitFile) -> SessionConfig {
             SimMethod::Gear2 => Method::Gear2,
             SimMethod::TrBdf2 => Method::TrBdf2,
         },
+        start_time: SimTime::ZERO,
     }
+}
+
+/// Re-elaborate `file` mid-run with `extra_loads` (such as a newly attached
+/// real-profile voltmeter or ammeter), preserving simulation time and node voltages
+/// from `from`.
+///
+/// Only the analog solution is carried over: components, CPU engines and pending
+/// component timers are rebuilt from the file, so digital state is not preserved.
+pub fn re_elaborate_with_loads(
+    src: &str,
+    file: &CircuitFile,
+    extra_loads: &[crate::loads::InstrumentLoad],
+    parts: &PartsIndex,
+    reg: &Registry,
+    res: &dyn Resolver,
+    from: &Session,
+) -> Result<Built, CircuitError> {
+    let (now, voltages) = from.snapshot_analog_state();
+    let loaded = crate::loads::with_loads(file, extra_loads).map_err(CircuitError::general)?;
+    let engine = build_engine(src, &loaded, parts, reg, res)?;
+    let mut cfg = session_config(file);
+    cfg.start_time = now;
+    cfg.uic = true;
+    cfg.ic = voltages;
+    let session = engine
+        .into_session(cfg)
+        .map_err(|e| CircuitError::general(format!("cannot resume the circuit after re-elaboration: {e}")))?;
+    Ok(Built { session, file: loaded })
 }
 
 /// Build and start `file` (parsed from `src`, which error positions refer to).

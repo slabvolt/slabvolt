@@ -4,8 +4,8 @@
 use std::fmt::Write as _;
 
 use crate::{
-    BusEntry, CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, Keepout, NetEntry, ParamValue, SchematicPin,
-    SimSettings, SymbolEntry,
+    BusEntry, CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, Keepout, LabelEntry, LabelKind, NetEntry,
+    ParamValue, SchematicPin, SimSettings, SymbolEntry,
 };
 
 /// Canonical text for `file`. Comments are not kept; use `note` and
@@ -30,6 +30,9 @@ pub fn save(file: &CircuitFile) -> String {
     }
     for n in &file.nets {
         write_net(&mut w, n);
+    }
+    for l in &file.labels {
+        write_label(&mut w, l);
     }
     if !file.schematic.keepouts.is_empty() {
         w.push_str("\n[schematic]\nkeepouts = [\n");
@@ -106,6 +109,9 @@ fn write_component(w: &mut String, c: &ComponentEntry) {
     if let Some(at) = c.at {
         kv(w, "at", &coords(&at));
     }
+    if c.rot != 0 {
+        kv(w, "rot", &c.rot.to_string());
+    }
     if !c.params.is_empty() {
         let items: Vec<String> = c
             .params
@@ -131,6 +137,10 @@ fn write_component(w: &mut String, c: &ComponentEntry) {
         }
         if let Some(label) = &sch.label {
             kv(w, "label", &string(label));
+        }
+        if !sch.groups.is_empty() {
+            let groups: Vec<String> = sch.groups.iter().map(|g| string(g)).collect();
+            kv(w, "groups", &format!("[{}]", groups.join(", ")));
         }
         kv(w, "body", &coords(&sch.body));
         write_pins(w, &sch.pins);
@@ -182,10 +192,20 @@ fn write_symbol(w: &mut String, y: &SymbolEntry) {
     w.push_str("\n[[symbol]]\n");
     kv(w, "ref", &string(y.reference()));
     kv(w, "kind", &string(y.kind.get_ref()));
+    if let Some(net) = &y.net {
+        kv(w, "net", &string(net));
+    }
     if let Some(id) = &y.id {
         kv(w, "id", &string(id));
     }
     kv(w, "at", &coords(&y.at));
+    if y.rot != 0 {
+        kv(w, "rot", &y.rot.to_string());
+    }
+    if !y.groups.is_empty() {
+        let groups: Vec<String> = y.groups.iter().map(|g| string(g)).collect();
+        kv(w, "groups", &format!("[{}]", groups.join(", ")));
+    }
     kv(w, "body", &coords(&y.body));
     write_pins(w, &y.pins);
 }
@@ -227,12 +247,27 @@ fn write_net(w: &mut String, n: &NetEntry) {
     if let Some(label) = &n.label {
         kv(w, "label", &string(label));
     }
+    if n.label_hidden {
+        kv(w, "label_hidden", "true");
+    }
     kv(w, "kind", &string(n.kind.as_str()));
     let pins: Vec<String> = n.pins().map(string).collect();
     kv(w, "pins", &format!("[{}]", pins.join(", ")));
     if !n.waypoints.is_empty() {
         let pts: Vec<String> = n.waypoints.iter().map(|p| coords(p)).collect();
         kv(w, "waypoints", &format!("[{}]", pts.join(", ")));
+    }
+}
+
+fn write_label(w: &mut String, l: &LabelEntry) {
+    w.push_str("\n[[label]]\n");
+    kv(w, "net", &string(l.net()));
+    kv(w, "at", &coords(&l.at));
+    if l.rot != 0 {
+        kv(w, "rot", &l.rot.to_string());
+    }
+    if l.kind != LabelKind::Local {
+        kv(w, "kind", &string(l.kind.as_str()));
     }
 }
 

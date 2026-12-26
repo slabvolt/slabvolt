@@ -1,0 +1,550 @@
+//! Interactive schematic editor GUI: parts palette panel and editable
+//! schematic canvas (E2, `gui` feature).
+
+use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
+use slabvolt_circuit::CircuitFile;
+
+use crate::ne555::{Symbol, box_title, placed, symbol_of};
+use crate::pack_symbol::{self, Frame, State};
+use crate::schematic::draw_psu;
+use crate::supply::{self, SupplyStatus};
+use crate::wiring::{self, Direction, Point};
+
+use super::canvas::{CanvasTool, EditorState, hit_test_ref, item_world_bounds};
+use super::doc::{CircuitDocument, GRID, snap_pt};
+use super::palette::{PaletteCategory, PaletteItemKind, catalog};
+use super::synth::{build_symbol_entry, synthesize_schematic};
+
+/// Minimum world-space canvas dimensions so a fresh "New" circuit has plenty
+/// of open space to place parts.
+const MIN_CANVAS_W: f32 = 560.0;
+const MIN_CANVAS_H: f32 = 340.0;
+const CANVAS_PAD: f32 = 32.0;
+
+/// Draw the parts palette contents (search box, category filter, and clickable
+/// part list that arms the placement ghost).
+pub fn show_palette(ui: &mut Ui, editor: &mut EditorState) {
+    let pal = crate::theme::current(ui.ctx());
+    let cat = catalog();
+
+    ui.horizontal(|ui| {
+        ui.strong(pal.caps("Parts Palette"));
+    });
+    ui.add_space(4.0);
+
+    ui.add(
+        egui::TextEdit::singleline(&mut editor.palette_search)
+            .hint_text("Search analog & logic...")
+            .desired_width(f32::INFINITY),
+    );
+    ui.add_space(4.0);
+
+    // Category filter bar (compact wrapping chips)
+    ui.horizontal_wrapped(|ui| {
+        if ui.selectable_label(editor.palette_category.is_none(), "All").clicked() {
+            editor.palette_category = None;
+        }
+        for &c in PaletteCategory::ALL {
+            let active = editor.palette_category == Some(c);
+            if ui.selectable_label(active, c.label()).clicked() {
+                editor.palette_category = if active { None } else { Some(c) };
+            }
+        }
+    });
+
+    ui.separator();
+
+    let armed_id: Option<String> = match &editor.tool {
+        CanvasTool::PlaceGhost { entry_id, .. } => Some(entry_id.clone()),
+        _ => None,
+    };
+
+    let matches = cat.search(&editor.palette_search, editor.palette_category);
+
+    egui::ScrollArea::vertical()
+        .id_salt("editor_palette_scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if matches.is_empty() {
+                ui.weak("No matching parts");
+                return;
+            }
+            let mut last_cat: Option<PaletteCategory> = None;
+            for entry in matches {
+                if editor.palette_category.is_none() && last_cat != Some(entry.category) {
+                    if last_cat.is_some() {
+                        ui.add_space(4.0);
+                    }
+                    ui.label(egui::RichText::new(pal.caps(entry.category.label())).small().weak());
+                    last_cat = Some(entry.category);
+                }
+                let is_armed = armed_id.as_deref() == Some(entry.id.as_str());
+                let label = format!("{}  [{}]", entry.name, entry.ref_prefix);
+                let resp = ui
+                    .selectable_label(is_armed, label)
+                    .on_hover_text(format!("{} ({}) — click to place", entry.id, entry.symbol_class));
+                if resp.clicked() {
+                    if is_armed {
+                        editor.cancel_tool();
+                    } else {
+                        editor.arm_place(entry.id.clone());
+                    }
+                }
+            }
+        });
+
+    ui.separator();
+    match &editor.tool {
+        CanvasTool::PlaceGhost { entry_id, rot, .. } => {
+            let name = cat.by_id(entry_id).map_or(entry_id.as_str(), |e| e.name.as_str());
+            ui.label(egui::RichText::new(format!("Placing {name} ({rot}°)")).small().strong());
+            ui.weak("Click canvas · R rotate · Esc cancel");
+        }
+        _ => {
+            ui.weak("Click a part to place · R rotate · Del delete · Ctrl+D duplicate");
+        }
+    }
+}
+
+/// Interactive schematic editor canvas: renders the current `CircuitDocument`
+/// in Classic (default) or Cyber-brutalist theme, handles placement ghost,
+/// selection, coalesced drag-move, and rubber-band box selection.
+pub fn show_editor_canvas(
+    ui: &mut Ui,
+    doc: &mut CircuitDocument,
+    editor: &mut EditorState,
+    supply: SupplyStatus,
+    last_error: &mut Option<String>,
+) {
+    let cat = catalog();
+    let pal = crate::theme::current(ui.ctx());
+
+    // Build routed schematic from the live document (non-blocking on route error).
+    let board = match wiring::from_circuit(&doc.file, &|_, _| None) {
+        Ok(b) => b,
+        Err(e) => {
+            *last_error = Some(e);
+            wiring::Schematic::default()
+        }
+    };
+
+    // Compute world bounds with generous default workspace.
+    let (max_x, max_y) = board.components.iter().fold((MIN_CANVAS_W, MIN_CANVAS_H), |(w, h), c| {
+        (w.max(c.body.max.x + 80.0), h.max(c.body.max.y + 80.0))
+    });
+    let world_size = vec2(max_x + CANVAS_PAD, max_y + CANVAS_PAD);
+
+    crate::kit::framed(ui, |ui| {
+        let avail_w = ui.available_width().max(260.0);
+        let scale = (avail_w / world_size.x).clamp(0.5, 1.5);
+        let desired = vec2(avail_w, (world_size.y * scale).clamp(240.0, 560.0));
+        let (rect, response) = ui.allocate_exact_size(desired, Sense::click_and_drag());
+        let painter = ui.painter_at(rect);
+
+        let origin = rect.min + vec2(12.0, 12.0);
+        let to_screen = |x: f32, y: f32| pos2(origin.x + x * scale, origin.y + y * scale);
+        let pt = |p: Point| to_screen(p.x, p.y);
+        let to_world = |s: Pos2| [(s.x - origin.x) / scale, (s.y - origin.y) / scale];
+
+        // Subtle grid dots on 4 * GRID (16 world units) when zoomed in enough.
+        let grid_step = 4.0 * GRID;
+        if grid_step * scale >= 6.0 {
+            let dot_color = ui.visuals().weak_text_color().gamma_multiply(0.28);
+            let cols = ((rect.width() / scale) / grid_step).ceil() as i32;
+            let rows = ((rect.height() / scale) / grid_step).ceil() as i32;
+            for gx in 0..=cols {
+                let wx = gx as f32 * grid_step;
+                for gy in 0..=rows {
+                    let wy = gy as f32 * grid_step;
+                    let sp = to_screen(wx, wy);
+                    if rect.contains(sp) {
+                        painter.circle_filled(sp, 1.0, dot_color);
+                    }
+                }
+            }
+        }
+
+        // Pointer interaction
+        let hover_world = response.hover_pos().map(to_world);
+        let shift = ui.input(|i| i.modifiers.shift);
+
+        if response.secondary_clicked() {
+            editor.cancel_tool();
+        }
+
+        match &mut editor.tool {
+            CanvasTool::PlaceGhost { cursor, .. } => {
+                *cursor = hover_world.map(snap_pt);
+                if response.clicked()
+                    && let Some(w) = hover_world
+                {
+                    match editor.place_at(doc, cat, w) {
+                        Ok(_) => *last_error = None,
+                        Err(e) => *last_error = Some(e.to_string()),
+                    }
+                }
+            }
+            CanvasTool::Select => {
+                if response.clicked()
+                    && let Some(pos) = response.interact_pointer_pos()
+                {
+                    let w = to_world(pos);
+                    if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
+                        if shift {
+                            if let Some(idx) = doc.selection.refs.iter().position(|r| r.eq_ignore_ascii_case(&hit)) {
+                                doc.selection.refs.remove(idx);
+                            } else {
+                                doc.selection.refs.push(hit);
+                            }
+                        } else {
+                            doc.selection.clear();
+                            doc.selection.refs.push(hit);
+                        }
+                    } else if !shift {
+                        doc.selection.clear();
+                    }
+                } else if response.drag_started()
+                    && let Some(pos) = response.interact_pointer_pos()
+                {
+                    let w = to_world(pos);
+                    if let Some(hit) = hit_test_ref(&doc.file, cat, w) {
+                        if !doc.selection.refs.iter().any(|r| r.eq_ignore_ascii_case(&hit)) {
+                            doc.selection.clear();
+                            doc.selection.refs.push(hit);
+                        }
+                        editor.begin_drag(doc, w);
+                    } else {
+                        editor.begin_box_select(w);
+                    }
+                }
+            }
+            CanvasTool::DragMove { .. } => {
+                if response.dragged()
+                    && let Some(pos) = response.interact_pointer_pos()
+                    && let Err(e) = editor.update_drag(doc, to_world(pos))
+                {
+                    *last_error = Some(e.to_string());
+                }
+                if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                    editor.finish_drag();
+                }
+            }
+            CanvasTool::BoxSelect { .. } => {
+                if response.dragged()
+                    && let Some(pos) = response.interact_pointer_pos()
+                {
+                    editor.update_box_select(to_world(pos));
+                }
+                if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                    editor.finish_box_select(doc, cat, shift);
+                }
+            }
+        }
+
+        // Paint routed wires and junctions
+        let text = ui.visuals().text_color();
+        let muted = ui.visuals().weak_text_color();
+        let wire = Stroke::new(1.7, pal.wire.unwrap_or(muted));
+        let lit = Stroke::new(2.0, pal.data);
+        let style = pack_symbol::Style { wire, lit, muted, text };
+
+        for net in &board.nets {
+            let Some(route) = &net.route else { continue };
+            for poly in &route.polylines {
+                for piece in wiring::poly_with_hops(poly, &route.hops) {
+                    if piece.len() >= 2 {
+                        painter.add(Shape::line(piece.iter().map(|p| pt(*p)).collect(), wire));
+                    }
+                }
+            }
+            for j in &route.junctions {
+                painter.circle_filled(pt(*j), 3.0, pal.wire.unwrap_or(muted));
+            }
+        }
+
+        // Paint components and symbols
+        for comp in &board.components {
+            let min = pt(comp.body.min);
+            let max = pt(comp.body.max);
+            let centre = pos2((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);
+            let symbol = symbol_of(&doc.file, comp);
+            let pack = placed(&doc.file, comp).and_then(|c| pack_symbol::symbol(c.part_id()));
+            let paint_pack = |frame: &Frame, state: State| {
+                if let Some(sym) = pack {
+                    pack_symbol::paint(&painter, sym, frame, state, &style);
+                }
+            };
+
+            match symbol {
+                Symbol::Box | Symbol::Unknown => {
+                    painter.rect_stroke(Rect::from_min_max(min, max), 3.0, wire, StrokeKind::Inside);
+                    painter.text(
+                        centre - vec2(0.0, 7.0),
+                        Align2::CENTER_CENTER,
+                        &comp.reference,
+                        FontId::monospace(12.0),
+                        text,
+                    );
+                    painter.text(
+                        centre + vec2(0.0, 7.0),
+                        Align2::CENTER_CENTER,
+                        box_title(&doc.file, comp),
+                        FontId::monospace(10.0),
+                        muted,
+                    );
+                    for p in &comp.pins {
+                        let (off, align) = match p.direction {
+                            Direction::West => (vec2(4.0, 0.0), Align2::LEFT_CENTER),
+                            Direction::East => (vec2(-4.0, 0.0), Align2::RIGHT_CENTER),
+                            Direction::North => (vec2(0.0, 7.0), Align2::CENTER_CENTER),
+                            Direction::South => (vec2(0.0, -7.0), Align2::CENTER_CENTER),
+                        };
+                        painter.text(pt(p.position) + off, align, &p.name, FontId::monospace(9.0), muted);
+                    }
+                }
+                Symbol::Resistor | Symbol::Pot | Symbol::Capacitor => {
+                    paint_pack(&Frame::body(min, max, false), State::default());
+                }
+                Symbol::Led | Symbol::Diode | Symbol::Mos | Symbol::Bjt | Symbol::Motor | Symbol::Photodiode => {
+                    let pin = |name: &str| {
+                        comp.pins
+                            .iter()
+                            .find(|p| p.name == name || p.id == name)
+                            .map(|p| pt(p.position))
+                    };
+                    if let Some(frame) = pack.and_then(|sym| Frame::for_symbol(sym, min, max, pin)) {
+                        let led = if symbol == Symbol::Led {
+                            placed(&doc.file, comp).and_then(|e| pack_symbol::led_colour(e.part_id()))
+                        } else {
+                            None
+                        };
+                        paint_pack(
+                            &frame,
+                            State {
+                                brightness: 0.0,
+                                closed: false,
+                                mirrored: false,
+                                led,
+                            },
+                        );
+                    }
+                }
+                Symbol::Switch => {
+                    if let Some(frame) = pack.and_then(|sym| Frame::for_symbol(sym, min, max, |_| None)) {
+                        paint_pack(&frame, State::default());
+                    }
+                }
+                Symbol::Supply => {
+                    let _ = draw_psu(
+                        &painter,
+                        min,
+                        supply.volts,
+                        supply.display_amps(),
+                        supply.mode != supply::SupplyMode::Off,
+                        supply::mode_label(supply.mode),
+                        false,
+                        muted,
+                    );
+                }
+                Symbol::Ground => {
+                    crate::schematic::draw_ground(&painter, None, Frame::boxed(min, max), wire);
+                }
+                Symbol::Power => {
+                    let bar_y = min.y + (max.y - min.y) * 0.45;
+                    painter.line_segment([pos2(centre.x, max.y), pos2(centre.x, bar_y)], wire);
+                    painter.line_segment([pos2(min.x + 2.0, bar_y), pos2(max.x - 2.0, bar_y)], lit);
+                    let label = doc
+                        .file
+                        .symbols
+                        .iter()
+                        .find(|y| y.reference() == comp.reference)
+                        .and_then(|y| y.net.as_deref())
+                        .unwrap_or(&comp.reference);
+                    painter.text(
+                        pos2(centre.x, bar_y - 3.0),
+                        Align2::CENTER_BOTTOM,
+                        label.to_uppercase(),
+                        FontId::monospace(10.0),
+                        text,
+                    );
+                }
+            }
+
+            // Pin connection dots
+            for p in &comp.pins {
+                painter.circle_stroke(pt(p.position), 2.2, Stroke::new(1.0, muted));
+            }
+
+            // Upright reference label outside the body for non-box, non-supply parts
+            if !matches!(symbol, Symbol::Box | Symbol::Unknown | Symbol::Supply | Symbol::Power) {
+                let has_keepout = doc
+                    .file
+                    .schematic
+                    .keepouts
+                    .iter()
+                    .any(|k| k.note.as_deref() == Some(comp.reference.as_str()));
+                if !has_keepout {
+                    painter.text(
+                        pos2(centre.x, min.y - 3.0),
+                        Align2::CENTER_BOTTOM,
+                        &comp.reference,
+                        FontId::monospace(10.0),
+                        text,
+                    );
+                }
+            }
+        }
+
+        // Paint placed [[label]] entries
+        for l in &doc.file.labels {
+            painter.text(
+                to_screen(l.at[0], l.at[1]),
+                Align2::LEFT_BOTTOM,
+                l.net(),
+                FontId::monospace(10.0),
+                pal.data,
+            );
+        }
+
+        // Paint selection highlights
+        let sel_stroke = Stroke::new(1.8, pal.data);
+        for r in &doc.selection.refs {
+            if let Some(b) = item_world_bounds(&doc.file, cat, r) {
+                let r_screen = Rect::from_min_max(to_screen(b[0], b[1]), to_screen(b[2], b[3])).expand(4.0);
+                painter.rect_stroke(r_screen, 2.0, sel_stroke, StrokeKind::Outside);
+            }
+        }
+
+        // Paint placement ghost when armed
+        if let CanvasTool::PlaceGhost {
+            entry_id,
+            rot,
+            cursor: Some(at),
+        } = &editor.tool
+        {
+            paint_ghost(&painter, &doc.file, entry_id, *at, *rot, to_screen, pal.data, muted);
+        }
+
+        // Paint rubber-band box select
+        if let CanvasTool::BoxSelect { start, current } = editor.tool {
+            let a = to_screen(start[0], start[1]);
+            let b = to_screen(current[0], current[1]);
+            let box_rect = Rect::from_two_pos(a, b);
+            painter.rect_filled(box_rect, 0.0, pal.data.gamma_multiply(0.10));
+            painter.rect_stroke(box_rect, 0.0, Stroke::new(1.0, pal.data), StrokeKind::Inside);
+        }
+
+        // Non-blocking editor footer strip
+        ui.horizontal(|ui| {
+            let tool_text = match &editor.tool {
+                CanvasTool::Select => format!("Select ({} selected)", doc.selection.refs.len()),
+                CanvasTool::PlaceGhost { entry_id, rot, .. } => {
+                    let name = cat.by_id(entry_id).map_or(entry_id.as_str(), |e| e.name.as_str());
+                    format!("Place: {name} · {rot}° (R rotate · Esc cancel)")
+                }
+                CanvasTool::DragMove { .. } => "Moving selection...".to_owned(),
+                CanvasTool::BoxSelect { .. } => "Box select...".to_owned(),
+            };
+            ui.label(egui::RichText::new(tool_text).small().strong());
+            if let Some(w) = hover_world.map(snap_pt) {
+                ui.separator();
+                ui.monospace(format!("({:.0}, {:.0})", w[0], w[1]));
+            }
+            if let Some(err) = last_error.as_deref() {
+                ui.separator();
+                ui.colored_label(Color32::from_rgb(220, 80, 60), err);
+            }
+        });
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_ghost(
+    painter: &egui::Painter,
+    file: &CircuitFile,
+    entry_id: &str,
+    at: [f32; 2],
+    rot: u16,
+    to_screen: impl Fn(f32, f32) -> Pos2,
+    accent: Color32,
+    muted: Color32,
+) {
+    let cat = catalog();
+    let Some(entry) = cat.by_id(entry_id) else {
+        return;
+    };
+    let (body, pin_pts) = match &entry.kind {
+        PaletteItemKind::Part(part_id) => {
+            let Some(part) = cat.part_file(part_id) else {
+                return;
+            };
+            let sch = synthesize_schematic(part, rot);
+            let pts: Vec<[f32; 2]> = sch.pins.iter().map(|p| p.at).collect();
+            (sch.body, pts)
+        }
+        PaletteItemKind::GroundSymbol | PaletteItemKind::PowerSymbol { .. } => {
+            let tmp_doc = CircuitDocument::from_file(file.clone(), None);
+            let Some(sym) = build_symbol_entry(&tmp_doc, &entry.kind, at, rot) else {
+                return;
+            };
+            let pts: Vec<[f32; 2]> = sym.pins.iter().map(|p| p.at).collect();
+            (sym.body, pts)
+        }
+    };
+    let min = to_screen(at[0] + body[0], at[1] + body[1]);
+    let max = to_screen(at[0] + body[2], at[1] + body[3]);
+    let ghost_rect = Rect::from_min_max(min, max);
+    painter.rect_filled(ghost_rect, 2.0, accent.gamma_multiply(0.12));
+    painter.rect_stroke(ghost_rect, 2.0, Stroke::new(1.5, accent), StrokeKind::Inside);
+    for p in pin_pts {
+        painter.circle_filled(to_screen(at[0] + p[0], at[1] + p[1]), 2.8, accent);
+    }
+    painter.text(
+        pos2(ghost_rect.center().x, ghost_rect.min.y - 4.0),
+        Align2::CENTER_BOTTOM,
+        format!("{} ({rot}°)", entry.name),
+        FontId::monospace(10.0),
+        muted,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palette_and_editor_canvas_render_empty_and_populated_documents() {
+        let cat = catalog();
+        let mut doc = CircuitDocument::new_empty();
+        let mut editor = EditorState::default();
+        editor.palette_open = true;
+        let mut err = None;
+
+        // 1. Empty New circuit renders without panic
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_palette(ui, &mut editor);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+        });
+        out.textures_delta.clear();
+        assert!(err.is_none(), "unexpected empty canvas error: {err:?}");
+
+        // 2. Place a resistor, 74HC00, ground, and power symbol, arm ghost, and render canvas
+        editor.arm_place("generic.resistor");
+        editor.place_at(&mut doc, cat, [40.0, 40.0]).expect("R1");
+        editor.arm_place("ti.sn74hc00n");
+        editor.place_at(&mut doc, cat, [160.0, 40.0]).expect("U1");
+        editor.arm_place("symbol.ground");
+        editor.place_at(&mut doc, cat, [40.0, 140.0]).expect("GND1");
+        editor.arm_place("symbol.power.3v3");
+        editor.place_at(&mut doc, cat, [100.0, 140.0]).expect("PWR1");
+
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            show_palette(ui, &mut editor);
+            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &mut err);
+        });
+        out.textures_delta.clear();
+        assert!(err.is_none(), "unexpected editor canvas error: {err:?}");
+    }
+}

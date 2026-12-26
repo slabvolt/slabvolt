@@ -8,6 +8,7 @@ use toml::Spanned;
 use crate::{
     BUS_KINDS, BUS_LEVELS, CircuitError, CircuitFile, IDEAL_PROFILE, INSTRUMENT_KINDS, InstrumentEntry,
     MULTIMETER_INPUTS, MULTIMETER_MODES, NetKind, ParamValue, SCOPE_PARAMS, SCOPE_TRIGGERS, SYMBOL_KINDS, SchematicPin,
+    valid_rot,
 };
 
 /// What a ref names.
@@ -181,6 +182,26 @@ pub fn diagnostics(src: &str, file: &CircuitFile) -> Vec<CircuitError> {
     }
     let refs = ref_table(file);
 
+    // Component rotation and groups.
+    for c in &file.components {
+        if !valid_rot(c.rot) {
+            s.err(
+                c.reference.span(),
+                format!("{}: rot must be 0, 90, 180 or 270 (got {})", c.reference(), c.rot),
+            );
+        }
+        if let Some(sch) = &c.schematic {
+            for g in &sch.groups {
+                if g.trim().is_empty() {
+                    s.err(
+                        c.reference.span(),
+                        format!("{}: group name must not be empty", c.reference()),
+                    );
+                }
+            }
+        }
+    }
+
     // Symbols.
     for y in &file.symbols {
         if !SYMBOL_KINDS.contains(&y.kind.get_ref().as_str()) {
@@ -192,6 +213,30 @@ pub fn diagnostics(src: &str, file: &CircuitFile) -> Vec<CircuitError> {
                     SYMBOL_KINDS.join(", ")
                 ),
             );
+        }
+        if !valid_rot(y.rot) {
+            s.err(
+                y.reference.span(),
+                format!("{}: rot must be 0, 90, 180 or 270 (got {})", y.reference(), y.rot),
+            );
+        }
+        if y.net.is_some() && y.kind.get_ref().as_str() != "power" {
+            s.err(
+                y.reference.span(),
+                format!(
+                    "{}: net is only valid on power symbols (got kind '{}')",
+                    y.reference(),
+                    y.kind.get_ref()
+                ),
+            );
+        }
+        for g in &y.groups {
+            if g.trim().is_empty() {
+                s.err(
+                    y.reference.span(),
+                    format!("{}: group name must not be empty", y.reference()),
+                );
+            }
         }
     }
 
@@ -238,6 +283,44 @@ pub fn diagnostics(src: &str, file: &CircuitFile) -> Vec<CircuitError> {
                     on_net.insert(key, name);
                 }
             }
+        }
+    }
+
+    // Power symbol net bindings.
+    for y in &file.symbols {
+        if y.kind.get_ref().as_str() == "power"
+            && let Some(net_name) = &y.net
+        {
+            if net_name.is_empty() {
+                s.err(
+                    y.reference.span(),
+                    format!("{}: power symbol net is empty", y.reference()),
+                );
+            } else if !net_names.contains_key(&net_name.to_lowercase()) {
+                s.err(
+                    y.reference.span(),
+                    format!("{}: power symbol names unknown net '{net_name}'", y.reference()),
+                );
+            }
+        }
+    }
+
+    // Placed net labels.
+    for l in &file.labels {
+        let name = l.net();
+        if name.is_empty() {
+            s.err(l.net.span(), "label net name is empty");
+        } else if !net_names.contains_key(&name.to_lowercase()) {
+            s.err(l.net.span(), format!("label names unknown net '{name}'"));
+        }
+        if !l.at[0].is_finite() || !l.at[1].is_finite() {
+            s.err(l.net.span(), format!("label '{name}': at coordinates must be finite"));
+        }
+        if !valid_rot(l.rot) {
+            s.err(
+                l.net.span(),
+                format!("label '{name}': rot must be 0, 90, 180 or 270 (got {})", l.rot),
+            );
         }
     }
 

@@ -154,6 +154,7 @@ pub fn with_loads(file: &CircuitFile, loads: &[InstrumentLoad]) -> Result<Circui
                 out.nets.push(NetEntry {
                     name: Spanned::new(0..0, format!("{}_n{n}", l.owner)),
                     label: None,
+                    label_hidden: false,
                     kind: NetKind::default(),
                     pins: vec![Spanned::new(0..0, terminal), Spanned::new(0..0, format!("{r}.2"))],
                     waypoints: Vec::new(),
@@ -169,6 +170,7 @@ fn add_part(file: &mut CircuitFile, reference: &str, part: &str, param: &str, va
         reference: Spanned::new(0..0, reference.to_owned()),
         part: Spanned::new(0..0, part.to_owned()),
         at: None,
+        rot: 0,
         params: [(param.to_owned(), ParamValue::Number(value))].into(),
         seed: None,
         firmware: None,

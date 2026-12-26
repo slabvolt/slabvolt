@@ -254,6 +254,60 @@ pub(crate) fn open(path: &Path) -> Result<&'static OpenedCircuit, String> {
     Ok(opened)
 }
 
+/// Install an in-memory [`CircuitFile`] (e.g. a New untitled circuit or a
+/// freshly saved document) as `DemoKind::Open`.
+pub(crate) fn open_document(file: CircuitFile, path: Option<PathBuf>) -> Result<&'static OpenedCircuit, String> {
+    let parts_dir = path.as_deref().and_then(find_parts_dir);
+    let (index, lib) = match &parts_dir {
+        Some(dir) => {
+            let index = slabvolt_circuit::fs::load_parts(dir).map_err(|e| format!("parts library: {e}"))?;
+            let lib = Library::load_dir(dir).map_err(|e| format!("parts library {}: {e}", dir.display()))?;
+            (index, Arc::new(lib))
+        }
+        None => embedded_parts()?,
+    };
+    let mut mcu = None;
+    for c in &file.components {
+        if let Some(p) = index.get(c.part_id())
+            && p.part.model == "rust:esp32c3"
+            && mcu.is_none()
+        {
+            mcu = Some(c.reference().to_owned());
+        }
+    }
+    let title = path
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| {
+            if file.circuit.name.trim().is_empty() {
+                "Untitled".to_owned()
+            } else {
+                file.circuit.name.clone()
+            }
+        });
+    let text = slabvolt_circuit::save(&file);
+    let hint = match &path {
+        Some(p) => format!("Opened from {}. The schematic is routed from the file.", p.display()),
+        None => "New unsaved circuit. Use Save (Ctrl+S) to write a .circuit.toml file.".to_owned(),
+    };
+    let opened: &'static OpenedCircuit = Box::leak(Box::new(OpenedCircuit {
+        label: format!("Circuit: {title}"),
+        hint,
+        title,
+        path: path.unwrap_or_default(),
+        text,
+        file,
+        index,
+        lib,
+        mcu,
+        parts_dir,
+    }));
+    *OPENED.lock().unwrap_or_else(|e| e.into_inner()) = Some(opened);
+    OPEN_SERIAL.fetch_add(1, Ordering::AcqRel);
+    Ok(opened)
+}
+
 /// Where `kind`'s circuit came from, for messages: the embedded demo's path
 /// or the opened file's.
 pub(crate) fn source_path(kind: DemoKind) -> String {
@@ -587,6 +641,9 @@ fn file_instruments(
                     .mode
                     .as_ref()
                     .map_or_else(|| "dc_v".to_owned(), |m| m.get_ref().clone());
+                if mode == "ohms" {
+                    continue;
+                }
                 for (probe, channel) in channels {
                     meters.push(FileMeter {
                         reference: i.reference().to_owned(),
@@ -1350,6 +1407,7 @@ impl SessionSim {
                         amps: if meter.negate { -v } else { v },
                         part: meter.part.clone().unwrap_or_default(),
                     },
+                    MeterMode::Ohms => Reading::Missing,
                 },
                 Err(_) => Reading::Missing,
             },
@@ -2587,7 +2645,7 @@ mod digital_tests {
         assert_eq!(bench.consoles[0].baud, 9600.0);
         // One channel: the Saleae's 100 MS/s.
         assert_eq!(bench.analysers[0].1.period, Some(1e-8));
-        assert_eq!(bench.step(), Some(slabvolt_instruments::digital::MIN_LOGIC_STEP));
+        assert_eq!(bench.step(), Some(slabvolt_instruments::digital::FINEST_LOGIC_STEP));
         // The other shipped demos list none, so their runs are unchanged; the
         // clock counter reads its TX on a console and a logic analyser.
         for k in KINDS {

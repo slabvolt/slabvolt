@@ -89,7 +89,20 @@ pub fn unrouted(file: &CircuitFile, live: ParamLookup<'_>) -> Result<Schematic, 
     let mut components = Vec::new();
     let mut ids = BTreeMap::new();
     for c in &file.components {
-        let Some(s) = &c.schematic else { continue };
+        let synthesized;
+        let s = match &c.schematic {
+            Some(s) => s,
+            None => {
+                if c.at.is_none() {
+                    continue;
+                }
+                let Some(part) = crate::editor::palette::catalog().part_file(c.part_id()) else {
+                    continue;
+                };
+                synthesized = crate::editor::synth::synthesize_schematic(part, c.rot);
+                &synthesized
+            }
+        };
         let origin = c.at.unwrap_or([0.0, 0.0]);
         let id = s.id.clone().unwrap_or_else(|| c.reference().to_lowercase());
         ids.insert(c.reference().to_lowercase(), (id.clone(), s.pins.clone()));
@@ -336,6 +349,7 @@ mod tests {
         let mut f = file("blink", BLINK);
         let d1 = f.components.iter_mut().find(|c| c.reference() == "D1").unwrap();
         d1.schematic = None;
+        d1.at = None;
         let e = unrouted(&f, &file_params).unwrap_err();
         assert!(e.contains("D1 is not drawn"), "{e}");
     }

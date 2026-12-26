@@ -131,6 +131,31 @@ pub struct SlabvoltDemo {
     about_open: bool,
     /// The files opened before (saved).
     open_prefs: crate::prefs::OpenPrefs,
+    /// Editable circuit document (single source of truth for E1 file lifecycle & undo/redo).
+    doc: crate::editor::CircuitDocument,
+    /// The Save As dialog, while it is showing.
+    save_rx: Option<std::sync::mpsc::Receiver<crate::open::Pick>>,
+    /// Non-blocking confirmation bar waiting for Save / Discard / Cancel.
+    pending_discard: Option<PendingDiscard>,
+    /// Action to run automatically once an in-flight Save As finishes.
+    save_then_continue: Option<PendingDiscard>,
+    /// Set once the user explicitly confirms discarding changes on window close.
+    allow_close: bool,
+    /// Last window title pushed to the native viewport (to avoid redundant cmds).
+    last_window_title: String,
+    /// Interactive schematic editor state (palette & canvas tool, E2).
+    editor: crate::editor::EditorState,
+    /// Last non-blocking editor canvas/command error (naming the component).
+    editor_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PendingDiscard {
+    New,
+    OpenDialog,
+    OpenPath(std::path::PathBuf),
+    SwitchDemo(DemoKind),
+    Close,
 }
 
 struct HeldScope {
@@ -217,6 +242,16 @@ impl SlabvoltDemo {
             } else {
                 prefs.open.clone()
             },
+            doc: crate::session_sim::parsed(DemoKind::Blink)
+                .map(|f| crate::editor::CircuitDocument::from_demo(f.clone()))
+                .unwrap_or_else(|_| crate::editor::CircuitDocument::new_empty()),
+            save_rx: None,
+            pending_discard: None,
+            save_then_continue: None,
+            allow_close: false,
+            last_window_title: String::new(),
+            editor: crate::editor::EditorState::default(),
+            editor_error: None,
         };
         demo.log_loaded();
         demo
@@ -643,7 +678,52 @@ impl SlabvoltDemo {
         if kind == self.kind {
             return;
         }
+        if self.doc.is_dirty() {
+            self.pending_discard = Some(PendingDiscard::SwitchDemo(kind));
+            return;
+        }
         self.switch_to(kind);
+    }
+
+    /// Request a New empty circuit (prompting in the top strip if dirty).
+    fn request_new(&mut self) {
+        if self.doc.is_dirty() {
+            self.pending_discard = Some(PendingDiscard::New);
+            return;
+        }
+        self.perform_new();
+    }
+
+    fn perform_new(&mut self) {
+        let fresh = crate::editor::CircuitDocument::new_empty();
+        if let Err(e) = crate::session_sim::open_document(fresh.file.clone(), None) {
+            self.report_open_error(e);
+            return;
+        }
+        self.doc = fresh;
+        self.bom = None;
+        self.switch_to(DemoKind::Open);
+        self.editor.palette_open = true;
+        self.editor.cancel_tool();
+        self.editor_error = None;
+    }
+
+    /// Request the Open circuit... dialog (prompting if dirty).
+    fn request_open(&mut self, ctx: &egui::Context) {
+        if self.doc.is_dirty() {
+            self.pending_discard = Some(PendingDiscard::OpenDialog);
+            return;
+        }
+        self.start_open(ctx);
+    }
+
+    /// Request opening a specific file path (e.g. from Recent), prompting if dirty.
+    fn request_open_path(&mut self, path: std::path::PathBuf) {
+        if self.doc.is_dirty() {
+            self.pending_discard = Some(PendingDiscard::OpenPath(path));
+            return;
+        }
+        self.open_file(&path);
     }
 
     /// Show the Open circuit... dialog (one at a time).
@@ -654,6 +734,86 @@ impl SlabvoltDemo {
         match crate::open::pick_circuit(ctx, self.open_prefs.start_dir()) {
             Ok(rx) => self.open_rx = Some(rx),
             Err(e) => self.report_open_error(format!("Could not show the Open dialog: {e}")),
+        }
+    }
+
+    /// Save the active document to its path, or open Save As when untitled.
+    /// Returns `true` when saved immediately.
+    fn save_current(&mut self, ctx: &egui::Context) -> bool {
+        if let Some(path) = self.doc.path.clone() {
+            self.save_to_path(&path)
+        } else {
+            self.start_save_as(ctx);
+            false
+        }
+    }
+
+    /// Show the Save As dialog (one at a time).
+    fn start_save_as(&mut self, ctx: &egui::Context) {
+        if self.save_rx.is_some() {
+            return;
+        }
+        let suggested = self.doc.suggested_filename();
+        match crate::open::save_circuit(ctx, self.open_prefs.start_dir(), &suggested) {
+            Ok(rx) => self.save_rx = Some(rx),
+            Err(e) => self.report_open_error(format!("Could not show the Save dialog: {e}")),
+        }
+    }
+
+    fn save_to_path(&mut self, raw_path: &std::path::Path) -> bool {
+        let path = if raw_path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().ends_with(".toml"))
+        {
+            raw_path.to_owned()
+        } else {
+            let mut s = raw_path.as_os_str().to_os_string();
+            s.push(slabvolt_circuit::fs::SUFFIX);
+            std::path::PathBuf::from(s)
+        };
+        let parts_index = crate::session_sim::opened().map(|o| &o.index);
+        slabvolt_circuit::library::normalize(&mut self.doc.file, parts_index);
+        if let Err(e) = self.doc.save_to_path(&path) {
+            self.report_open_error(format!("Could not save circuit: {e}"));
+            return false;
+        }
+        self.open_error = None;
+        if !cfg!(test) {
+            self.open_prefs.remember(&path);
+            let open = self.open_prefs.clone();
+            self.save_prefs(|p| p.open = open);
+        }
+        let _ = crate::session_sim::open_document(self.doc.file.clone(), Some(path.clone()));
+        self.log(Level::Info, Source::Ui, format!("Saved {}", path.display()), None);
+        true
+    }
+
+    fn run_pending_discard(&mut self, action: PendingDiscard, ctx: &egui::Context) {
+        match action {
+            PendingDiscard::New => self.perform_new(),
+            PendingDiscard::OpenDialog => self.start_open(ctx),
+            PendingDiscard::OpenPath(path) => self.open_file(&path),
+            PendingDiscard::SwitchDemo(kind) => self.switch_to(kind),
+            PendingDiscard::Close => {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    fn perform_undo(&mut self) {
+        if let Some(label) = self.doc.undo_label().map(str::to_owned)
+            && self.doc.undo()
+        {
+            self.log(Level::Debug, Source::Ui, format!("Undo: {label}"), None);
+        }
+    }
+
+    fn perform_redo(&mut self) {
+        if let Some(label) = self.doc.redo_label().map(str::to_owned)
+            && self.doc.redo()
+        {
+            self.log(Level::Debug, Source::Ui, format!("Redo: {label}"), None);
         }
     }
 
@@ -673,6 +833,28 @@ impl SlabvoltDemo {
         }
     }
 
+    /// Take the Save As dialog's pick when it has come back.
+    fn poll_save(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.save_rx else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Some(path)) => {
+                self.save_rx = None;
+                if self.save_to_path(&path)
+                    && let Some(action) = self.save_then_continue.take()
+                {
+                    self.run_pending_discard(action, ctx);
+                }
+            }
+            Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.save_rx = None;
+                self.save_then_continue = None;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
     fn report_open_error(&mut self, text: String) {
         self.log(Level::Error, Source::Parts, text.clone(), None);
         self.open_error = Some(text);
@@ -684,10 +866,14 @@ impl SlabvoltDemo {
     /// reads but cannot be built (missing firmware, a model that is not
     /// registered) shows the schematic with the run halted and the reason.
     fn open_file(&mut self, path: &std::path::Path) {
-        if let Err(e) = crate::session_sim::open(path) {
-            self.report_open_error(e);
-            return;
-        }
+        let opened = match crate::session_sim::open(path) {
+            Ok(o) => o,
+            Err(e) => {
+                self.report_open_error(e);
+                return;
+            }
+        };
+        self.doc = crate::editor::CircuitDocument::from_file(opened.file.clone(), Some(opened.path.clone()));
         // Not under test: it would overwrite this machine's saved list.
         if !cfg!(test) {
             self.open_prefs.remember(path);
@@ -702,6 +888,16 @@ impl SlabvoltDemo {
     /// Switch to `kind` (also to another file opened over the open one).
     fn switch_to(&mut self, kind: DemoKind) {
         self.open_error = None;
+        self.pending_discard = None;
+        self.save_then_continue = None;
+        self.editor.cancel_tool();
+        self.editor_error = None;
+        if kind != DemoKind::Open
+            && let Ok(file) = crate::session_sim::parsed(kind)
+        {
+            self.doc = crate::editor::CircuitDocument::from_demo(file.clone());
+            self.editor.palette_open = false;
+        }
         self.kind = kind;
         self.rail = crate::session_sim::rail_parts(kind);
         self.status.clear();
@@ -916,7 +1112,12 @@ impl SlabvoltDemo {
     /// Draw the demo. The kernel runs on the worker thread.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.now = ui.input(|i| i.time);
+        let ctx = ui.ctx().clone();
         self.poll_open();
+        self.poll_save(&ctx);
+        self.handle_document_shortcuts(&ctx);
+        self.handle_close_guard(&ctx);
+        self.sync_window_title(&ctx);
         let mut snap = self.session.snapshot();
         // Real-world profiles: the scope's 8-bit trace and the PSU's readback.
         self.bench.scope_trace(&mut snap.led_trace, scope_scale(self.kind).2);
@@ -1024,6 +1225,10 @@ impl SlabvoltDemo {
         }
     }
 
+    fn is_editor_active(&self) -> bool {
+        self.kind == DemoKind::Open || !self.doc.is_demo() || self.editor.palette_open
+    }
+
     /// The Classic layout: one scrolling page per demo.
     fn classic_page(
         &mut self,
@@ -1032,13 +1237,27 @@ impl SlabvoltDemo {
         view_snap: &Snapshot,
         view_band: Option<profile::Readback>,
     ) {
+        if self.editor.palette_open {
+            egui::Panel::left("editor_palette_classic")
+                .resizable(true)
+                .default_size(210.0)
+                .min_size(170.0)
+                .max_size(320.0)
+                .show(ui, |ui| crate::editor::ui::show_palette(ui, &mut self.editor));
+        }
         // One page scroll per demo, so a switch starts at the top.
         egui::ScrollArea::vertical()
             .id_salt(("demo-page", self.kind.label()))
             .show(ui, |ui| {
                 ui.add_space(8.0);
+                self.unsaved_changes_bar(ui);
                 ui.horizontal_wrapped(|ui| {
-                    ui.heading(RichText::new(self.kind.title()).size(30.0).strong());
+                    let heading = if self.doc.is_dirty() {
+                        format!("{} *", self.kind.title())
+                    } else {
+                        self.kind.title().to_owned()
+                    };
+                    ui.heading(RichText::new(heading).size(30.0).strong());
                     ui.add_space(12.0);
                     self.demo_picker(ui);
                     ui.add_space(12.0);
@@ -1101,6 +1320,7 @@ impl SlabvoltDemo {
                         bench: self.bench,
                         wires: wires.as_ref(),
                     };
+                    let editor_active = self.is_editor_active();
                     // While pinned, don't feed or update the live Hold
                     // buffer: the plot must stay on the snapshot.
                     let mut frozen_hold = None;
@@ -1109,16 +1329,40 @@ impl SlabvoltDemo {
                     } else {
                         &mut self.held_scope
                     };
-                    instruments(
-                        ui,
-                        view_snap,
-                        self.kind,
-                        &view,
-                        &mut self.time_div,
-                        &mut self.scope_hold,
-                        held,
-                        &self.session,
-                    )
+                    if editor_active {
+                        crate::editor::ui::show_editor_canvas(
+                            ui,
+                            &mut self.doc,
+                            &mut self.editor,
+                            view_snap.supply_status,
+                            &mut self.editor_error,
+                        );
+                        ui.add_space(12.0);
+                        scope_panel(
+                            ui,
+                            view_snap,
+                            self.kind,
+                            &mut self.time_div,
+                            &mut self.scope_hold,
+                            held,
+                            &self.session,
+                        );
+                        SchematicHit {
+                            button: view_snap.button,
+                            probe: None,
+                        }
+                    } else {
+                        instruments(
+                            ui,
+                            view_snap,
+                            self.kind,
+                            &view,
+                            &mut self.time_div,
+                            &mut self.scope_hold,
+                            held,
+                            &self.session,
+                        )
+                    }
                 };
                 self.log_scope_changes(prev, snap);
                 self.apply_hit(hit, snap, view_snap);
@@ -1190,7 +1434,11 @@ impl SlabvoltDemo {
             .show(ui, |ui| {
                 crate::kit::framed(ui, |ui| {
                     ui.set_min_size(ui.available_size());
-                    self.parts_library(ui);
+                    if self.is_editor_active() {
+                        crate::editor::ui::show_palette(ui, &mut self.editor);
+                    } else {
+                        self.parts_library(ui);
+                    }
                 });
             })
             .response
@@ -1287,7 +1535,21 @@ impl SlabvoltDemo {
                                 bench: self.bench,
                                 wires: wires.as_ref(),
                             };
-                            schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
+                            if self.is_editor_active() {
+                                crate::editor::ui::show_editor_canvas(
+                                    ui,
+                                    &mut self.doc,
+                                    &mut self.editor,
+                                    view_snap.supply_status,
+                                    &mut self.editor_error,
+                                );
+                                SchematicHit {
+                                    button: view_snap.button,
+                                    probe: None,
+                                }
+                            } else {
+                                schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
+                            }
                         };
                         self.apply_hit(hit, snap, view_snap);
                         ui.add_space(12.0);
@@ -1308,6 +1570,7 @@ impl SlabvoltDemo {
     /// The dashboard's top bar: logo and version, the project (demo), the
     /// simulated clock, and the look settings. No user name is shown.
     fn top_bar(&mut self, ui: &mut Ui, snap: &Snapshot, view_snap: &Snapshot) {
+        self.unsaved_changes_bar(ui);
         let pal = crate::theme::current(ui.ctx());
         ui.horizontal_centered(|ui| {
             // The Cyber-brutalist header carries the horizontal lockup; Classic keeps its text label.
@@ -1390,33 +1653,206 @@ impl SlabvoltDemo {
             self.about_open = true;
         }
     }
-    /// "Open circuit..." and the recent files, beside the demo picker.
+    /// Handle document keyboard shortcuts (Ctrl+N/O/S/Shift+S/Z/Y/Shift+Z).
+    fn handle_document_shortcuts(&mut self, ctx: &egui::Context) {
+        let typing = ctx.egui_wants_keyboard_input();
+        let (new, open, save, save_as, undo, redo, rot_cw, rot_ccw, del, dup, esc) = ctx.input(|i| {
+            let cmd = i.modifiers.command;
+            let shift = i.modifiers.shift;
+            (
+                cmd && !shift && i.key_pressed(egui::Key::N),
+                cmd && !shift && i.key_pressed(egui::Key::O),
+                cmd && !shift && i.key_pressed(egui::Key::S),
+                cmd && shift && i.key_pressed(egui::Key::S),
+                !typing && cmd && !shift && i.key_pressed(egui::Key::Z),
+                !typing
+                    && ((cmd && !shift && i.key_pressed(egui::Key::Y))
+                        || (cmd && shift && i.key_pressed(egui::Key::Z))),
+                !typing && !cmd && !shift && i.key_pressed(egui::Key::R),
+                !typing && !cmd && shift && i.key_pressed(egui::Key::R),
+                !typing && !cmd && (i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)),
+                !typing && cmd && !shift && i.key_pressed(egui::Key::D),
+                !typing && i.key_pressed(egui::Key::Escape),
+            )
+        });
+        if save_as {
+            self.start_save_as(ctx);
+        } else if save {
+            self.save_current(ctx);
+        } else if new {
+            self.request_new();
+        } else if open {
+            self.request_open(ctx);
+        } else if undo {
+            self.perform_undo();
+        } else if redo {
+            self.perform_redo();
+        } else if esc {
+            if self.editor.tool != crate::editor::CanvasTool::Select {
+                self.editor.cancel_tool();
+            } else {
+                self.doc.selection.clear();
+            }
+        } else if rot_cw || rot_ccw {
+            let delta = if rot_ccw { -90 } else { 90 };
+            if !self.editor.rotate_ghost(delta)
+                && self.is_editor_active()
+                && let Err(e) = crate::editor::rotate_selected(&mut self.doc, delta)
+            {
+                self.editor_error = Some(e.to_string());
+            }
+        } else if del && self.is_editor_active() {
+            if let Err(e) = crate::editor::delete_selected(&mut self.doc) {
+                self.editor_error = Some(e.to_string());
+            }
+        } else if dup
+            && self.is_editor_active()
+            && let Err(e) = crate::editor::duplicate_selected(&mut self.doc)
+        {
+            self.editor_error = Some(e.to_string());
+        }
+    }
+
+    /// Guard window close when the active document has unsaved changes.
+    fn handle_close_guard(&mut self, ctx: &egui::Context) {
+        let close_requested = ctx.input(|i| i.viewport().close_requested());
+        if close_requested && self.doc.is_dirty() && !self.allow_close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.pending_discard = Some(PendingDiscard::Close);
+        }
+    }
+
+    /// Keep the native window title in sync with the document name and dirty flag.
+    fn sync_window_title(&mut self, ctx: &egui::Context) {
+        let title = if self.doc.is_dirty() {
+            format!("Slabvolt — {}*", self.doc.title())
+        } else {
+            "Slabvolt".to_owned()
+        };
+        if title != self.last_window_title {
+            self.last_window_title = title.clone();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        }
+    }
+
+    /// Non-blocking inline confirmation bar when discarding unsaved changes.
+    fn unsaved_changes_bar(&mut self, ui: &mut Ui) {
+        let Some(action) = self.pending_discard.clone() else {
+            return;
+        };
+        let pal = crate::theme::current(ui.ctx());
+        egui::Frame::new()
+            .fill(pal.panel_fill)
+            .stroke(egui::Stroke::new(1.0, pal.warn))
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("Unsaved changes in {}", self.doc.title()))
+                            .strong()
+                            .color(pal.warn),
+                    );
+                    if ui.button("Save").clicked() {
+                        let ctx = ui.ctx().clone();
+                        self.pending_discard = None;
+                        if self.save_current(&ctx) {
+                            self.run_pending_discard(action.clone(), &ctx);
+                        } else {
+                            self.save_then_continue = Some(action.clone());
+                        }
+                    }
+                    if ui.button("Discard").clicked() {
+                        let ctx = ui.ctx().clone();
+                        self.pending_discard = None;
+                        self.run_pending_discard(action.clone(), &ctx);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.pending_discard = None;
+                    }
+                });
+            });
+        ui.add_space(4.0);
+    }
+
+    /// Document file controls (New, Open, Recent, Save, Save As) and Undo/Redo.
     fn open_controls(&mut self, ui: &mut Ui) {
-        let busy = self.open_rx.is_some();
+        let ctx = ui.ctx().clone();
         if ui
-            .add_enabled(!busy, egui::Button::new("Open circuit..."))
-            .on_hover_text("Run any .circuit.toml file, not just the bundled demos")
+            .button("New")
+            .on_hover_text("Create a new empty circuit (Ctrl+N)")
             .clicked()
         {
-            self.start_open(&ui.ctx().clone());
+            self.request_new();
         }
-        if self.open_prefs.recent.is_empty() {
-            return;
+        let open_busy = self.open_rx.is_some();
+        if ui
+            .add_enabled(!open_busy, egui::Button::new("Open circuit..."))
+            .on_hover_text("Run any .circuit.toml file, not just the bundled demos (Ctrl+O)")
+            .clicked()
+        {
+            self.request_open(&ctx);
         }
-        let mut chosen = None;
-        ui.menu_button("Recent", |ui| {
-            for path in &self.open_prefs.recent {
-                let name = std::path::Path::new(path)
-                    .file_name()
-                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                if ui.button(name).on_hover_text(path).clicked() {
-                    chosen = Some(std::path::PathBuf::from(path));
-                    ui.close();
+        if !self.open_prefs.recent.is_empty() {
+            let mut chosen = None;
+            ui.menu_button("Recent", |ui| {
+                for path in &self.open_prefs.recent {
+                    let name = std::path::Path::new(path)
+                        .file_name()
+                        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                    if ui.button(name).on_hover_text(path).clicked() {
+                        chosen = Some(std::path::PathBuf::from(path));
+                        ui.close();
+                    }
                 }
+            });
+            if let Some(path) = chosen {
+                self.request_open_path(path);
             }
-        });
-        if let Some(path) = chosen {
-            self.open_file(&path);
+        }
+        let save_busy = self.save_rx.is_some();
+        let save_label = if self.doc.is_dirty() { "Save*" } else { "Save" };
+        if ui
+            .add_enabled(!save_busy, egui::Button::new(save_label))
+            .on_hover_text("Save circuit in canonical .circuit.toml format (Ctrl+S)")
+            .clicked()
+        {
+            self.save_current(&ctx);
+        }
+        if ui
+            .add_enabled(!save_busy, egui::Button::new("Save As..."))
+            .on_hover_text("Save circuit to a new file (Ctrl+Shift+S)")
+            .clicked()
+        {
+            self.start_save_as(&ctx);
+        }
+        let undo_tip = self
+            .doc
+            .undo_label()
+            .map_or_else(|| "Undo (Ctrl+Z)".to_owned(), |l| format!("Undo {l} (Ctrl+Z)"));
+        if ui
+            .add_enabled(self.doc.can_undo(), egui::Button::new("Undo"))
+            .on_hover_text(undo_tip)
+            .clicked()
+        {
+            self.perform_undo();
+        }
+        let redo_tip = self
+            .doc
+            .redo_label()
+            .map_or_else(|| "Redo (Ctrl+Y)".to_owned(), |l| format!("Redo {l} (Ctrl+Y)"));
+        if ui
+            .add_enabled(self.doc.can_redo(), egui::Button::new("Redo"))
+            .on_hover_text(redo_tip)
+            .clicked()
+        {
+            self.perform_redo();
+        }
+        if ui
+            .selectable_label(self.editor.palette_open, "Parts")
+            .on_hover_text("Toggle the parts palette to place analog and logic parts")
+            .clicked()
+        {
+            self.editor.palette_open = !self.editor.palette_open;
         }
     }
 

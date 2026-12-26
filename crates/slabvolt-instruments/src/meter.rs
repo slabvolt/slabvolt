@@ -45,6 +45,8 @@ pub enum MeterMode {
     DcVolts,
     /// Current from `a` toward `b` through one part.
     DcAmps,
+    /// Resistance between `a` and `b` on an unpowered circuit.
+    Ohms,
 }
 
 /// Why a meter cannot be placed or read.
@@ -105,6 +107,8 @@ pub enum Reading {
         /// The part.
         part: String,
     },
+    /// Resistance (Ω); non-finite or negative displays as `OL`.
+    Ohms(f64),
     /// Not measurable.
     Error(MeterError),
     /// No samples yet.
@@ -125,6 +129,17 @@ impl Reading {
                     format!("{ma:.2} mA")
                 }
             }
+            Self::Ohms(r) => {
+                if !r.is_finite() || *r < 0.0 || *r >= 1e9 {
+                    "OL".into()
+                } else if *r < 1e3 {
+                    format!("{r:.1} \u{3a9}")
+                } else if *r < 1e6 {
+                    format!("{:.3} k\u{3a9}", r * 1e-3)
+                } else {
+                    format!("{:.3} M\u{3a9}", r * 1e-6)
+                }
+            }
             Self::Error(e) => e.message().to_owned(),
             Self::Missing => "—".into(),
         }
@@ -137,6 +152,7 @@ impl Reading {
         match self {
             Self::Volts(v) => Some(profile.dc_volts(*v)),
             Self::Amps { amps, .. } => Some(profile.dc_amps(input, *amps)),
+            Self::Ohms(r) => Some(profile.resistance(if r.is_finite() && *r >= 0.0 { *r } else { f64::INFINITY })),
             Self::Error(_) | Self::Missing => None,
         }
     }
@@ -197,6 +213,16 @@ impl Multimeter {
         }
     }
 
+    /// An ohmmeter measuring resistance between nets `a` and `b`.
+    pub fn ohmmeter(a: &str, b: &str) -> Self {
+        Self {
+            mode: MeterMode::Ohms,
+            signal: Signal::DiffVolts(a.to_owned(), b.to_owned()),
+            negate: false,
+            part: None,
+        }
+    }
+
     /// An ammeter through `candidate`.
     pub fn ammeter(candidate: &Candidate) -> Self {
         Self {
@@ -226,6 +252,7 @@ impl Multimeter {
                 amps: if self.negate { -mean } else { mean },
                 part: self.part.clone().unwrap_or_default(),
             },
+            MeterMode::Ohms => Reading::Missing,
         }
     }
 }
@@ -398,5 +425,28 @@ mod tests {
         }
         let unwatched = Multimeter::voltmeter("gpio8", "0");
         assert_eq!(unwatched.read(&svc, &avg, now), Reading::Missing);
+    }
+    #[test]
+    fn ohmmeter_reading_formats_ideal_and_profile() {
+        let om = Multimeter::ohmmeter("a", "b");
+        assert_eq!(om.mode, MeterMode::Ohms);
+        assert_eq!(om.signal, Signal::DiffVolts("a".into(), "b".into()));
+        assert_eq!(Reading::Ohms(330.0).display(), "330.0 \u{3a9}");
+        assert_eq!(Reading::Ohms(3200.0).display(), "3.200 k\u{3a9}");
+        assert_eq!(Reading::Ohms(4.7e6).display(), "4.700 M\u{3a9}");
+        assert_eq!(Reading::Ohms(f64::INFINITY).display(), "OL");
+        assert_eq!(Reading::Ohms(-1.0).display(), "OL");
+
+        let fluke = crate::profile::multimeters().find(|p| p.id == "fluke.87v").unwrap();
+        assert_eq!(
+            Reading::Ohms(330.0).on(fluke, AmpInput::Milli).unwrap().to_string(),
+            "330.0 \u{b1} 0.9 \u{3a9}"
+        );
+        assert!(
+            Reading::Ohms(f64::INFINITY)
+                .on(fluke, AmpInput::Milli)
+                .unwrap()
+                .overload()
+        );
     }
 }

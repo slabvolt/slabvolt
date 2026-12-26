@@ -1,5 +1,7 @@
 //! egui views and instrument panels, enabled by the `gui` feature.
 
+pub mod editor;
+
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod wiring;
 

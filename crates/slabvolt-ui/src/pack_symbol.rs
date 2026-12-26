@@ -19,9 +19,13 @@ use crate::theme::LED_RED;
 fn library() -> &'static BTreeMap<String, PartFile> {
     static PARTS: OnceLock<BTreeMap<String, PartFile>> = OnceLock::new();
     PARTS.get_or_init(|| {
-        slabvolt_circuit::demos::part_files()
-            .map(|v| v.into_iter().map(|p| (p.part.id.clone(), p)).collect())
-            .unwrap_or_default()
+        let mut map = crate::editor::palette::catalog().parts().clone();
+        if let Ok(demo_parts) = slabvolt_circuit::demos::part_files() {
+            for p in demo_parts {
+                map.entry(p.part.id.clone()).or_insert(p);
+            }
+        }
+        map
     })
 }
 
