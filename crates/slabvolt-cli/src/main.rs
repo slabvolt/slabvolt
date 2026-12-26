@@ -7,6 +7,7 @@
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out bom.csv] [--checklist FILE.md]
 //! slabvolt circuit check [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
+//! slabvolt circuit diff [--json] <a.circuit.toml> <b.circuit.toml>
 //! ```
 //!
 //! Runs every analysis in a SPICE netlist (`.op`, `.dc` including nested
@@ -68,6 +69,7 @@ const USAGE: &str = "Usage:
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
+  slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>
   slabvolt --version";
 
 #[derive(Debug, Default)]

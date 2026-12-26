@@ -274,6 +274,13 @@ pub enum EditCommand {
         /// Optional new description (`Some(None)` clears it).
         description: Option<Option<String>>,
     },
+    /// Replace the entire circuit file as a single undoable step (e.g. restoring a history revision).
+    ReplaceFile {
+        /// Label shown in undo/redo menus.
+        label: String,
+        /// Replacement circuit file.
+        file: Box<CircuitFile>,
+    },
     /// Compound edit applied and undone as a single history step.
     Batch {
         /// Human-readable label shown in Undo/Redo tooltips.
@@ -347,6 +354,7 @@ impl EditCommand {
             EditCommand::PlaceSymbol { entry, .. } => format!("Place {}", entry.reference()),
             EditCommand::SetSymbolNet { refdes, net } => format!("Set {refdes} net to {net}"),
             EditCommand::SetCircuitMeta { .. } => "Edit circuit info".to_owned(),
+            EditCommand::ReplaceFile { label, .. } => label.clone(),
             EditCommand::Batch { label, .. } => label.clone(),
         }
     }
@@ -1520,6 +1528,10 @@ fn execute_command(file: &mut CircuitFile, cmd: &EditCommand) -> Result<(), DocE
             if let Some(d) = description {
                 file.circuit.description = d.clone();
             }
+            Ok(())
+        }
+        EditCommand::ReplaceFile { file: replacement, .. } => {
+            *file = (**replacement).clone();
             Ok(())
         }
         EditCommand::Batch { cmds, .. } => {
