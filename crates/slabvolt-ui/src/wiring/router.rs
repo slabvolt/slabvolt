@@ -166,6 +166,13 @@ impl Grid {
             consider(q(keepout.min.x), q(keepout.min.y));
             consider(q(keepout.max.x), q(keepout.max.y));
         }
+        for net in &schematic.nets {
+            for wp in &net.waypoints {
+                let wx = (wp.x / GRID).round() * GRID;
+                let wy = (wp.y / GRID).round() * GRID;
+                consider(q(wx), q(wy));
+            }
+        }
 
         if min_x == i32::MAX {
             return Self {
@@ -585,17 +592,68 @@ fn route_net(schematic: &Schematic, net_id: &str, placed: &[Placed], allow_colin
         let (i, j) = farthest_pair(&terms, &routed);
         trunk.push(stubs[i]);
         let goal = stubs[j].1;
-        let path = astar(
-            &grid,
-            schematic,
-            net_id,
-            &trunk,
-            stubs[i].1,
-            goal,
-            &foreign,
-            allow_colinear,
-        )?;
-        append_path(&mut trunk, &path);
+        let valid_wps: Vec<Point> = net
+            .waypoints
+            .iter()
+            .map(|w| Point::new((w.x / GRID).round() * GRID, (w.y / GRID).round() * GRID))
+            .filter(|&w| waypoint_clear(schematic, w))
+            .fold(Vec::new(), |mut acc, w| {
+                if !acc.last().is_some_and(|p: &Point| p.distance(w) <= 1e-4) {
+                    acc.push(w);
+                }
+                acc
+            });
+
+        let mut routed_via_wps = false;
+        if !valid_wps.is_empty() {
+            let chain_cost = |wps: &[Point]| -> f32 {
+                let mut total = 0.0f32;
+                let mut prev = stubs[i].1;
+                for &w in wps {
+                    total += (prev.x - w.x).abs() + (prev.y - w.y).abs();
+                    prev = w;
+                }
+                total + (prev.x - goal.x).abs() + (prev.y - goal.y).abs()
+            };
+            let mut ordered_wps = valid_wps;
+            let rev_wps: Vec<Point> = ordered_wps.iter().copied().rev().collect();
+            if chain_cost(&rev_wps) + 1e-3 < chain_cost(&ordered_wps) {
+                ordered_wps = rev_wps;
+            }
+
+            let mut wp_trunk = trunk.clone();
+            let mut cur = stubs[i].1;
+            let mut ok = true;
+            for target in ordered_wps.iter().copied().chain(std::iter::once(goal)) {
+                if cur.distance(target) <= 1e-4 {
+                    continue;
+                }
+                if let Some(leg) = astar(&grid, schematic, net_id, &[], cur, target, &foreign, allow_colinear) {
+                    append_path(&mut wp_trunk, &leg);
+                    cur = target;
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok && !has_four_way_or_self_overlap(&wp_trunk) {
+                trunk = wp_trunk;
+                routed_via_wps = true;
+            }
+        }
+        if !routed_via_wps {
+            let path = astar(
+                &grid,
+                schematic,
+                net_id,
+                &trunk,
+                stubs[i].1,
+                goal,
+                &foreign,
+                allow_colinear,
+            )?;
+            append_path(&mut trunk, &path);
+        }
         trunk.push(stubs[j]);
 
         let mut remaining: Vec<usize> = routed.into_iter().filter(|&k| k != i && k != j).collect();
@@ -1162,6 +1220,23 @@ fn point_on_open(p: Point, a: Point, b: Point) -> bool {
     (ap + pb - ab).abs() <= 1e-3 && ap > 1e-4 && pb > 1e-4
 }
 
+fn has_four_way_or_self_overlap(segments: &[(Point, Point)]) -> bool {
+    for (i, &(a, b)) in segments.iter().enumerate() {
+        if degree_at(segments, a) >= 4 || degree_at(segments, b) >= 4 {
+            return true;
+        }
+        for &(c, d) in &segments[i + 1..] {
+            if colinear_overlap(a, b, c, d).is_some() {
+                return true;
+            }
+            if interior_cross_point(a, b, c, d).is_some() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn degree_at(segments: &[(Point, Point)], p: Point) -> usize {
     let mut arms = 0;
     for &(a, b) in segments {
@@ -1172,4 +1247,155 @@ fn degree_at(segments: &[(Point, Point)], p: Point) -> usize {
         }
     }
     arms
+}
+
+fn point_in_closed(p: Point, r: crate::wiring::model::Rect) -> bool {
+    p.x + 1e-4 >= r.min.x && p.x <= r.max.x + 1e-4 && p.y + 1e-4 >= r.min.y && p.y <= r.max.y + 1e-4
+}
+
+/// True when `p` is outside every inflated component body and keepout.
+pub fn waypoint_clear(schematic: &Schematic, p: Point) -> bool {
+    for comp in &schematic.components {
+        if point_in_closed(p, comp.body.inflate(CLEARANCE)) {
+            return false;
+        }
+    }
+    for keepout in &schematic.keepouts {
+        if point_in_interior_pub(p, *keepout) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Snap `pt` to `GRID` and, if it lies inside an inflated component body or
+/// keepout, clamp it to the nearest valid grid cell outside all obstacles.
+pub fn clamp_waypoint(schematic: &Schematic, pt: Point) -> Point {
+    let snapped = Point::new((pt.x / GRID).round() * GRID, (pt.y / GRID).round() * GRID);
+    if waypoint_clear(schematic, snapped) {
+        return snapped;
+    }
+    for radius in 1..=32i32 {
+        let mut best: Option<(f32, Point)> = None;
+        for dx in -radius..=radius {
+            for dy in -radius..=radius {
+                if dx.abs() != radius && dy.abs() != radius {
+                    continue;
+                }
+                let cand = Point::new(snapped.x + dx as f32 * GRID, snapped.y + dy as f32 * GRID);
+                if waypoint_clear(schematic, cand) {
+                    let d = pt.distance(cand);
+                    if best.is_none_or(|(bd, _)| d < bd - 1e-4) {
+                        best = Some((d, cand));
+                    }
+                }
+            }
+        }
+        if let Some((_, p)) = best {
+            return p;
+        }
+    }
+    snapped
+}
+
+#[cfg(test)]
+mod waypoint_tests {
+    use super::*;
+    use crate::wiring::check;
+
+    fn two_resistor_schematic(waypoints: Vec<Point>) -> Schematic {
+        Schematic {
+            components: vec![
+                Component {
+                    id: "r1".to_owned(),
+                    reference: "R1".to_owned(),
+                    body: Rect::from_min_max(Point::new(40.0, 40.0), Point::new(64.0, 48.0)),
+                    pins: vec![Pin {
+                        id: "2".to_owned(),
+                        name: "2".to_owned(),
+                        position: Point::new(68.0, 44.0),
+                        direction: Direction::East,
+                        net: Some("n1".to_owned()),
+                        routed: true,
+                    }],
+                },
+                Component {
+                    id: "r2".to_owned(),
+                    reference: "R2".to_owned(),
+                    body: Rect::from_min_max(Point::new(140.0, 40.0), Point::new(164.0, 48.0)),
+                    pins: vec![Pin {
+                        id: "1".to_owned(),
+                        name: "1".to_owned(),
+                        position: Point::new(136.0, 44.0),
+                        direction: Direction::West,
+                        net: Some("n1".to_owned()),
+                        routed: true,
+                    }],
+                },
+            ],
+            nets: vec![Net {
+                id: "n1".to_owned(),
+                name: "n1".to_owned(),
+                kind: NetKind::Signal,
+                terminals: vec![PinRef::new("r1", "2"), PinRef::new("r2", "1")],
+                waypoints,
+                route: None,
+            }],
+            fixture_strokes: Vec::new(),
+            keepouts: Vec::new(),
+        }
+    }
+
+    fn route_passes_through(route: &Route, wp: Point) -> bool {
+        for poly in &route.polylines {
+            for w in poly.windows(2) {
+                if distance_to_segment(wp, w[0], w[1]) <= 1e-3 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn route_honors_waypoints_and_keeps_invariants() {
+        let wp = Point::new(100.0, 88.0);
+        let mut s = two_resistor_schematic(vec![wp]);
+        route(&mut s);
+        let r = s.net("n1").unwrap().route.as_ref().expect("routed");
+        assert!(
+            route_passes_through(r, wp),
+            "expected route to pass through waypoint {wp:?}, got {r:?}"
+        );
+        let v = check(&s);
+        assert!(v.is_empty(), "invariants violated: {v:?}");
+    }
+
+    #[test]
+    fn route_with_waypoint_outside_bbox_succeeds() {
+        let wp = Point::new(100.0, 180.0);
+        let mut s = two_resistor_schematic(vec![wp]);
+        route(&mut s);
+        let r = s.net("n1").unwrap().route.as_ref().expect("routed");
+        assert!(
+            route_passes_through(r, wp),
+            "expected route to pass through far waypoint {wp:?}"
+        );
+        let v = check(&s);
+        assert!(v.is_empty(), "invariants violated: {v:?}");
+    }
+
+    #[test]
+    fn clamp_waypoint_moves_point_out_of_component_body() {
+        let s = two_resistor_schematic(vec![]);
+        let inside = Point::new(51.0, 43.0);
+        let clamped = clamp_waypoint(&s, inside);
+        assert_eq!((clamped.x % GRID).abs(), 0.0, "must snap x to GRID");
+        assert_eq!((clamped.y % GRID).abs(), 0.0, "must snap y to GRID");
+        let inflated = s.components[0].body.inflate(CLEARANCE);
+        assert!(
+            !crate::wiring::invariants::point_in_interior(clamped, inflated),
+            "clamped point {clamped:?} still inside inflated body {inflated:?}"
+        );
+    }
 }
