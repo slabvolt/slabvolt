@@ -3,11 +3,11 @@
 Status: implemented on `main` via #121. TR-BDF2 is the default for sessions, circuit files and the desktop demos; trapezoidal and Gear-2 stay selectable.
 Date: 2026-12-04.
 Licence: CC-BY-SA-4.0, like the other docs.
-Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §4 (analog engine, companion models and step control); [`engine-components.md`](engine-components.md) (sessions and circuit files); [`AGENTS.md`](../../AGENTS.md) (“Transient”, the solver summary); code in `crates/slabvolt-analog/src/integrate.rs` (`Method`, `Integrator`) and `crates/slabvolt-analog/src/analysis/tran.rs` (`Stepper`).
+Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §4 (analog engine, companion models and step control); [`engine-components.md`](engine-components.md) (sessions and circuit files); [`AGENTS.md`](../../AGENTS.md) ("Transient", the solver summary); code in `crates/slabvolt-analog/src/integrate.rs` (`Method`, `Integrator`) and `crates/slabvolt-analog/src/analysis/tran.rs` (`Stepper`).
 
 ![The integration method is the solver's guess between steps: why a guess is needed, trapezoidal, Gear-2 and TR-BDF2](img/integration-methods.png)
 
-The diagram (source: [`img/integration-methods.html`](img/integration-methods.html)) was drawn before TR-BDF2 was measured; its fourth panel says “not measured here”. Section 5 has the measured results.
+The diagram (source: [`img/integration-methods.html`](img/integration-methods.html)) was drawn before TR-BDF2 was measured; its fourth panel says "not measured here". Section 5 has the measured results.
 
 ## 1. Why an integration method is needed
 
@@ -41,7 +41,7 @@ The terminal-current read-back already hides the flip with a ringing-free combin
 | 2 V RCLK→QA tPHL | 54.52 ns | 55.16 ns | 54.70 ns | ≤ 55.0 ns |
 | 6 V QA tf | 6.65 ns | 6.77 ns | about 6.55 ns | ≤ 6.72 ns |
 
-The reference is trtol 0.1, reltol 1e-5 and a 0.1 ns maximum step, where the methods agree. Tightening Gear-2 to trtol 1 fixes both edges (54.66 ns, 6.61 ns) but breaks the NE555 demos: at trtol 1 three of them fail with “time step too small at t = 6.91 µs (Newton did not converge)”, at trtol 2 one still fails and the suite takes 171 s, and at trtol 3 it ran for more than 12 minutes before it was stopped. Gear-2 was therefore not made the default.
+The reference is trtol 0.1, reltol 1e-5 and a 0.1 ns maximum step, where the methods agree. Tightening Gear-2 to trtol 1 fixes both edges (54.66 ns, 6.61 ns) but breaks the NE555 demos: at trtol 1 three of them fail with "time step too small at t = 6.91 µs (Newton did not converge)", at trtol 2 one still fails and the suite takes 171 s, and at trtol 3 it ran for more than 12 minutes before it was stopped. Gear-2 was therefore not made the default.
 
 ## 4. TR-BDF2
 
@@ -65,7 +65,7 @@ The diagram (source: [`img/jacobian-reuse.html`](img/jacobian-reuse.html)) is th
 
 ### 5.1 Runtime
 
-Release build, the box's test runner's “finished in”, two runs each:
+Release build, the box's test runner's "finished in", two runs each:
 
 | suite | trapezoidal | TR-BDF2, first version (two factorisations per step, `trtol` 7) | TR-BDF2 now | ratio to trapezoidal |
 |---|---|---|---|---|
@@ -93,7 +93,7 @@ SPICE's `trtol` 7 compensates for divided differences overestimating the truncat
 
 ### 5.3 74HC595 Cpd
 
-TI SN74HC595 (SCLS041J, §6.8): Cpd 400 pF typical, no load, 25 °C, for the package. TI's Cpd procedure (SCAA035B, “CMOS Power Consumption and Cpd Calculation”, June 1997) measures the dynamic supply current with no load and takes Cpd = ICC / (VCC · fI), at 1 MHz (10 MHz for parts with 3-state outputs, such as this one); for a part whose outputs switch from one clock or input, all outputs switch. `supply_charge_matches_cpd` does that (clocks tied, SER toggling every clock so every output toggles, no load) at 1 MHz, which gives the same charge per cycle because the model draws no static supply current, and integrates the supply current over 16 cycles with a current-controlled source into a capacitor.
+TI SN74HC595 (SCLS041J, §6.8): Cpd 400 pF typical, no load, 25 °C, for the package. TI's Cpd procedure (SCAA035B, "CMOS Power Consumption and Cpd Calculation", June 1997) measures the dynamic supply current with no load and takes Cpd = ICC / (VCC · fI), at 1 MHz (10 MHz for parts with 3-state outputs, such as this one); for a part whose outputs switch from one clock or input, all outputs switch. `supply_charge_matches_cpd` does that (clocks tied, SER toggling every clock so every output toggles, no load) at 1 MHz, which gives the same charge per cycle because the model draws no static supply current, and integrates the supply current over 16 cycles with a current-controlled source into a capacitor.
 
 That capacitor was 1 F, so the 16 cycles left about 30 nV on it, below the solver's 1 µV node tolerance (`vntol`): the reading was whatever the Newton and step errors left on a node the solver does not resolve, and it moved with every tolerance and method (TR-BDF2 455 / 618 / 432 / 463 pF at trtol 7 / 3 / 2 / 1; with tolerances tightened towards the reference, trapezoidal 245 pF and TR-BDF2 977 pF). With a 1 nF integrator (about 30 V at the end) the same measurement converges: 410.6 to 410.8 pF for every method and tolerance, of which the nine output stages (crowbar current and their own nodes, with the clock-tree charge set to zero) are 109.2 pF. The clock-tree charge `cpd_clk` was 300 pF, set as Cpd less the output crowbar alone; it is now 289 pF, Cpd less the output stages' 109 pF, so the package draws 400 pF in total as the datasheet says. Converged it reads 399.8 pF for all three methods; at the defaults trapezoidal 401.1, TR-BDF2 398.8 and Gear-2 399.6 pF.
 

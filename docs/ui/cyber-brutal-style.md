@@ -110,8 +110,8 @@ Future views should be built from the kit; the gaps above are what each still ne
 
 Two external reference sets exist and must not be committed to the repo:
 
-- First pass (14 views): `/workspace/uploads/t301/x/slabvolt_ui/`.
-- Updated set (33 JPGs, 2026-12-01): `/workspace/uploads/t310/x/*.jpg`, contact sheet `/workspace/uploads/t310/sheet.jpg`. A lettered picker of only the logo/wordmark concepts is at `/workspace/e10/shots/logo-options.jpg` (A–G).
+- First pass (14 views), kept outside the repository.
+- Updated set (33 JPGs, 2026-12-01) with a contact sheet, plus a lettered picker of only the logo/wordmark concepts (A to G), kept outside the repository.
 
 The views share these patterns, all now in the kit except the items listed under "Not yet in the kit": panel headers with a status dot, CAPS title and a right-aligned `VIEW ALL ->`; big coloured readouts; coloured-outline channel and PSU cards with ON/OFF pills; right-side key/value columns; a thin status-bar footer; a left nav rail. The t310 set adds thermal colour-scale maps, in-plot protocol-decode badges, cursor triads, variant/test cards with sparklines, recommendation cards, a property inspector, pinout/package diagrams, coverage/donuts, a schematic-diff pane, PCB layer toggles and DRC lists, watch expressions, and a pass/fail status matrix.
 

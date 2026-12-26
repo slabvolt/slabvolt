@@ -1,5 +1,5 @@
 ---
-title: d4 — Logic analyser: protocol decode panels
+title: d4: Logic analyser: protocol decode panels
 type: decision
 domain: ux
 status: stable
@@ -9,7 +9,7 @@ confidence: high
 tags: [design, logic-analyzer, protocol-decode, decoding, bus]
 ---
 
-# d4 — Logic analyser: protocol decode panels
+# d4: Logic analyser: protocol decode panels
 
 ## Decision
 
@@ -24,7 +24,7 @@ The logic analyser shows a timing view (one line per channel) **plus tagged prot
 
 ## Evidence
 
-- Consumer floor: 16 channels (Keysight 16850). Professional tools go 32–128, but 16 matches the plan.
+- Consumer floor: 16 channels (Keysight 16850). Professional tools go 32 to 128, but 16 matches the plan.
 - Decode is the differentiator: I²C/SPI/UART/CAN/I2S protocol groups, timing view + bus view in one place, cursors + search (Digilent; NI, 2026).
 - VCD export for PulseView/GTKWave keeps the simulator interoperable with open EDA tooling.
 

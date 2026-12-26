@@ -105,9 +105,9 @@ Build your firmware the way you already do, then load it in one of these ways:
 
 | Works today | Not yet |
 |---|---|
-| Run the five built-in demos in the desktop app (LED blink, potentiometer dimmer, LED fade, push button poll and irq) and change the bench supply, pot and button | Creating or saving a schematic, or opening an official example pack, in the app |
+| Run the nine built-in demos in the desktop app (LED blink, potentiometer dimmer, LED fade, push button poll and irq, and four NE555 demos: astable, monostable, PWM dimmer and ESP32-C3 555 clock) and change the bench supply, pot and button | Creating or saving a schematic, or opening an official example pack, in the app |
 | Simulate your own **analog** circuit as a SPICE netlist with `slabvolt run` | An ESP32-C3 or firmware in a netlist |
-| Run a demo **circuit file** headless, firmware included: `slabvolt run circuits/demos/blink.circuit.toml --uart` (CSV of every net and probe, VCD), and check or format circuit files with `slabvolt circuit check` / `fmt`. The desktop app runs the five demos from those embedded files (E4d) | Opening an arbitrary circuit file, or starting a new schematic, in the app |
+| Run a demo **circuit file** headless, firmware included: `slabvolt run circuits/demos/blink.circuit.toml --uart` (CSV of every net and probe, VCD), and check or format circuit files with `slabvolt circuit check` / `fmt`. The desktop app runs the nine demos from those embedded files (E4d), and **Open circuit...** in the header opens any `.circuit.toml` from disk | Starting a new schematic in the app |
 | Add a part under `parts/` and check it with `slabvolt validate-parts parts/` | Using a new part in the app |
 | Export a circuit file's BOM with `slabvolt bom <file.circuit.toml>` (or a demo name such as `dimmer`); each component buys the variant of its value | Prices for values the library has no snapshot for |
 

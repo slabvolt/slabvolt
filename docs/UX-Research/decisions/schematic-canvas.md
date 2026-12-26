@@ -1,5 +1,5 @@
 ---
-title: d1 — Schematic canvas: grid-disciplined, first-class nets
+title: d1: Schematic canvas: grid-disciplined, first-class nets
 type: decision
 domain: ux
 status: stable
@@ -9,7 +9,7 @@ confidence: high
 tags: [design, schematic-editor, grid, first-class-nets, erc]
 ---
 
-# d1 — Schematic canvas: grid-disciplined, first-class nets
+# d1: Schematic canvas: grid-disciplined, first-class nets
 
 ## Decision
 
@@ -25,12 +25,12 @@ Build the schematic editor as a **grid-disciplined, first-class-nets canvas** in
 
 ## Evidence
 
-- *"The grid is a connectivity requirement, not decoration."* — Synergy Codes (2026), on why snapping belongs in the canvas.
+- *"The grid is a connectivity requirement, not decoration."*, Synergy Codes (2026), on why snapping belongs in the canvas.
 - Stable pin identity, first-class nets, junction topology, orthogonal routing are the non-negotiables that separate a production schematic editor from a canvas demo (Synergy Codes, 2026).
 
 ## Trade-offs
 
-- egui immediate mode means the interaction logic (snapping, junction handling, undo/ECO) is custom code — more up-front work, but no heavy third-party dependency.
+- egui immediate mode means the interaction logic (snapping, junction handling, undo/ECO) is custom code: more up-front work, but no heavy third-party dependency.
 - Hierarchy (multi-sheet) is deliberately **deferred** to P3; P2 is single-sheet so the canvas can stay shippable.
 
 ## Status / next

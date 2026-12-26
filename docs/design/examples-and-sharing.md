@@ -8,14 +8,14 @@ People should be able to open a finished, well-explained project in one step, an
 
 ## 1. Current state
 
-On `main` (26 November 2026) the five official demos are circuit files in `circuits/demos/` (E4 complete, #73 and #77 to #80). `slabvolt run <file.circuit.toml>` runs any such file headless. The desktop app still launches those bundled demos from the embedded files rather than a general File → Open of an arbitrary project, and there is no pack or share-link format yet.
+On `main` (26 November 2026) the demos are circuit files in `circuits/demos/` (E4 complete, #73 and #77 to #80). `slabvolt run <file.circuit.toml>` runs any such file headless. The desktop app launches those bundled demos from the embedded files, and its **Open circuit...** command opens any `.circuit.toml` from disk. There is no pack or share-link format yet.
 
 ## 2. Goals and non-goals
 
 Goals:
 
 - An official gallery of complete, documented examples that open in the app the same way a user project will.
-- At least five examples for release 0.2, covering the P2 demo set plus one slightly richer board (for example a sensor on I2C once B2 lands, or a clear “next step” that still runs with the parts available at the time).
+- At least five examples for release 0.2, covering the P2 demo set plus one slightly richer board (for example a sensor on I2C once B2 lands, or a clear "next step" that still runs with the parts available at the time).
 - A shareable **project pack**: one folder (or a zip / `.slabvolt` archive of that folder) that contains the circuit, the firmware image or a clear pointer to how to rebuild it, notes, and any extra BOM lines. Opening the pack on another machine, offline, is enough. Official starter packs also include a rebuild-and-buy path: a dated ZAR BOM, an interactive HTML BOM, and supplier links ([`ecosystem-integrations.md`](ecosystem-integrations.md) §2.14). A Kitspace-compatible manifest, if added, is optional and generated; official packs are not published to a third-party gallery from CI unless a maintainer later agrees.
 - A stable, documented share-link form that the P4 web app can open (a path, a `file:` URL, or an HTTPS URL of a pack). No login.
 - Examples and pack text stay under CC-BY-SA-4.0; any firmware source in the tree stays under AGPL-3.0-or-later unless it is a third-party official image fetched by a pinned script and never committed (the same rule as the ROM and ESP-IDF bootloader).
@@ -29,7 +29,7 @@ Non-goals:
 
 ## 3. User-facing behaviour
 
-**Gallery.** File → Examples (name *planned*), and a list on the load screen next to “New project” and “Open”. Each entry shows a title, a short description, the chip, the parts count, and a difficulty mark (beginner or intermediate). Choosing one copies it into a new project folder the user owns, then opens it, so they can edit without changing the original. A short README in the project explains what the circuit does, how to rebuild the firmware, and what to try.
+**Gallery.** File → Examples (name *planned*), and a list on the load screen next to "New project" and "Open". Each entry shows a title, a short description, the chip, the parts count, and a difficulty mark (beginner or intermediate). Choosing one copies it into a new project folder the user owns, then opens it, so they can edit without changing the original. A short README in the project explains what the circuit does, how to rebuild the firmware, and what to try.
 
 **Packs.** File → Export pack writes a zip or `.slabvolt` archive of the project folder. File → Open pack unpacks into a folder the user chooses and opens it. `slabvolt pack <project>` and `slabvolt unpack <archive> <dir>` do the same on the command line. The pack lists its format version. Secrets never go in a pack: supplier API keys, session tokens and the contents of the OS keychain are excluded, and `bom.toml` only carries prices the user typed themselves.
 
@@ -45,7 +45,7 @@ Non-goals:
 ## 5. Phasing
 
 - **P3 / 0.2:** gallery in the desktop app; at least five official examples; pack export and import; CLI pack and unpack; documented share-link form; CI smoke for every official example. Needs E4 (and E6 for parts in the examples). An I2C example waits on B2.
-- **P4 / 0.3:** the web app opens the same packs and share links, with a network-consent prompt.
+- **P4 / 0.4:** the web app opens the same packs and share links, with a network-consent prompt.
 
 ## 6. Acceptance criteria
 
@@ -56,5 +56,5 @@ Non-goals:
 
 ## 7. Open questions
 
-- The exact file extension (`.zip` versus `.slabvolt`) and whether a folder-without-archive is a first-class “pack” (likely yes: a pack *is* a folder).
-- Whether official examples are copied or opened in place as read-only with an explicit “Make my copy” action. Copying into a user folder is the default above.
+- The exact file extension (`.zip` versus `.slabvolt`) and whether a folder-without-archive is a first-class "pack" (likely yes: a pack *is* a folder).
+- Whether official examples are copied or opened in place as read-only with an explicit "Make my copy" action. Copying into a user folder is the default above.

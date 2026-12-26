@@ -1,6 +1,6 @@
 # Schematic themes and symbol styles
 
-Status: proposed (design only, no code). Nothing in this document is implemented yet; section 1 lists what exists today. Phase T0 is this document (P2); T1 to T3 are planned in P3 / 0.2 and T4 in P4 / 0.3 (section 7).
+Status: proposed (design only, no code). Phase T0 is this document (P2); T1 to T3 are planned in P3b / 0.3 and T4 in P4 / 0.4 (section 7).
 Date: 2026-11-23.
 Related: [`wire-routing.md`](wire-routing.md) §2 and §5 (stroke language and rendering in egui); [`component-stress-states.md`](component-stress-states.md) (stress colours and badges); [`schematic-layout.md`](schematic-layout.md) (net classes, buses and labels); [`buses.md`](buses.md) (bus nets); UX decisions d1 (schematic canvas) and the canvas spec in [`UX-Research/`](../UX-Research/); [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9 and §13.1 (licensing).
 
@@ -29,10 +29,10 @@ Goals:
 - One **theme data model** that covers everything the schematic and instruments draw, so a theme is a file, not code.
 - The **current look as the built-in default theme**, pixel-identical in colours and strokes; symbol shapes follow the symbol-style setting (IEC by default from T3).
 - A set of **built-in themes** to explore, including cyberpunk / hacker and wasteland terminal, each passing the contrast checks.
-- **Symbol style sets** as a separate switch: IEC 60617 (rectangular resistor, usual in South Africa and Europe; the default) and ANSI/IEEE 315 (zigzag, today's look).
-- **User themes** from a folder, with live reload while editing.
-- **Theme-aware export**: images and PDFs use a chosen theme (for example paper for printing) independent of the screen theme.
-- **Accessibility**: a validator with WCAG contrast ratios, colour-blind-safe palettes, and a reduce-motion setting that every effect respects.
+- Symbol style sets as a separate switch: IEC 60617 (rectangular resistor, usual in South Africa and Europe; the default) and ANSI/IEEE 315 (zigzag, today's look).
+- User themes from a folder, with live reload while editing.
+- Theme-aware export: images and PDFs use a chosen theme (for example paper for printing) independent of the screen theme.
+- Accessibility: a validator with WCAG contrast ratios, colour-blind-safe palettes, and a reduce-motion setting that every effect respects.
 
 Non-goals:
 
@@ -103,14 +103,14 @@ crt = { curvature = 0.0, flicker = 0.0, bloom = 0.0 }
 |---|---|---|
 | **Slabvolt** (default) | Today's look: dark panel, muted wires, teal power and live signals, red LED glow | Colours and strokes pixel-identical to today (snapshot test); symbols follow the symbol-style setting |
 | ★ **Cyberpunk / Hacker** (highlighted candidate) | Near-black background, neon cyan power, magenta signals, acid green buses, glow on live nets, monospace labels, optional scanlines | Glow and scanlines respect reduce-motion (scanlines become static or off, no flicker); neon colours chosen to pass the 3:1 graphics and 4.5:1 text contrast checks against the background; a favourite for hardware hackers, so it is the first non-default theme to build |
-| ★ **Wasteland Terminal** (highlighted candidate) | Monochrome phosphor green on near-black, with an amber variant; chunky retro monospace labels; soft glow; pixel-style badge icons; optional CRT curvature, scanlines and gentle flicker | Supersedes the separate “retro green CRT” candidate: with effects off it is that theme. Net classes differ by brightness and dash pattern instead of hue, since it is monochrome. All effects off with reduce-motion. See the trademark note below |
+| ★ **Wasteland Terminal** (highlighted candidate) | Monochrome phosphor green on near-black, with an amber variant; chunky retro monospace labels; soft glow; pixel-style badge icons; optional CRT curvature, scanlines and gentle flicker | Supersedes the separate "retro green CRT" candidate: with effects off it is that theme. Net classes differ by brightness and dash pattern instead of hue, since it is monochrome. All effects off with reduce-motion. See the trademark note below |
 | **Blueprint** | White and pale cyan lines on blueprint blue | Classic drawing-office look |
 | **Paper / print** | Black on white, no glow, thin grid or none | Default for PDF and print export |
 | **Dark high-contrast** | Pure black background, white and saturated accents, thicker strokes | Accessibility |
 | **KiCad-like** | Light schematic sheet with the familiar dark-red component and green wire feel | Our own palette in that spirit; no theme files copied from KiCad |
-| **Colour-blind-safe** (light and dark) | Okabe–Ito palette for net classes; dash patterns for power and ground | Checked with deuteranopia, protanopia and tritanopia simulation |
+| **Colour-blind-safe** (light and dark) | Okabe-Ito palette for net classes; dash patterns for power and ground | Checked with deuteranopia, protanopia and tritanopia simulation |
 
-**Trademark and asset rules for the Wasteland Terminal theme.** The idea is inspired by the wrist-computer look of a well-known game series; “Pip-Boy”, “Fallout”, “Vault-Tec” and the Vault Boy character are trademarks of Bethesda Softworks / ZeniMax Media. The theme is an original design with a generic name (“Wasteland Terminal”), with no copied artwork, logos, fonts, sounds or character imagery, and none of those names in the theme, its files or its description. Themes use egui's built-in monospace by default; extra fonts are optional and configurable, and must be openly licensed (SIL OFL), for example VT323 or Share Tech Mono, with the licence file shipped next to the font and the licence checked before adding (OFL-1.1 is already on the `deny.toml` allow list for font crates).
+**Trademark and asset rules for the Wasteland Terminal theme.** The idea is inspired by the wrist-computer look of a well-known game series; "Pip-Boy", "Fallout", "Vault-Tec" and the Vault Boy character are trademarks of Bethesda Softworks / ZeniMax Media. The theme is an original design with a generic name ("Wasteland Terminal"), with no copied artwork, logos, fonts, sounds or character imagery, and none of those names in the theme, its files or its description. Themes use egui's built-in monospace by default; extra fonts are optional and configurable, and must be openly licensed (SIL OFL), for example VT323 or Share Tech Mono, with the licence file shipped next to the font and the licence checked before adding (OFL-1.1 is already on the `deny.toml` allow list for font crates).
 
 ## 5. Symbol styles
 
@@ -120,37 +120,37 @@ crt = { curvature = 0.0, flicker = 0.0, bloom = 0.0 }
 
 ## 6. Settings, export and validation
 
-- **Theme picker** in Settings: theme, symbol style, reduce-motion, effects on/off, optional extra fonts, and an “export theme” choice. Themes apply to the schematic canvas and instruments only; the app chrome keeps egui's own light or dark visuals. Previews show a small sample schematic.
-- **User themes**: any `.toml` in the user themes folder appears in the picker; edits reload live while the app runs; errors show in the picker with the line number and the theme falls back to defaults.
-- **Export**: schematic export to SVG, PNG and PDF (the PDF through an MIT or Apache-2.0 crate such as `svg2pdf`) uses the export theme (paper by default).
-- **Validator**: `slabvolt themes check <file>` and the picker run the same checks: text against background at least 4.5:1 and wires, symbols and badges at least 3:1 (WCAG 2.1 contrast and non-text contrast), stress colours distinguishable under colour-blindness simulation, every effect disabled by reduce-motion, fonts present and openly licensed.
+- Theme picker in Settings: theme, symbol style, reduce-motion, effects on/off, optional extra fonts, and an "export theme" choice. Themes apply to the schematic canvas and instruments only; the app chrome keeps egui's own light or dark visuals. Previews show a small sample schematic.
+- User themes: any `.toml` in the user themes folder appears in the picker; edits reload live while the app runs; errors show in the picker with the line number and the theme falls back to defaults.
+- Export: schematic export to SVG, PNG and PDF (the PDF through an MIT or Apache-2.0 crate such as `svg2pdf`) uses the export theme (paper by default).
+- Validator: `slabvolt themes check <file>` and the picker run the same checks: text against background at least 4.5:1 and wires, symbols and badges at least 3:1 (WCAG 2.1 contrast and non-text contrast), stress colours distinguishable under colour-blindness simulation, every effect disabled by reduce-motion, fonts present and openly licensed.
 
 ## 7. Phasing
 
 | Item | Phase | Work | Depends on | Acceptance criteria |
 |---|---|---|---|---|
-| **T0** Design | P2 (now) | This document; roadmap, README, mdBook and changelog pointers. | — | Reviewed and merged by Stefan. No code change. |
-| **T1** Theme model and default theme | P3 | `Theme` struct and TOML loader; move the constants from `theme.rs`, `serial.rs`, `demo.rs` and `slabvolt-app` into the default theme; theme picker with Slabvolt and Paper. | — (can land early in P3) | Render snapshot tests of the blink, dimmer, fade and button schematics are pixel-identical before and after; Paper renders black on white. |
+| **T0** Design | P2 (now) | This document; roadmap, README, mdBook and changelog pointers. | - | Reviewed and merged by Stefan. No code change. |
+| **T1** Theme model and default theme | P3 | `Theme` struct and TOML loader; move the constants from `theme.rs`, `serial.rs`, `demo.rs` and `slabvolt-app` into the default theme; theme picker with Slabvolt and Paper. | (can land early in P3) | Render snapshot tests of the blink, dimmer, fade and button schematics are pixel-identical before and after; Paper renders black on white. |
 | **T2** Built-in themes and validator | P3 | Cyberpunk / Hacker first, then Wasteland Terminal (green and amber), Blueprint, Dark high-contrast, KiCad-like, colour-blind-safe; glow and static scanlines; reduce-motion; `slabvolt themes check`. | T1 | Every built-in theme passes the validator; reduce-motion turns off every animated effect; fonts ship with their OFL licence files. |
 | **T3** Symbol styles | P3 | IEC 60617 and ANSI/IEEE 315 variants in `[symbol]` and the generic parts; setting with a locale-based default (IEC for South Africa and Europe). | T1; E6 (#50) `[symbol]` | Switching style changes symbol shapes only; router goldens unchanged. |
 | **T4** User themes, effects and export | P4 | User theme folder with live reload; CRT curvature, flicker and bloom as GPU post-effects; SVG/PNG/PDF export with an export theme. | T2; the schematic editor | Editing a user theme updates the open schematic within a second; a PDF export uses Paper while the screen shows Cyberpunk; effects cost under 1 ms per frame on the reference machine. |
 
 ## 8. Invariants
 
-1. **Default unchanged**: the Slabvolt theme's colours and strokes are pixel-identical to today; only the symbol style changes, by the setting.
-2. **Every theme passes the validator**, including contrast and reduce-motion.
-3. **No third-party trademarks or copied assets** in themes; fonts are openly licensed with their licence files.
-4. **Themes never change geometry**: routing, layout and symbol pin positions are theme-independent.
+1. Default unchanged: the Slabvolt theme's colours and strokes are pixel-identical to today; only the symbol style changes, by the setting.
+2. Every theme passes the validator, including contrast and reduce-motion.
+3. No third-party trademarks or copied assets in themes; fonts are openly licensed with their licence files.
+4. Themes never change geometry: routing, layout and symbol pin positions are theme-independent.
 
 ## 9. Decided and open questions
 
 Decided (23 November 2026, Stefan):
 
-- **Default symbol style** (former open question 1). ISO/IEC conventions as far as possible: IEC 60617 symbols (rectangular resistor) by default, chosen by locale and always configurable. This replaces today's zigzag default when T3 lands; until then today's look stays unchanged.
-- **Fonts** (former open question 2). egui's built-in monospace by default; extra OFL fonts are optional and configurable.
-- **Light base** (former open question 3). Themes change the canvas only; the rest of the app keeps egui's own visuals.
-- **Community themes** (former open question 4). Theme PRs into `assets/themes/` are accepted under CC-BY-SA-4.0.
+- Default symbol style (former open question 1). ISO/IEC conventions as far as possible: IEC 60617 symbols (rectangular resistor) by default, chosen by locale and always configurable. This replaces today's zigzag default when T3 lands; until then today's look stays unchanged.
+- Fonts (former open question 2). egui's built-in monospace by default; extra OFL fonts are optional and configurable.
+- Light base (former open question 3). Themes change the canvas only; the rest of the app keeps egui's own visuals.
+- Community themes (former open question 4). Theme PRs into `assets/themes/` are accepted under CC-BY-SA-4.0.
 
 Open questions:
 
-1. **Symbol defaults for other locales.** Which symbol style suits locales outside South Africa and Europe (for example North America, where ANSI/IEEE 315 is common, and Asia)? To be researched.
+1. Symbol defaults for other locales. Which symbol style suits locales outside South Africa and Europe (for example North America, where ANSI/IEEE 315 is common, and Asia)? To be researched.

@@ -26,7 +26,7 @@ C1 official validation: if `verification = "datasheet"`, every rating that a pub
 
 ### 1.3 Abs-max versus recommended, and derating
 
-Store them as **separate keys**, never as one blended min/max. Suggested names, aligned with the compatibility-checks inspector: `vcc` / `vdd` for the recommended operating range; `vin_max`, `vceo`, `if_max` and similar for absolute maxima already used in the tree (`vin_max` on the AMS1117 part, `if_max` on LEDs, `vceo` on the NPN). The inspector must label abs-max more strongly than recommended (that note already says “a stronger finding at abs-max”).
+Store them as **separate keys**, never as one blended min/max. Suggested names, aligned with the compatibility-checks inspector: `vcc` / `vdd` for the recommended operating range; `vin_max`, `vceo`, `if_max` and similar for absolute maxima already used in the tree (`vin_max` on the AMS1117 part, `if_max` on LEDs, `vceo` on the NPN). The inspector must label abs-max more strongly than recommended (that note already says "a stronger finding at abs-max").
 
 Derating (current versus temperature, voltage versus altitude, and so on) has no schema. If a datasheet curve matters, put the condition in `note` and do not silently scale the rating. Thermal resistance already appears as `theta_jc` with unit `K/W` on the AMS1117 part; keep that spelling if you add it.
 
@@ -58,10 +58,10 @@ When E6 and C2 land, the following rules apply so the later KiCad path does not 
 
 Creator rules:
 
-- **MPN normalisation.** Store the manufacturer’s canonical spelling (including package suffix). Do not case-fold or strip suffixes in the file. Display a warning when two variants differ only by suffix (`NE555P` vs `NE555DR`) so the author sees that BOM v1 will pick the first. Prefer the datasheet’s order, and put the intended default first until circuit files can name a variant.
+- **MPN normalisation.** Store the manufacturer's canonical spelling (including package suffix). Do not case-fold or strip suffixes in the file. Display a warning when two variants differ only by suffix (`NE555P` vs `NE555DR`) so the author sees that BOM v1 will pick the first. Prefer the datasheet's order, and put the intended default first until circuit files can name a variant.
 - **Packaging suffixes** are different variants, not one MPN with a comment. `ti.ne555` is the example to follow (DIP-8 and SOIC-8).
 - **Lifecycle / obsolescence** is not in the schema. A1 / availability work plans lifecycle in a separate `availability/` dataset, not in the CC-BY-SA `part.toml`. The creator may allow a free-text note on the variant, but must not invent a field that then disagrees with A1.
-- **ZAR snapshots.** Write `price_zar_cents` only from a source the author can name, and treat it as dated-but-undateable until A1 adds `fetched_at`. The UI must label the figure “snapshot, not live”. Official packs should not pretend the price is current.
+- **ZAR snapshots.** Write `price_zar_cents` only from a source the author can name, and treat it as dated-but-undateable until A1 adds `fetched_at`. The UI must label the figure "snapshot, not live". Official packs should not pretend the price is current.
 - **Millionths.** `parts-availability.md` plans a `Money` type in millionths of a currency unit. That is a future migration. Do not write floating-point rands, and do not write millionths into `price_zar_cents`.
 - **Suppliers.** Keys already used include `lcsc`. A2 will add more. Keep the key lower-case. A URL is optional but useful (`https://www.lcsc.com/product-detail/C22805.html`).
 - **No variant** is allowed for bench equipment (`bench.psu`). It is not allowed for official circuit parts that will appear on a BOM.

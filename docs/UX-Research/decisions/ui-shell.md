@@ -1,5 +1,5 @@
 ---
-title: d5 — UI shell: soft-front-panel instrument shell
+title: d5: UI shell: soft-front-panel instrument shell
 type: decision
 domain: ux
 status: stable
@@ -9,7 +9,7 @@ confidence: high
 tags: [design, shell, instrument-shell, soft-front-panel]
 ---
 
-# d5 — UI shell: soft-front-panel instrument shell
+# d5: UI shell: soft-front-panel instrument shell
 
 ## Decision
 

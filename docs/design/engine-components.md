@@ -2,13 +2,13 @@
 
 Status: E1 (this document) merged in #43. The PSU return and current-averaging fix (#45) landed in #54. E2 (#46, #62) and E3 (#47, #63: `Esp32c3Component`, pad helpers, engine blinky parity) are on `main`. E4 is complete (#73, #77 to #80): circuit files, `slabvolt run`, and the desktop's only path are the embedded `circuits/demos/` files. E5a to E5g are on `main` (#49, through #98); listed follow-ups remain. E6 (#50), `[symbol]` and the component-based BOM, is still open. Section 1 still describes the pre-E2 demo glue, kept for history; demos have moved onto circuit files.
 Date: 2026-11-22 (status updated 2026-11-26).
-Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (mixed-signal co-simulation), §6 (system architecture), §7 (component model and library), §11 (BOM); [`wire-routing.md`](wire-routing.md) (the shared schematic router); [`COMPONENTS.md`](../COMPONENTS.md) (the parts the library should grow to); roadmap P2 item “Base engine and plug-in components”.
+Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (mixed-signal co-simulation), §6 (system architecture), §7 (component model and library), §11 (BOM); [`wire-routing.md`](wire-routing.md) (the shared schematic router); [`COMPONENTS.md`](../COMPONENTS.md) (the parts the library should grow to); roadmap P2 item "Base engine and plug-in components".
 
 This note specifies how Slabvolt is split into a **base engine** that stands in for the real world (nets, physics, time, measurement) and **components** that plug into it. Every part with a real-world counterpart is a component that follows one engine API: resistors, LEDs, pots and buttons, the bench PSU, and the ESP32-C3 itself. Wiring, readings, logging and measuring are engine services, so instruments work the same way on every circuit. A demo stops being hand-written glue code and becomes a circuit file: a list of components plus the nets between them.
 
 ## 1. Current state (pre-E4, kept for history)
 
-This section describes the tree before E2 to E4 landed. On `main` today the demos are circuit files run on `Session` (E4 complete), E5a to E5g are on `main`, and E6 is still open. The table remains a useful map of pieces onto the engine, but phrases such as “today each demo assembles its simulation by hand” are historical.
+This section describes the tree before E2 to E4 landed. On `main` today the demos are circuit files run on `Session` (E4 complete), E5a to E5g are on `main`, and E6 is still open. The table remains a useful map of pieces onto the engine, but phrases such as "today each demo assembles its simulation by hand" are historical.
 
 Most of the pieces existed already; what was missing was one API that joins them. At the time this section was written, each demo assembled its simulation by hand in `slabvolt-ui`.
 
@@ -54,7 +54,7 @@ Goals:
 Non-goals (for now):
 
 - A new solver. `slabvolt-analog` stays the single numeric core; components elaborate into its devices.
-- A stable public plugin ABI. The API is in-tree and may change until P6 (“Stable component API and WASM SDK”).
+- A stable public plugin ABI. The API is in-tree and may change until P6 ("Stable component API and WASM SDK").
 - External or dynamically loaded plugins in P2. WASM plugins are a later option (section 10).
 - The schematic editor itself (place, wire, waypoints). It builds on this work; it is not part of it.
 - Changing the schematic look and feel. The circuit file feeds the same router and painters.
@@ -96,8 +96,8 @@ The engine owns, and is the only owner of:
 - **Nets and nodes.** Each net in the circuit file becomes one solver node (or a digital net). Exactly one net is the reference (ground, solver node 0); the circuit file names it. Components never see node 0 directly; they see their own pins.
 - **The analog solver.** `slabvolt-analog`'s MNA, Newton-Raphson, companion models and LTE step control, run as today's `AnalogEngine` under the kernel. Nonlinear and reactive parts work through the existing `Device::load` path (linearised stamps each Newton iteration, trapezoidal/Gear-2 companion models for C and L).
 - **Simulated time.** `slabvolt-core`'s `SimTime` and `Kernel`. No wall clock in any simulation crate.
-- **Mixed-signal event scheduling.** Kernel events, threshold watches (analog to digital), parameter changes (digital to analog) and sample requests (an ADC conversion), as `AnalogEngine::watch_relative`, `on_code` and `sample_on` do today. The engine assigns event codes and targets; components ask for “tell me when this pin crosses 0.75 of that pin” instead of wiring codes by hand.
-- **Deterministic stepping.** Active components (those with their own clock, such as a CPU) are registered before the analog solver automatically, so the rule “register CPU engines before the analog engine” is enforced by the engine instead of by each demo. Component order is the circuit file order, then reference designator; all maps are ordered (`BTreeMap`), and any randomness (switch bounce, later noise) comes from a per-component seed stored in the circuit.
+- **Mixed-signal event scheduling.** Kernel events, threshold watches (analog to digital), parameter changes (digital to analog) and sample requests (an ADC conversion), as `AnalogEngine::watch_relative`, `on_code` and `sample_on` do today. The engine assigns event codes and targets; components ask for "tell me when this pin crosses 0.75 of that pin" instead of wiring codes by hand.
+- **Deterministic stepping.** Active components (those with their own clock, such as a CPU) are registered before the analog solver automatically, so the rule "register CPU engines before the analog engine" is enforced by the engine instead of by each demo. Component order is the circuit file order, then reference designator; all maps are ordered (`BTreeMap`), and any randomness (switch bounce, later noise) comes from a per-component seed stored in the circuit.
 - **Measurement.** See section 3f.
 
 The engine core lives in a new crate, working name `slabvolt-engine`, which depends on `slabvolt-core`, `slabvolt-analog`, `slabvolt-digital`, `slabvolt-netlist`, `slabvolt-component-api` and `slabvolt-parts` (never on a UI crate). `slabvolt-ui`, `slabvolt-cli` and `slabvolt-web` drive it.
@@ -200,7 +200,7 @@ Board-level parts (an ESP32-C3-DevKitM-1 with its USB regulator and LED, or a Su
 - **Mode switching** happens in `commit` with the existing one-sample lag (`regulate`). A smooth CV/CC device without the lag is a later improvement and must keep the current goldens.
 - **Off:** high impedance, as today.
 - **Return path.** The `−` terminal is a real pin that must be on a net. In the demos it is on the ground net, which is what the paused `p2-psu-return` work draws and tests (the PSU minus pin routed onto GND, a check that every supply has both connections, and a test that the current out of `+` equals the current back into `−`). That fix stays valid; as a component the property is enforced for every source (section 4).
-- **Readings:** voltage across `+`/`−`, current out of `+`, mode, and the rated-range warning (`rating_warning`, today against the ESP32-C3's 3.0–3.6 V; as a component it should warn against the ratings of whatever its `+` net feeds).
+- **Readings:** voltage across `+`/`−`, current out of `+`, mode, and the rated-range warning (`rating_warning`, today against the ESP32-C3's 3.0 to 3.6 V; as a component it should warn against the ratings of whatever its `+` net feeds).
 - **BOM:** a bench instrument, not a board part, so it is excluded from the BOM (`bom = false`, section 3g). A battery, USB 5 V source or wall adapter would be a BOM part.
 
 ### 3e. Passive and active parts
@@ -236,7 +236,7 @@ Each part keeps today's `part.toml` and gains what the engine and editor need:
 
 ### 3h. Circuit description file
 
-A circuit is data. Working proposal: TOML, parsed with serde, which is the circuit half of the P0 roadmap item “Project file format v0 (`project.toml` + circuit file)”.
+A circuit is data. Working proposal: TOML, parsed with serde, which is the circuit half of the P0 roadmap item "Project file format v0 (`project.toml` + circuit file)".
 
 ```toml
 # DRAFT: illustrative only.
@@ -313,9 +313,9 @@ signal = "i(D1.A)"
 
 ### 3j. Extension points: physics layers and telemetry
 
-The parked “Physics interaction layers” idea (thermal, electromagnetic; toggleable; tiered beginner to engineer) plugs in through optional component capabilities rather than changes to every part:
+The parked "Physics interaction layers" idea (thermal, electromagnetic; toggleable; tiered beginner to engineer) plugs in through optional component capabilities rather than changes to every part:
 
-- **Thermal:** a component exposes a thermal port (dissipated power, junction-to-ambient resistance, thermal capacitance). The engine can solve these as extra nodes in the same MNA system by the electro-thermal analogy, as the AMS1117 macromodel already does for its junction temperature. Off by default; when on, temperatures feed back into device parameters (the P1 “electro-thermal coupling” item).
+- **Thermal:** a component exposes a thermal port (dissipated power, junction-to-ambient resistance, thermal capacitance). The engine can solve these as extra nodes in the same MNA system by the electro-thermal analogy, as the AMS1117 macromodel already does for its junction temperature. Off by default; when on, temperatures feed back into device parameters (the P1 "electro-thermal coupling" item).
 - **Electromagnetic:** coupling between components (mutual inductance, crosstalk) needs placement data; it is a later layer that adds coupling devices between components' internal nodes. Detection rules are an open design question in the roadmap.
 - **Tiers:** a run setting selects which layers and which model detail are active (for example *Beginner*: ideal parts, no layers; *Engineer*: tolerances, thermal, ratings). Components declare which tiers their models support. This sits alongside the accuracy tiers in `DESIGN_AND_PLAN.md` §5 (Functional, Timed, Electrical).
 - **Telemetry:** `commit` and `readings` already give per-component power, stress against `[electrical]` ratings and health; a telemetry report aggregates them per run for the engineer.
@@ -342,7 +342,7 @@ Small PRs, each with tests; no visual change unless approved; the demos keep wor
 | **E1** Design (#43, P2) | This document; roadmap, plan pointer, README note, agent guides. | Reviewed and merged by Stefan. No code change. |
 | **E2** Engine core and Component trait (#46, P2) | `slabvolt-engine` crate: elaboration from a list of placed components and nets, registry, invariants 1 to 4 and 6, measurement basics (`terminal_currents`). Extend `slabvolt-component-api`. Port `generic.resistor`, `bourns.ptv09a-b103`, `generic.led-red-0603`, `generic.pushbutton` and `bench.psu` (from `slabvolt-ui/supply.rs`). | Unit tests per component (including KCL and PSU `+`/`−` balance); an engine-built LED + resistor + PSU circuit matches the existing bridge-built one; `slabvolt-analog` ngspice suite unchanged; wasm32 check passes; no realtime regression on the demos. |
 | **E3** ESP32-C3 as a component (#47, P2) | `espressif.esp32-c3` + `Esp32c3Component`: pins, half-bridge drivers on its own `3V3`/`GND`, input watches, ADC sample points, LEDC (unchanged), UART0 port name, quiescent supply load, ELF boot, `take_engine`. Pad helpers in `slabvolt-soc-esp32c3::pad`; `slabvolt-ui` pins is a thin demo wrapper. | First slice: firmware tests unchanged; `tests/engine_blinky.rs` matches `blinky_led`. Still open: re-express GPIO input / ADC / PWM demos on the engine; richer boot/clock parameters. |
-| **E4** Circuit files (#48, P3) | Circuit file format (serde, round-trip tests); blink, dimmer, fade and button as circuit files driving both the simulation and the router; `slabvolt-ui` demo modules shrink to “load file, run, draw”. | Wiring goldens (`*.routes.txt`, `*.invariants.txt`) byte-identical, or reviewed updates where the PSU return is now drawn; existing desktop demo tests and firmware traces match; `slabvolt run` can run a circuit file headless. |
+| **E4** Circuit files (#48, P3) | Circuit file format (serde, round-trip tests); blink, dimmer, fade and button as circuit files driving both the simulation and the router; `slabvolt-ui` demo modules shrink to "load file, run, draw". | Wiring goldens (`*.routes.txt`, `*.invariants.txt`) byte-identical, or reviewed updates where the PSU return is now drawn; existing desktop demo tests and firmware traces match; `slabvolt run` can run a circuit file headless. |
 | **E5** Instruments as components (#49, P3) | Measurement service in `slabvolt-instruments` (trace store, period-aligned averages, duty/frequency); voltmeter, ammeter, scope, logger and UART console as instruments on any circuit; `slabvolt-ui` panels read from it. | Meters read any branch without per-demo registration; LED and PSU readouts match today's within tolerance (with the chatter fix's ripple bound); CSV/VCD logs from the CLI. |
 | **E6** Parts library and BOM (#50, P3) | `[symbol]`, pin kinds and `bom` in `part.toml` (schema, loader, validator); BOM built from the circuit's components through `slabvolt-bom`. | Every library part loads with the new fields; the dimmer's BOM lists U1, RV1, R1, D1 with MPNs and excludes PSU1 and instruments; CSV export test. |
 
@@ -351,10 +351,10 @@ After E6: the schematic editor (place, wire, probe; wire-routing PRs 6 and 7) ed
 ## 6. Impact on the current plan
 
 - **P2 gains E1 to E3; P3 gains E4 to E6** (decided 23 November 2026: release 0.1 does not wait for E4 to E6). The editor's place and wire steps need circuit files (E4) and symbols (E6), so they follow in P3; BOM v1 for 0.1 came from the demo boards' placements; with E6 it comes from the circuit file's components (`slabvolt_circuit::bom`).
-- **P0 “Project file format v0”** is partly delivered by the E4 circuit file; `project.toml` (firmware, settings, BOM options) can follow on top.
-- **P6 “Stable component API and WASM SDK”** stays in P6. E2 gives an in-tree, unstable API; stabilising it and the WASM SDK remain the 1.0 work.
+- **P0 "Project file format v0"** is partly delivered by the E4 circuit file; `project.toml` (firmware, settings, BOM options) can follow on top.
+- **P6 "Stable component API and WASM SDK"** stays in P6. E2 gives an in-tree, unstable API; stabilising it and the WASM SDK remain the 1.0 work.
 - **PSU return and averaging (#45, closed by #54).** The PSU minus terminal is drawn and routed to GND, a supply-connection check and the `+`/`−` current balance test are in, and LED and PSU currents are averaged over whole PWM periods. E2 and E5 generalise these.
-- **Performance work** (realtime factor on the busy demos; #44 merged, about 0.17–0.23× on the busy demos) is orthogonal; E2 to E4 must not regress it, and a realtime benchmark joins the acceptance checks.
+- **Performance work** (realtime factor on the busy demos; #44 merged, about 0.17 to 0.23× on the busy demos) is orthogonal; E2 to E4 must not regress it, and a realtime benchmark joins the acceptance checks.
 - **MVP 0.1 exit criteria** do not change in content, and 0.1 does not wait for E4 to E6.
 - **Physics layers** stay parked, but section 3j gives them an agreed place to attach.
 
