@@ -577,6 +577,9 @@ fn file_instruments_for_file(
                     .mode
                     .as_ref()
                     .map_or_else(|| "dc_v".to_owned(), |m| m.get_ref().clone());
+                if mode == "ohms" {
+                    continue;
+                }
                 for (probe, channel) in channels {
                     meters.push(FileMeter {
                         reference: i.reference().to_owned(),
@@ -797,6 +800,9 @@ fn file_instruments(
                     .mode
                     .as_ref()
                     .map_or_else(|| "dc_v".to_owned(), |m| m.get_ref().clone());
+                if mode == "ohms" {
+                    continue;
+                }
                 for (probe, channel) in channels {
                     meters.push(FileMeter {
                         reference: i.reference().to_owned(),
@@ -1645,6 +1651,7 @@ impl SessionSim {
                         amps: if meter.negate { -v } else { v },
                         part: meter.part.clone().unwrap_or_default(),
                     },
+                    MeterMode::Ohms => Reading::Missing,
                 },
                 Err(_) => Reading::Missing,
             },
@@ -2882,7 +2889,7 @@ mod digital_tests {
         assert_eq!(bench.consoles[0].baud, 9600.0);
         // One channel: the Saleae's 100 MS/s.
         assert_eq!(bench.analysers[0].1.period, Some(1e-8));
-        assert_eq!(bench.step(), Some(slabvolt_instruments::digital::MIN_LOGIC_STEP));
+        assert_eq!(bench.step(), Some(slabvolt_instruments::digital::FINEST_LOGIC_STEP));
         // The other shipped demos list none, so their runs are unchanged; the
         // clock counter reads its TX on a console and a logic analyser.
         for k in KINDS {

@@ -562,8 +562,8 @@ impl ProbeEntry {
 /// Instrument kinds format 1 knows (RFC 0004).
 pub const INSTRUMENT_KINDS: &[&str] = &["multimeter", "scope", "logic", "logger", "uart"];
 
-/// Multimeter modes (DC only; AC and resistance come in a later addendum).
-pub const MULTIMETER_MODES: &[&str] = &["dc_v", "dc_a"];
+/// Multimeter modes (`dc_v`, `dc_a`, and unpowered `ohms` resistance).
+pub const MULTIMETER_MODES: &[&str] = &["dc_v", "dc_a", "ohms"];
 
 /// Multimeter current inputs (`params.input`, real-world profiles; default `mA`).
 pub const MULTIMETER_INPUTS: &[&str] = &["uA", "mA", "A"];

@@ -16,12 +16,12 @@ The board is Grant Searle 32K-RAM compatible.
 
 | Range | Device | Select |
 |---|---|---|
-| 0000–7FFF | U2 W27C512 ROM (pin 1, A15, tied low) | /CE = A15 OR /MREQ (U4 gate 1) |
-| 8000–FFFF | U3 HM62256 SRAM | /CS = (NOT A15) OR /MREQ (U5 gate 1, U4 gate 2) |
-| I/O write 00–7F | U7 74HC574 driving 8 LEDs through R3–R10 (4.7 kΩ) | CLK = (/IORQ OR /WR) OR A7 (U4 gates 3 and 4) |
+| 0000 to 7FFF | U2 W27C512 ROM (pin 1, A15, tied low) | /CE = A15 OR /MREQ (U4 gate 1) |
+| 8000 to FFFF | U3 HM62256 SRAM | /CS = (NOT A15) OR /MREQ (U5 gate 1, U4 gate 2) |
+| I/O write 00 to 7F | U7 74HC574 driving 8 LEDs through R3 to R10 (4.7 kΩ) | CLK = (/IORQ OR /WR) OR A7 (U4 gates 3 and 4) |
 | I/O 80/81 | U6 6850 ACIA (HD63B50P) to J1 UART header | E = NOT /IORQ (U5 gate 2), CS0 = /M1, CS1 = A7, /CS2 = A6, RS = A0, R/W = /WR |
 
-Other parts: U1 Z84C0008PEC (CMOS Z80); X1 3.6864 MHz DIP-14 oscillator feeding U1.CLK and the ACIA's RXCLK and TXCLK; reset from R1 10 kΩ, C9 10 µF and SW1; R2 4.7 kΩ pull-up on /INT, driven by the ACIA's open-drain /IRQ; /NMI, /WAIT and /BUSRQ tied to +5 V; 100 nF decoupling per IC (C1–C8) and 10 µF bulk (C10); a bench PSU at 5 V. Buses and power are named stubs; only the clock, reset, /INT, UART and LED chain are routed. The firmware is a set of stage tests (stage 2 NOP loop, stage 3 RAM test, stage 4 LED scanner, stage 5 serial hello) in Z80 assembly, assembled with GNU z80asm.
+Other parts: U1 Z84C0008PEC (CMOS Z80); X1 3.6864 MHz DIP-14 oscillator feeding U1.CLK and the ACIA's RXCLK and TXCLK; reset from R1 10 kΩ, C9 10 µF and SW1; R2 4.7 kΩ pull-up on /INT, driven by the ACIA's open-drain /IRQ; /NMI, /WAIT and /BUSRQ tied to +5 V; 100 nF decoupling per IC (C1 to C8) and 10 µF bulk (C10); a bench PSU at 5 V. Buses and power are named stubs; only the clock, reset, /INT, UART and LED chain are routed. The firmware is a set of stage tests (stage 2 NOP loop, stage 3 RAM test, stage 4 LED scanner, stage 5 serial hello) in Z80 assembly, assembled with GNU z80asm.
 
 Checked and correct: the decode above; the latch (A7 = 0, write only) and the ACIA (A7 = 1, A6 = 0) do not overlap in the I/O space; CS0 = /M1 keeps the ACIA off during interrupt acknowledge, and the latch is not clocked then because /WR is high; ROM and RAM /OE = /RD and RAM /WE = /WR; the ROM's A15 pin tied low; unused U5 inputs grounded; DCD and CTS tied low; a reset RC time constant of 100 ms; an E pulse of about 400 to 680 ns, above the B-grade 220 ns minimum. The DIP pin numbers of the Z84C0008 (40), 6850 (24), HM62256 and W27C512 (28), 74HCT04, 74HCT32 and 74HC574, and the oscillator (1 EN, 7 GND, 8 OUT, 14 VCC) match the standard pinouts. Active-low pins use plain names (`RESET`, `MREQ`, `CE`), which is the repository convention (`OE`, `SRCLR` and `RESET` on the 74HC595 and NE555 packs); display names such as `/RESET` on the schematic are fine.
 
@@ -56,7 +56,7 @@ Ranked by severity. Line references are to the proposed pack as reviewed (it is 
     - Fix: make the variant a 1×3 header, and list the adapter as a separate line or note.
 13. **Prices and VAT.** The hand BOM's prices are VAT-inclusive (khd R84.09 × 1.15 = R96.70 matches its page; Micro Robotics R25.30 matches). `parts-availability.md` says prices are stored as quoted, so label them as including VAT. The two Communica pages answered 403 to a plain fetch, so those prices are unverified.
 14. **Capabilities of the 74HC574 pack.** It declares `analog.logic` and `logic.sequential` but has no `[analog]` table. Drop them, or add the table.
-15. **Rechecked, no fix needed: SRAM data pin kind.** An earlier reading said the HM62256 pack declares IO0–IO7 as `input`. The pack on disk declares all eight as `kind = "io"`, which is right.
+15. **Rechecked, no fix needed: SRAM data pin kind.** An earlier reading said the HM62256 pack declares IO0 to IO7 as `input`. The pack on disk declares all eight as `kind = "io"`, which is right.
 
 ### Firmware binaries
 
@@ -99,15 +99,15 @@ Sizes are rough: S is a small change, M a moderate one, L a large new subsystem.
 |---|---|---|---|
 | `digital.logic` scheduler | `slabvolt_core::Engine`, `Kernel` and `SyncCtx::schedule` (picosecond event queue); `slabvolt_digital::Logic` with `resolve`; the `NetDomain::{Digital, Analog}` stub in `slabvolt-netlist`; the `Component::take_engine` and `attach` hooks | Everything else. `slabvolt-digital` is a four-state enum only, and `EngineBuilder::elaborate` makes every net an analog node. Needs a net-domain pass, a driver and resolution table, propagation delays, and a boundary to analog nets | **L** |
 | Analog boundary for mixed nets | The 74HC595 pattern: `AnalogEngine::watch_relative` at VCC/2, `on_code` actions that set `CmosOutput` `level` and `enable`, set-up time violations reported as `Health::Warning` | Pull the pad code out of `hc595.rs` and `analog.rs` into a shared helper; open-drain and pull-up handling for /INT | **M** |
-| `rust:z80` | The pattern of `slabvolt-cpu-riscv` (hart stepping, `timing.rs`, the `Bus` trait, `Ram`) and `slabvolt-soc-esp32c3` (component, engine and pad hooks) | No Z80 core exists. Use a crate (§8) behind a pin-level wrapper (M1, MREQ, IORQ, RD, WR, RFSH, WAIT, INT, NMI, BUSRQ on half-cycles) | **M–L** |
-| `rust:parallel-rom`, `rust:sram` | `crates/slabvolt-components/src/i2c/eeprom.rs` as the template (array, read and write semantics, access time from the datasheet); `ElabCtx::seed()` for the power-up fill; `slabvolt_firmware::sha256` for the hash | A memory array with tri-state data pins and CE/OE/WE timing; the image loader (`BootKind::Image`) | **S–M** each |
+| `rust:z80` | The pattern of `slabvolt-cpu-riscv` (hart stepping, `timing.rs`, the `Bus` trait, `Ram`) and `slabvolt-soc-esp32c3` (component, engine and pad hooks) | No Z80 core exists. Use a crate (§8) behind a pin-level wrapper (M1, MREQ, IORQ, RD, WR, RFSH, WAIT, INT, NMI, BUSRQ on half-cycles) | **M to L** |
+| `rust:parallel-rom`, `rust:sram` | `crates/slabvolt-components/src/i2c/eeprom.rs` as the template (array, read and write semantics, access time from the datasheet); `ElabCtx::seed()` for the power-up fill; `slabvolt_firmware::sha256` for the hash | A memory array with tri-state data pins and CE/OE/WE timing; the image loader (`BootKind::Image`) | **S to M** each |
 | `rust:mc6850` | `crates/slabvolt-soc-esp32c3/src/uart.rs` (baud-timed frame logic, `queue_rx`, receive interrupt logic); `slabvolt_instruments::uart::UartDecoder` (8N1 decode; the `uart` instrument in the circuit already reads `d(U6.TXDATA)`) | The 6850 register model, the ÷1/÷16/÷64 divide from RXCLK and TXCLK, E-phase bus cycles, status and IRQ flags, the `fc` limit check | **M** |
-| `rust:hc574` | `crates/slabvolt-components/src/hc595.rs` and the `hc595` placement in `analog.rs`: close to a clone with eight D-input watches and clock-edge capture | A 574 fit against TI SCLS148 (or a community-grade reuse of the 595 stage constants); unknown power-up | **S–M** |
+| `rust:hc574` | `crates/slabvolt-components/src/hc595.rs` and the `hc595` placement in `analog.rs`: close to a clone with eight D-input watches and clock-edge capture | A 574 fit against TI SCLS148 (or a community-grade reuse of the 595 stage constants); unknown power-up | **S to M** |
 | `rust:hct-gate` (OR, HCT thresholds) | Not needed as a new model: `rust:cmos-gate` and `[analog] kind = "hc_gates"` (`CmosGate`, `GateKind::{Not, Nand, SchmittNot}`) already serve it. HCT thresholds fit with `vm = 0.28` (1.4 V at 5 V) | `GateKind::Or` (one arm in `eval`; the 74HCT32 has the 74HC00 pin map) and an HCT fit | **S** |
 | `rust:clock-oscillator` | The `PinDriver` and `CmosOutput` pad stages; the `Component` skeleton | A square-wave source (frequency, duty, edges) | **S** |
-| `rust:connector` | The `SerialMonitor` and `try_send` host path in the UI; the `uart` instrument | A passive header, plus a host-terminal endpoint that drives RXD with the baud-timed frame code from `Uart::queue_rx` | **S–M** |
+| `rust:connector` | The `SerialMonitor` and `try_send` host path in the UI; the `uart` instrument | A passive header, plus a host-terminal endpoint that drives RXD with the baud-timed frame code from `Uart::queue_rx` | **S to M** |
 | `BootKind::Image` | `FirmwareRef`, `check_firmware`, `update_hashes` | One enum variant, one `Firmware` variant, one match arm, docs | **S** |
-| BOM variant selection by value | `Bom::from_placements`, `LineDraft` | A value or params field on `slabvolt_parts::Variant` and on `BomPlacement`; choose by value instead of `.first()` | **S–M** |
+| BOM variant selection by value | `Bom::from_placements`, `LineDraft` | A value or params field on `slabvolt_parts::Variant` and on `BomPlacement`; choose by value instead of `.first()` | **S to M** |
 | Circuit to BOM adaptor | `BomPlacement`; the E6 design (#50) | A `slabvolt-circuit` function returning placements with params | **S** |
 | `bom.toml` and `project.toml` | The draft files in the pack; the designs in `parts-availability.md` §6 and `examples-and-sharing.md` §4 | Parsers and a CLI path | **M** |
 | `slabvolt bom` for non-demo circuits | `bom_cmd` in `slabvolt-cli` | Accept a circuit file instead of an embedded demo name | **S** |
@@ -131,8 +131,8 @@ All the permissive crates are acceptable under `deny.toml`. A thin wrapper crate
 1. **Tidy-ups (S):** `BootKind::Image`; `GateKind::Or` and HCT fits; a shared `register_all`; several `--parts` folders; BOM variant by value; the checklist rail text. These unblock the BOM story; the "needs digital.logic" hurdle is untouched.
 2. **Digital scheduler spike (L) and net-domain pass:** the biggest unknown and the biggest design cost. Start it before anything that depends on it.
 3. **Boundary helper (M):** generalise the 74HC595 pad code, then `rust:hc574`, `rust:clock-oscillator` and `rust:connector` on it.
-4. **Memory models (S–M each):** ROM and SRAM. The W27C512 ROM model spec, with the datasheet timings and the -12 grade assumed, is [z80-rom-w27c512.md](z80-rom-w27c512.md).
-5. **`rust:z80` (M–L):** spike `hg80` first.
+4. **Memory models (S to M each):** ROM and SRAM. The W27C512 ROM model spec, with the datasheet timings and the -12 grade assumed, is [z80-rom-w27c512.md](z80-rom-w27c512.md).
+5. **`rust:z80` (M to L):** spike `hg80` first.
 6. **`rust:mc6850` (M).**
 7. **Pack fixes from §3, the examples folder, README and route golden**, once the circuit runs; then move to `circuits/demos/` as §4 describes.
 8. **`bom.toml`, `project.toml` and `slabvolt bom` for files (M):** can run in parallel with steps 3 to 6.

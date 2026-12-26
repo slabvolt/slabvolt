@@ -462,7 +462,7 @@ impl Uart {
         let sclk = src / (f64::from(num) + 1.0 + frac);
         let div = self.cfg(reg::CLKDIV);
         let div = f64::from(div & 0xfff) + f64::from((div >> 20) & 0xf) / 16.0;
-        (div >= 1.0).then(|| sclk / div)
+        (div >= 1.0).then_some(sclk / div)
     }
 }
 

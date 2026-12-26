@@ -236,6 +236,17 @@ impl Stepper {
     /// Operating point (or `uic` start), initial charges and history.
     /// `horizon` caps the breakpoint search (`tstop` of a `.tran`).
     pub fn start(ckt: &mut Circuit, opts: &Options, req: &TranRequest, horizon: f64) -> Result<Self, AnalysisError> {
+        Self::start_at(ckt, opts, req, horizon, 0.0)
+    }
+
+    /// Like [`Self::start`], starting the transient clock at `t0` (s).
+    pub fn start_at(
+        ckt: &mut Circuit,
+        opts: &Options,
+        req: &TranRequest,
+        horizon: f64,
+        t0: f64,
+    ) -> Result<Self, AnalysisError> {
         ckt.finalize()?;
         let tran = TranSpec {
             tstep: req.tstep,
@@ -245,8 +256,16 @@ impl Stepper {
         let mut states = States::new(ckt.n_states);
         let mut x = vec![0.0; n];
         if req.uic {
-            for (node, v) in &req.ic {
-                if let Some(var) = ckt.find_node(node) {
+            for (name, v) in &req.ic {
+                if let Some(var) = ckt.find_node(name).or_else(|| ckt.var_named(name)) {
+                    x[var] = *v;
+                } else if let Some((var, _)) = ckt
+                    .vars()
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .find(|(_, info)| info.name.eq_ignore_ascii_case(name))
+                {
                     x[var] = *v;
                 }
             }
@@ -258,7 +277,7 @@ impl Stepper {
         }
         // Initial charges, then seed the history.
         let mut rhs = vec![0.0; n];
-        let mut lp = load_params(Mode::TranInit, 0.0, tran);
+        let mut lp = load_params(Mode::TranInit, t0, tran);
         lp.gmin = opts.gmin;
         ckt.load(&x, &mut rhs, &lp, &Integrator::default(), &mut states);
         states.seed();
@@ -272,13 +291,13 @@ impl Stepper {
         let h_min = 1e-11 * max_step;
         let h = (req.tstop / 100.0).min(req.tstep) / 10.0;
         let hist = VecDeque::from([Point {
-            t: 0.0,
+            t: t0,
             x: x.clone(),
             q: states.now.clone(),
         }]);
         let mut st = Self {
             tran,
-            t: 0.0,
+            t: t0,
             h,
             h_prev: h,
             order: 1,

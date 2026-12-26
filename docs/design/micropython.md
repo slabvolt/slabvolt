@@ -16,12 +16,12 @@ Goals:
 
 - An official ESP32-C3 MicroPython firmware image, unmodified, boots on the model through the same ROM and flash path used by the other images.
 - The UART0 REPL works: a banner, a prompt, and enough of `machine.Pin` (and, where the model already has the peripheral, ADC or PWM) to drive the official blink or dimmer circuit.
-- A documented way to put `main.py` (or equivalent) on the image — a virtual filesystem the official firmware already understands, or a pre-baked image built in CI from a tiny in-tree script — so an example can run without typing at the prompt.
-- The same I2 virtual serial port (P3) can be used as the REPL, so the user’s usual serial monitor talks to MicroPython the way it would on a board.
+- A documented way to put `main.py` (or equivalent) on the image: a virtual filesystem the official firmware already understands, or a pre-baked image built in CI from a tiny in-tree script, so an example can run without typing at the prompt.
+- The same I2 virtual serial port (P3) can be used as the REPL, so the user's usual serial monitor talks to MicroPython the way it would on a board.
 
 Non-goals:
 
-- Shipping a fork of MicroPython, or treating a rewritten subset of the language as “MicroPython”.
+- Shipping a fork of MicroPython, or treating a rewritten subset of the language as "MicroPython".
 - Bundling a MicroPython source tree in the Slabvolt repository if that would confuse licensing or make releases heavy. Prefer a pinned, checksummed official image fetched by a script (never committed when redistribution is unclear), or a CI job that builds the official tree out of tree.
 - Making MicroPython a third #60 demo family, or blocking 0.1 on it.
 - A complete port of every MicroPython module on day one. Modules that need Wi-Fi, BLE, or unmodelled peripherals wait for those peripherals. The P4 slice is boot, REPL, and GPIO (then ADC/PWM if the image uses them in the official example).
@@ -33,13 +33,13 @@ The user obtains or builds the official ESP32-C3 MicroPython image the way they 
 ## 4. Technical approach
 
 - Treat the image as a flash payload: bootloader, partition table, application, and any littlefs/fat partition the official image expects. Extend the existing image and partition support rather than adding a side path.
-- Identify the minimum SoC and flash behaviour the official image touches at boot (filesystem, USB-CDC versus UART0, partitions). Missing behaviour is a list in this note’s implementation issue, not something to stub silently: if a required peripheral is absent, the test fails with a clear log, and we add the model or document a supported official build option (for example UART REPL rather than USB).
+- Identify the minimum SoC and flash behaviour the official image touches at boot (filesystem, USB-CDC versus UART0, partitions). Missing behaviour is a list in this note's implementation issue, not something to stub silently: if a required peripheral is absent, the test fails with a clear log, and we add the model or document a supported official build option (for example UART REPL rather than USB).
 - Tests: a CI job that boots the image, waits for the REPL banner at the stated baud, sends a Pin toggle, and checks the LED circuit, deterministic and offline.
-- Licensing: record the MicroPython licence and the image’s origin in NOTICE or the fetch script comments. Do not relicense upstream sources. Example scripts we author are AGPL-3.0-or-later; docs and circuit files stay CC-BY-SA-4.0.
+- Licensing: record the MicroPython licence and the image's origin in NOTICE or the fetch script comments. Do not relicense upstream sources. Example scripts we author are AGPL-3.0-or-later; docs and circuit files stay CC-BY-SA-4.0.
 
 ## 5. Phasing
 
-- **P4 / 0.3:** ESP32-C3 only, after I2 so the REPL has a virtual serial port, and after the P2 Arduino/ESP-IDF demos are on `main`. One official example in the gallery. Needs the C3 flash and UART path already used by esp-hal and ESP-IDF.
+- **P4 / 0.4:** ESP32-C3 only, after I2 so the REPL has a virtual serial port, and after the P2 Arduino/ESP-IDF demos are on `main`. One official example in the gallery. Needs the C3 flash and UART path already used by esp-hal and ESP-IDF.
 - **P6 / 1.0:** the same image family on ESP32-S3 and ESP32-C6 when those SoCs are supported, if official images exist for them.
 
 ## 6. Acceptance criteria
