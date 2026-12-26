@@ -1,0 +1,79 @@
+# onsemi 1N4733A 5.1 V, 1 W Zener diode (DO-41).
+# Datasheet: onsemi 1N4728A-1N4764A (1N4728A-D): VZ = 5.1 V +/-5 % at
+# IZT = 49 mA, ZZT max 7 ohm, PD = 1.0 W at 50 C, VF max 1.2 V at 200 mA.
+# Slabvolt's own fit, not a vendor model.
+format = 1
+
+[part]
+id = "onsemi.1n4733a"
+name = "1N4733A Zener diode, 5.1 V, 1 W"
+category = "discrete/diode"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/1n4728a-d.pdf"
+model = "rust:diode"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "K"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "A"
+kind = "passive"
+
+[electrical]
+vz = { min = 4.845, typ = 5.1, max = 5.355, unit = "V", note = "IZT = 49 mA, 5 % tolerance" }
+izt = { typ = 0.049, unit = "A", note = "Zener test current" }
+zzt = { max = 7.0, unit = "ohm", note = "maximum Zener impedance at IZT" }
+pd = { max = 1.0, unit = "W", note = "steady-state power dissipation" }
+vf = { max = 1.2, unit = "V", note = "IF = 200 mA" }
+
+[analog]
+kind = "diode"
+pins = ["A", "K"]
+params = { is = 1e-13, n = 1.0, rs = 2.0, cjo = 180e-12, m = 0.33, vj = 0.75, bv = 5.0, ibv = 49e-3, nbv = 1.5 }
+
+[[variant]]
+label = "DO-41, 5.1 V 1 W"
+mpn = "1N4733AG"
+manufacturer = "onsemi"
+footprint = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "diode"
+frame = "pins"
+axis = ["A", "K"]
+body = [0.0, 0.0, 20.0, 32.0]
+[[symbol.anchor]]
+pin = "A"
+at = [10.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "K"
+at = [10.0, 32.0]
+dir = "S"
+# Zener diode: angled wings on the cathode bar.
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, 0.0, -1.0], [-7.0, 0.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, 0.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[-7.0, -8.0], [7.0, 0.0], [-7.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "line"
+points = [[4.0, -10.0], [7.0, -7.0], [7.0, 7.0], [10.0, 10.0]]
+stroke = { role = "wire" }

@@ -371,3 +371,8 @@ fn unknown_pin_kinds_are_reported() {
     let problems = p.check().join("\n");
     assert!(problems.contains("pin 1 has unknown pin kind 'supply'"), "{problems}");
 }
+
+#[test]
+fn inductor_symbol_class_is_accepted() {
+    assert!(SYMBOL_CLASSES.contains(&"inductor"));
+}

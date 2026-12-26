@@ -1296,4 +1296,129 @@ pins = ["PSU.-", "R1.2"]
         };
         assert_eq!(ok_snap.error, None, "expected error to clear after fix");
     }
+
+    #[test]
+    fn load_document_simulates_e6_opamp_and_comparator_parts() {
+        use super::Command;
+
+        let live = super::LiveSession::start(DemoKind::Ne555Astable);
+        let _ = wait_for(&live, |s| !s.booting);
+
+        let src = r#"format = 1
+[circuit]
+name = "E6 OpAmp & Comparator"
+ground = "gnd"
+
+[[component]]
+ref = "PSU"
+part = "bench.psu"
+[component.params]
+volts = 5.0
+on = true
+
+[[component]]
+ref = "R_DIV1"
+part = "generic.resistor"
+[component.params]
+resistance = 4000.0
+
+[[component]]
+ref = "R_DIV2"
+part = "generic.resistor"
+[component.params]
+resistance = 1000.0
+
+[[component]]
+ref = "U1"
+part = "ti.lm358"
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+[component.params]
+resistance = 10000.0
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+[component.params]
+resistance = 20000.0
+
+[[component]]
+ref = "U2"
+part = "ti.lm393"
+nc = ["OUT2"]
+
+[[component]]
+ref = "RPU"
+part = "generic.resistor"
+[component.params]
+resistance = 1000.0
+
+[[component]]
+ref = "L1"
+part = "bourns.srr1260"
+[component.params]
+inductance = 100e-6
+
+[[net]]
+name = "vcc"
+pins = ["PSU.+", "L1.1", "U1.VCC", "U2.VCC", "RPU.1"]
+
+[[net]]
+name = "div_top"
+pins = ["L1.2", "R_DIV1.1"]
+
+[[net]]
+name = "vin"
+pins = ["R_DIV1.2", "R_DIV2.1", "U1.IN1+", "U1.IN2+", "U2.IN1-", "U2.IN2+"]
+
+[[net]]
+name = "fb1"
+pins = ["U1.IN1-", "R1.1", "R2.1"]
+
+[[net]]
+name = "vout"
+pins = ["U1.OUT1", "R2.2", "U2.IN1+"]
+
+[[net]]
+name = "u1_2out"
+pins = ["U1.OUT2", "U1.IN2-"]
+
+[[net]]
+name = "cmp1"
+pins = ["U2.OUT1", "RPU.2"]
+
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU.-", "R_DIV2.2", "U1.GND", "R1.2", "U2.GND", "U2.IN2-"]
+"#;
+        let file = slabvolt_circuit::parse(src).expect("parse e6 circuit");
+        live.send(Command::LoadDocument {
+            revision: 20,
+            file: Box::new(file),
+            src: src.to_owned(),
+            base_dir: None,
+            play: true,
+        });
+        let snap = wait_for(&live, |s| s.doc_revision == Some(20) && s.time > 1e-4);
+        assert_eq!(snap.error, None, "E6 parts should elaborate and simulate cleanly");
+        // vin = 1.0 V, U1 is 3x non-inverting amp -> vout ~ 3.0 V, U2 has IN1+ (3V) > IN1- (1V) -> cmp1 ~ 5.0 V
+        let vout = snap
+            .circuit
+            .nodes
+            .iter()
+            .find(|(n, _)| n == "vout")
+            .map_or(0.0, |(_, v)| *v);
+        let cmp1 = snap
+            .circuit
+            .nodes
+            .iter()
+            .find(|(n, _)| n == "cmp1")
+            .map_or(0.0, |(_, v)| *v);
+        assert!((vout - 3.0).abs() < 0.15, "expected LM358 vout ~3.0 V, got {vout:.3} V");
+        assert!(cmp1 > 4.5, "expected LM393 open-collector high ~5.0 V, got {cmp1:.3} V");
+    }
 }
