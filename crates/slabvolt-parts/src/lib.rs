@@ -140,9 +140,13 @@ pub struct Pin {
     pub number: String,
     /// Pin name, for example `VDD`.
     pub name: String,
-    /// `power`, `input`, `output`, `io` or `passive`.
+    /// `power`, `ground`, `input`, `output`, `io` or `passive`
+    /// ([`PIN_KINDS`]).
     pub kind: Option<String>,
 }
+
+/// Pin kinds a `[[pin]]` may declare.
+pub const PIN_KINDS: [&str; 6] = ["power", "ground", "input", "output", "io", "passive"];
 
 /// Which value of a toleranced parameter to use.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -447,6 +451,13 @@ impl PartFile {
         for p in &self.pins {
             if !seen.insert(p.number.as_str()) {
                 out.push(format!("pin number {} is used twice", p.number));
+            }
+            if let Some(k) = p.kind.as_deref().filter(|k| !PIN_KINDS.contains(k)) {
+                out.push(format!(
+                    "pin {} has unknown pin kind '{k}' (expected {})",
+                    p.number,
+                    PIN_KINDS.join(", ")
+                ));
             }
         }
         if let Some(a) = &self.analog {

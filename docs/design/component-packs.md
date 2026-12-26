@@ -1,6 +1,6 @@
 # Component packs
 
-Status: phase A (pack format 1) and part of phase B (MOSFET and photodiode kinds) implemented and merged in #116. SVG artwork, the pack test runner, out-of-tree packs and WASM behaviour are still to do.
+Status: phase A (pack format 1) and part of phase B (MOSFET and photodiode kinds) implemented and merged in #116. SVG artwork, out-of-tree packs and WASM behaviour are still to do.
 Date: 2026-12-02.
 Related: [`engine-components.md`](engine-components.md) (RFC 0001, the Component API); [`part-creator.md`](part-creator.md); [`parts/README.md`](../../parts/README.md); [`parts/LICENSE.md`](../../parts/LICENSE.md).
 
@@ -18,7 +18,7 @@ On top of the existing `[part]`, `[[pin]]`, `[electrical]`, `[analog]`, `[[varia
 | `[part] bom = false` | The part is bench equipment and never goes on the BOM (the PSU). The BOM uses `PartFile::in_bom()`, not the category. |
 | `[analog.curves.<name>]` | A table read off a datasheet figure: `x`, `y` (equal lengths, at least two points, `x` strictly rising, all finite; `check_pack` reports a bad table), optional `x_unit` and `source`. `slabvolt_parts::Curve::at` interpolates linearly and holds the end values. The `photodiode` kind reads `spectral` and `angular`. |
 | `[symbol]` | The schematic symbol, as shape data (below). |
-| `[[test]]` | Pack-local benches (`name`, `circuit`, `[[test.expect]]` with a signal, value, tolerance and citation). The schema is checked, but there is no runner yet. Datasheet checks stay in `crates/*/tests/*_datasheet.rs`. |
+| `[[test]]` | Pack-local benches (`name`, `circuit`, `[[test.expect]]` with a signal, value, tolerance and citation). The schema is checked, and `slabvolt validate-parts <dir> --run` runs them: `dc` reads the operating point, `tran` reads at `at` seconds, and the reading must meet `min`, `max` and `typ` within the relative `tol`. Datasheet checks stay in `crates/*/tests/*_datasheet.rs`. |
 
 When a circuit places a part whose capabilities this build cannot run (`SUPPORTED_CAPABILITIES`), `slabvolt_circuit::library::check_parts` reports it as a named error at the component's `part` span: `U1 (vendor.part): needs digital.logic, which this build cannot simulate`. The UI is not blocked.
 
@@ -274,5 +274,4 @@ Under the default trapezoidal rule, a capacitor's current flips sign every step 
 
 - The ESP32 demo wires and labels are still per-demo code (the parts they connect draw from packs).
 - Optional SVG artwork, for packs whose symbols the shape language cannot express.
-- A runner for `[[test]]` benches (`slabvolt validate-parts --run`).
 - Out-of-tree pack directories, and `wasm.behaviour` packs through `slabvolt-plugin-wasm` (P6).

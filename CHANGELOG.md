@@ -10,6 +10,8 @@ Nothing has been released yet. Everything below is on `main` and will ship in 0.
 
 ### Added
 
+- **Pack `[[test]]` bench runner (E6, #50):** `slabvolt validate-parts <parts-dir> --run` checks every pack as before, then builds each pack's `[[test]]` bench through the circuit-file path and reads `expect.signal`. A `dc` bench reads the operating point; a `tran` bench reads at `at` seconds (a new optional `[[test]]` field). The reading must be inside every stated bound (`min`, `max`, and `typ` within the relative `tol`), and the test's `params` apply to every placement of the part under test. Each failure names the part, the test, the signal and the reading, and the command exits non-zero. No library pack ships a bench yet.
+- **Pin kinds checked:** `validate-parts` reports a `[[pin]]` whose `kind` is not `power`, `ground`, `input`, `output`, `io` or `passive`.
 - **Electromechanical parts — relay and PWM servo (#161):** added mixed-signal `rust:relay` (`slabvolt_components::Relay`, inductive R+L coil with real flyback kick, symmetric pull-in/drop-out current hysteresis, operate/release mechanical delays, and SPST/SPDT contact switching) and `rust:servo` (`slabvolt_components::Servo`, 50 Hz PWM pulse-width decoding, load-derated angular slew dynamics, stall detection, UVLO, signal timeout, and idle/moving/stall supply current draw), plus official packs `omron.g5le-1-5vdc`, `towerpro.sg90`, and `emax.es9051` and an inductive flyback test for `mabuchi.fa-130ra-2270`.
 
 ### Fixed

@@ -456,6 +456,10 @@ pub struct PackTest {
     /// Conditions and source.
     #[serde(default)]
     pub note: Option<String>,
+    /// For `tran`: the simulation time (s) at which `expect.signal` is read.
+    /// A `dc` bench reads the operating point and ignores it.
+    #[serde(default)]
+    pub at: Option<f64>,
 }
 
 /// An expected reading with a cited band.

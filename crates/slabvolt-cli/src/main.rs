@@ -58,12 +58,13 @@ use slabvolt_netlist::spice::{self, Analysis};
 use slabvolt_parts::load_dir;
 
 mod circuit;
+mod pack_test_run;
 mod run_circuit;
 
 const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd]
   slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
-  slabvolt validate-parts <parts-dir>
+  slabvolt validate-parts <parts-dir> [--run]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
@@ -253,7 +254,13 @@ fn main() -> ExitCode {
             }
         },
         Some("validate-parts") => {
-            let dir = args.get(1).map(Path::new);
+            let run = args.iter().skip(1).any(|a| a == "--run");
+            let positional: Vec<&String> = args.iter().skip(1).filter(|a| *a != "--run").collect();
+            let dir = positional.first().map(|d| Path::new(d.as_str()));
+            if positional.len() > 1 {
+                eprintln!("error: validate-parts takes one parts directory");
+                return ExitCode::from(2);
+            }
             match dir {
                 None => {
                     eprintln!("error: validate-parts needs a parts directory");
@@ -263,7 +270,23 @@ fn main() -> ExitCode {
                 Some(d) => match validate_parts(d) {
                     Ok(n) => {
                         eprintln!("validated {n} part(s)");
-                        ExitCode::SUCCESS
+                        if !run {
+                            return ExitCode::SUCCESS;
+                        }
+                        match pack_test_run::run_all(d) {
+                            Ok(s) if s.failed == 0 => {
+                                eprintln!("{} bench(es) passed", s.passed);
+                                ExitCode::SUCCESS
+                            }
+                            Ok(s) => {
+                                eprintln!("error: {} of {} bench(es) failed", s.failed, s.failed + s.passed);
+                                ExitCode::FAILURE
+                            }
+                            Err(e) => {
+                                eprintln!("error: {e}");
+                                ExitCode::FAILURE
+                            }
+                        }
                     }
                     Err(e) => {
                         eprintln!("error: {e}");

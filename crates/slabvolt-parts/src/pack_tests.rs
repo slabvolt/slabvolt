@@ -341,3 +341,33 @@ fn the_ground_symbol_file_parses() {
     assert!(f.symbol.view_shapes(Some("inline")).is_some_and(|s| s.len() == 3));
     assert!(parse_symbol("format = 9\n[symbol]\nclass = \"ground\"\nbody = [0.0, 0.0, 1.0, 1.0]\n").is_err());
 }
+
+/// A `tran` bench may say when to read its signal (`at`, seconds).
+#[test]
+fn a_bench_can_state_when_a_transient_is_read() {
+    let src = MINI.replace(
+        "circuit = \"tests/forward.circuit.toml\"",
+        "circuit = \"tests/forward.circuit.toml\"\nat = 2e-3",
+    );
+    assert_ne!(src, MINI);
+    let p = parse_part(&src).unwrap();
+    assert_eq!(p.tests[0].at, Some(2e-3));
+    assert_eq!(mini().tests[0].at, None);
+}
+
+/// Pin kinds are one of the documented vocabulary, `power` and `ground`
+/// included; anything else is reported by name.
+#[test]
+fn unknown_pin_kinds_are_reported() {
+    for kind in ["power", "ground", "input", "output", "io", "passive"] {
+        let p = parse_part(&MINI.replace("kind = \"passive\"", &format!("kind = \"{kind}\""))).unwrap();
+        assert!(
+            !p.check().iter().any(|e| e.contains("pin kind")),
+            "{kind}: {:?}",
+            p.check()
+        );
+    }
+    let p = parse_part(&MINI.replace("kind = \"passive\"", "kind = \"supply\"")).unwrap();
+    let problems = p.check().join("\n");
+    assert!(problems.contains("pin 1 has unknown pin kind 'supply'"), "{problems}");
+}
