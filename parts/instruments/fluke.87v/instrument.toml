@@ -68,7 +68,8 @@ resolution = 0.1
 pct = 0.2
 counts = 2
 full_scale = 600.0
-source = "[FL] Table 11, p. 42"
+test_current = 1e-3
+source = "[FL] Table 11, p. 42; Table 17, p. 47"
 
 [[multimeter.ohms]]
 label = "6.000 kΩ"
@@ -76,7 +77,8 @@ resolution = 1.0
 pct = 0.2
 counts = 1
 full_scale = 6e3
-source = "[FL] Table 11, p. 42"
+test_current = 100e-6
+source = "[FL] Table 11, p. 42; Table 17, p. 47"
 
 [[multimeter.ohms]]
 label = "60.00 kΩ"
@@ -84,7 +86,8 @@ resolution = 10.0
 pct = 0.2
 counts = 1
 full_scale = 60e3
-source = "[FL] Table 11, p. 42"
+test_current = 10e-6
+source = "[FL] Table 11, p. 42; Table 17, p. 47"
 
 [[multimeter.ohms]]
 label = "600.0 kΩ"
@@ -92,7 +95,8 @@ resolution = 100.0
 pct = 0.6
 counts = 1
 full_scale = 600e3
-source = "[FL] Table 11, p. 42"
+test_current = 1e-6
+source = "[FL] Table 11, p. 42; Table 17, p. 47"
 
 [[multimeter.ohms]]
 label = "6.000 MΩ"
@@ -100,7 +104,8 @@ resolution = 1e3
 pct = 0.6
 counts = 1
 full_scale = 6e6
-source = "[FL] Table 11, p. 42"
+test_current = 1e-6
+source = "[FL] Table 11, p. 42; Table 17, p. 47"
 
 [[multimeter.ohms]]
 label = "50.00 MΩ"
@@ -108,13 +113,19 @@ resolution = 10e3
 pct = 1.0
 counts = 3
 full_scale = 50e6
-source = "[FL] Table 11, p. 42"
+test_current = 0.5e-6
+source = "[FL] Table 11, p. 42; Table 17, p. 47"
 
 # 50.00 MΩ range: add 0.5 % of reading above 30 MΩ.
 [multimeter.ohms_adder]
 above = 30e6
 pct = 0.5
 source = "[FL] Table 11, p. 42"
+
+# Ohms test source: open-circuit voltage < 7.9 V dc.
+[multimeter.ohms_source]
+open_circuit_volts = 7.9
+source = "[FL] Table 17, p. 47"
 
 # µA position: burden 100 µV/µA (typical) = 100 Ω.
 [multimeter.micro]

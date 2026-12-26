@@ -106,8 +106,14 @@ impl LibraryComponent {
 
     /// Resolved part parameters for engine-driven kinds (the TB6612FNG's
     /// gate drive and dead times), after elaboration.
+    /// Resolved analog model parameters (corner + placement overrides).
     pub fn resolved_params(&self) -> &BTreeMap<String, f64> {
         &self.resolved
+    }
+
+    /// One placement parameter (case-insensitive) from the circuit file.
+    pub fn placement_param(&self, name: &str) -> Option<f64> {
+        self.params.get(&name.to_ascii_lowercase()).copied()
     }
 
     /// Pin name to net name, captured at elaboration.
@@ -308,6 +314,8 @@ impl Component for LibraryComponent {
                 | "pmos"
                 | "photodiode"
                 | "motor"
+                | "relay"
+                | "servo"
                 | "half_h"
                 | "hc_gates"
                 | "hc595"
@@ -317,9 +325,8 @@ impl Component for LibraryComponent {
 
     fn current_probe_root(&self) -> Option<String> {
         match self.kind.as_str() {
-            "capacitor" | "subckt" | "nmos" | "pmos" | "photodiode" | "half_h" | "hc_gates" | "hc595" | "tb6612" => {
-                self.instance.clone()
-            }
+            "capacitor" | "subckt" | "nmos" | "pmos" | "photodiode" | "half_h" | "hc_gates" | "hc595" | "tb6612"
+            | "relay" | "servo" => self.instance.clone(),
             _ => None,
         }
     }
@@ -407,6 +414,22 @@ impl Component for LibraryComponent {
                 let name = self.instance.as_deref().unwrap_or("");
                 let nand = self.info.pins.iter().any(|p| p.name == "1B");
                 let devices = crate::analog::hc_gate_devices(name, nand);
+                let mut seen = std::collections::BTreeSet::new();
+                for (k, pin) in self.info.pins.iter().enumerate() {
+                    if let Some(net) = self.pin_nets.get(&pin.name)
+                        && seen.insert(net.clone())
+                    {
+                        out[k] = devices.iter().filter_map(|d| view.device_node_current(d, net)).sum();
+                    }
+                }
+            }
+            "relay" | "servo" => {
+                let name = self.instance.as_deref().unwrap_or("");
+                let devices = if self.kind == "relay" {
+                    crate::analog::relay_devices(name, self.info.pins.len() >= 5)
+                } else {
+                    crate::analog::servo_devices(name)
+                };
                 let mut seen = std::collections::BTreeSet::new();
                 for (k, pin) in self.info.pins.iter().enumerate() {
                     if let Some(net) = self.pin_nets.get(&pin.name)

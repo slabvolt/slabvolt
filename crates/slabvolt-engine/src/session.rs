@@ -37,6 +37,8 @@ pub struct SessionConfig {
     /// longer than its time constant. Gear-2 lags fast edges; TR-BDF2 has
     /// half the trapezoidal rule's error.
     pub method: Method,
+    /// Initial simulation time (non-zero when continuing after mid-run re-elaboration).
+    pub start_time: SimTime,
 }
 
 impl Default for SessionConfig {
@@ -47,6 +49,7 @@ impl Default for SessionConfig {
             uic: false,
             ic: BTreeMap::new(),
             method: Method::TrBdf2,
+            start_time: SimTime::ZERO,
         }
     }
 }
@@ -187,6 +190,7 @@ impl BuiltEngine {
                 uic: cfg.uic,
                 ic: cfg.ic.clone(),
                 record: false,
+                start_time: cfg.start_time.as_secs_f64(),
                 ..EngineConfig::default()
             },
         )
@@ -212,7 +216,7 @@ impl BuiltEngine {
             pc.component.attach(&mut cx)?;
         }
 
-        let mut kernel = Kernel::new(cfg.quantum);
+        let mut kernel = Kernel::new_at(cfg.quantum, cfg.start_time);
         let mut engines = Vec::with_capacity(self.components.len());
         for (pc, own) in self.components.iter_mut().zip(&own_ids) {
             let Some(want) = own else {
@@ -275,6 +279,16 @@ impl Session {
     /// Absolute kernel time.
     pub fn kernel_now(&self) -> SimTime {
         self.kernel.now()
+    }
+
+    /// Snapshot the absolute kernel time and every analog unknown
+    /// so a mid-run re-elaboration can continue seamlessly from the same analog state.
+    pub fn snapshot_analog_state(&self) -> (SimTime, BTreeMap<String, f64>) {
+        let voltages = self
+            .kernel
+            .engine_ref::<AnalogEngine>(self.analog)
+            .map_or_else(BTreeMap::new, AnalogEngine::node_voltages);
+        (self.kernel_now(), voltages)
     }
 
     /// Run to `t` (relative to [`Self::origin`]), firing component timers on

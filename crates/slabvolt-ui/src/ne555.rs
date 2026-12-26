@@ -37,6 +37,7 @@ pub(crate) enum Symbol {
     Switch,
     Supply,
     Ground,
+    Power,
     /// A part with no pack symbol (or a class this painter does not
     /// know): drawn as an untitled box so the file still paints.
     Unknown,
@@ -62,10 +63,10 @@ fn pack_of(file: &CircuitFile, comp: &Component) -> Option<&'static slabvolt_par
 /// ground is [`Symbol::Ground`]).
 pub(crate) fn symbol_of(file: &CircuitFile, comp: &Component) -> Symbol {
     if placed(file, comp).is_none() {
-        return if file.symbols.iter().any(|y| y.reference() == comp.reference) {
-            Symbol::Ground
-        } else {
-            Symbol::Unknown
+        return match file.symbols.iter().find(|y| y.reference() == comp.reference) {
+            Some(y) if y.kind.get_ref() == "power" => Symbol::Power,
+            Some(_) => Symbol::Ground,
+            None => Symbol::Unknown,
         };
     }
     class_symbol(pack_of(file, comp).map(|s| s.class.as_str()))
@@ -87,6 +88,7 @@ fn class_symbol(class: Option<&str>) -> Symbol {
         Some("switch") => Symbol::Switch,
         Some("supply") => Symbol::Supply,
         Some("ground") => Symbol::Ground,
+        Some("power") => Symbol::Power,
         _ => Symbol::Unknown,
     }
 }
@@ -432,6 +434,25 @@ fn draw(
             Symbol::Ground => {
                 // The ground mark (`parts/symbols/ground/symbol.toml`).
                 crate::schematic::draw_ground(&painter, None, Frame::boxed(min, max), wire);
+            }
+            Symbol::Power => {
+                // Power rail symbol: vertical stem + horizontal bar + upright net/ref label.
+                let bar_y = min.y + (max.y - min.y) * 0.45;
+                painter.line_segment([pos2(centre.x, max.y), pos2(centre.x, bar_y)], wire);
+                painter.line_segment([pos2(min.x + 2.0, bar_y), pos2(max.x - 2.0, bar_y)], lit);
+                let label = file
+                    .symbols
+                    .iter()
+                    .find(|y| y.reference() == comp.reference)
+                    .and_then(|y| y.net.as_deref())
+                    .unwrap_or(&comp.reference);
+                painter.text(
+                    pos2(centre.x, bar_y - 3.0),
+                    Align2::CENTER_BOTTOM,
+                    label.to_uppercase(),
+                    FontId::monospace(10.0),
+                    text,
+                );
             }
         }
     }

@@ -6,13 +6,12 @@ status: stable
 updated: 2026-11-03
 ---
 
-# Decision Log
+# Decision log
 
 > Why the UX Research workstation and design brief made the calls they made. Each record states the decision, the alternatives considered, the evidence, and the trade-off.
 >
 > **Repository:** <https://github.com/slabvolt/slabvolt> · plan anchor: `docs/DESIGN_AND_PLAN.md` §9 (UI and instruments)
 
----
 
 ## Record format
 
@@ -24,7 +23,6 @@ updated: 2026-11-03
 | `trade-off` | What we knowingly accept |
 | `link` | Companion: `design-brief.md` screen, `ux-research.md` research |
 
----
 
 ## Decisions captured
 

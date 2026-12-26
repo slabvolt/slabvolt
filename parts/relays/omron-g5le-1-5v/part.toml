@@ -1,0 +1,87 @@
+# Omron G5LE-1 DC5 SPDT power PCB relay, 5 VDC standard coil (400 mW).
+# Datasheet: Omron G5LE Power PCB Relay (J054-E1), 5 VDC standard (400 mW)
+# coil row: coil resistance 62.5 Ω ±10 % (rated current 79.4 mA at 5 V),
+# must-operate voltage <= 75 % of rated (3.75 V -> 60 mA), must-release
+# voltage >= 10 % of rated (0.5 V -> 8 mA), operate time <= 10 ms, release
+# time <= 5 ms, contact resistance <= 100 mΩ, insulation >= 100 MΩ.
+#
+# Slabvolt's model (crates/slabvolt-components/src/relay.rs):
+# - Coil: series resistor r_coil and inductor l_coil between COIL+ and COIL-,
+#   so turning off the coil driver produces a real L·di/dt flyback kick.
+# - l_coil is not on the datasheet and is estimated at 0.10 H (τ = L/R =
+#   1.6 ms, typical for a 5 V 400 mW relay coil); override from a measurement.
+# - Armature: hysteretic current thresholds (i_pull_in, i_drop_out) with
+#   operate/release mechanical delays (t_operate, t_release) switching the
+#   COM-NO and COM-NC contact resistances cleanly between r_on and r_off.
+# Benches: crates/slabvolt-components/tests/relay_datasheet.rs.
+format = 1
+
+[part]
+id = "omron.g5le-1-5vdc"
+name = "G5LE-1 5VDC SPDT power relay"
+category = "electromechanical/relay"
+datasheet = "https://omronfs.omron.com/en_US/ecb/products/pdf/en-g5le.pdf"
+model = "rust:relay"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.relay", "symbol.schematic", "currents.terminals"]
+
+[[pin]]
+number = "1"
+name = "COIL+"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "COIL-"
+kind = "passive"
+[[pin]]
+number = "3"
+name = "COM"
+kind = "passive"
+[[pin]]
+number = "4"
+name = "NO"
+kind = "passive"
+[[pin]]
+number = "5"
+name = "NC"
+kind = "passive"
+
+[electrical]
+coil_voltage = { typ = 5.0, max = 6.5, unit = "V", note = "rated 5 VDC, max 130 % at 23 °C" }
+coil_resistance = { typ = 62.5, unit = "Ω", note = "±10 % at 23 °C" }
+coil_current = { typ = 79.4e-3, unit = "A", note = "at 5 VDC, 400 mW" }
+must_operate_voltage = { max = 3.75, unit = "V", note = "75 % of rated" }
+must_release_voltage = { min = 0.50, unit = "V", note = "10 % of rated" }
+operate_time = { max = 10.0e-3, unit = "s" }
+release_time = { max = 5.0e-3, unit = "s" }
+contact_resistance = { max = 0.1, unit = "Ω" }
+contact_current = { max = 10.0, unit = "A", note = "resistive load at 120 VAC / 24 VDC" }
+
+[analog]
+kind = "relay"
+pins = ["COIL+", "COIL-", "COM", "NO", "NC"]
+[analog.params]
+r_coil = { typ = 62.5, unit = "Ω", note = "datasheet 5 VDC 400 mW coil" }
+l_coil = { typ = 0.10, unit = "H", note = "estimate, not on the datasheet" }
+i_pull_in = { typ = 0.060, unit = "A", note = "3.75 V / 62.5 Ω (75 % rated)" }
+i_drop_out = { typ = 0.008, unit = "A", note = "0.50 V / 62.5 Ω (10 % rated)" }
+t_operate = { typ = 7.0e-3, unit = "s", note = "typical (< 10 ms max)" }
+t_release = { typ = 3.0e-3, unit = "s", note = "typical (< 5 ms max)" }
+r_on = { typ = 0.05, unit = "Ω", note = "typical (< 100 mΩ max)" }
+r_off = { typ = 1.0e9, unit = "Ω", note = "open contact insulation" }
+
+[[variant]]
+label = "G5LE-1 DC5, PCB THT SPDT"
+mpn = "G5LE-1 DC5"
+manufacturer = "Omron Electronics"
+package = "PCB-5"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "G5LE-1"
+body = [0.0, 0.0, 96.0, 96.0]

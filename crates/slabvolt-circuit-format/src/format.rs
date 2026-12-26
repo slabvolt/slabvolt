@@ -12,6 +12,16 @@ use toml::Spanned;
 /// Newest format this crate reads and writes.
 pub const FORMAT_VERSION: u32 = 1;
 
+/// Wrap a value with an empty span (for programmatic construction).
+pub fn spanned<T>(value: T) -> Spanned<T> {
+    Spanned::new(0..0, value)
+}
+
+/// True when `rot` is one of the allowed 90-degree clockwise steps.
+pub fn valid_rot(rot: u16) -> bool {
+    matches!(rot, 0 | 90 | 180 | 270)
+}
+
 /// A whole circuit file.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +42,9 @@ pub struct CircuitFile {
     /// Nets in file order (router order input).
     #[serde(default, rename = "net")]
     pub nets: Vec<NetEntry>,
+    /// Placed net labels, in file order.
+    #[serde(default, rename = "label")]
+    pub labels: Vec<LabelEntry>,
     /// Schematic-wide data (keepouts).
     #[serde(default)]
     pub schematic: SchematicSettings,
@@ -204,6 +217,9 @@ pub struct ComponentEntry {
     /// Schematic origin.
     #[serde(default)]
     pub at: Option<[f32; 2]>,
+    /// Clockwise rotation in degrees (`0`, `90`, `180`, or `270`; omitted when `0`).
+    #[serde(default)]
+    pub rot: u16,
     /// Parameters (sorted, deterministic).
     #[serde(default)]
     pub params: BTreeMap<String, ParamValue>,
@@ -309,6 +325,9 @@ pub struct NetEntry {
     /// Display label (defaults to the name).
     #[serde(default)]
     pub label: Option<String>,
+    /// Hide the default net-name text (used when placed `[[label]]`s or hidden single-pin nets replace it).
+    #[serde(default)]
+    pub label_hidden: bool,
     /// Kind.
     #[serde(default)]
     pub kind: NetKind,
@@ -401,6 +420,9 @@ pub struct ComponentSchematic {
     /// Printed reference (defaults to the ref).
     #[serde(default)]
     pub label: Option<String>,
+    /// Visual group tags for view-only show/dim/hide filtering.
+    #[serde(default)]
+    pub groups: Vec<String>,
     /// Routing body `[x0, y0, x1, y1]` relative to `at`.
     pub body: [f32; 4],
     /// Pins.
@@ -408,7 +430,7 @@ pub struct ComponentSchematic {
 }
 
 /// Symbol kinds format 1 knows.
-pub const SYMBOL_KINDS: &[&str] = &["ground"];
+pub const SYMBOL_KINDS: &[&str] = &["ground", "power"];
 
 /// One `[[symbol]]`: schematic only, no electrical model.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -419,15 +441,73 @@ pub struct SymbolEntry {
     pub reference: Spanned<String>,
     /// One of [`SYMBOL_KINDS`].
     pub kind: Spanned<String>,
+    /// Named power net (only for `kind = "power"`, e.g. `"vdd"`, `"3v3"`).
+    #[serde(default)]
+    pub net: Option<String>,
     /// Schematic id.
     #[serde(default)]
     pub id: Option<String>,
     /// Origin.
     pub at: [f32; 2],
+    /// Clockwise rotation in degrees (`0`, `90`, `180`, or `270`; omitted when `0`).
+    #[serde(default)]
+    pub rot: u16,
+    /// Visual group tags for view-only show/dim/hide filtering.
+    #[serde(default)]
+    pub groups: Vec<String>,
     /// Body relative to `at`.
     pub body: [f32; 4],
     /// Pins.
     pub pins: Vec<SchematicPin>,
+}
+
+/// Net label scope (reserved for local / global / off-sheet labels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+pub enum LabelKind {
+    /// Sheet-local net label (default; omitted in canonical save).
+    #[default]
+    #[serde(rename = "local")]
+    Local,
+    /// Global net label across sheets.
+    #[serde(rename = "global")]
+    Global,
+    /// Off-sheet connector label.
+    #[serde(rename = "off-sheet")]
+    OffSheet,
+}
+
+impl LabelKind {
+    /// The file spelling (`local`, `global`, `off-sheet`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LabelKind::Local => "local",
+            LabelKind::Global => "global",
+            LabelKind::OffSheet => "off-sheet",
+        }
+    }
+}
+
+/// One `[[label]]`: a placed net label attached to a wire, pin stub, or pin.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelEntry {
+    /// The net this label names; must match a declared `[[net]]`.
+    pub net: Spanned<String>,
+    /// Anchor on the schematic grid.
+    pub at: [f32; 2],
+    /// Clockwise rotation in degrees (`0`, `90`, `180`, or `270`; omitted when `0`).
+    #[serde(default)]
+    pub rot: u16,
+    /// Label scope (defaults to `local`; omitted in canonical save when `local`).
+    #[serde(default)]
+    pub kind: LabelKind,
+}
+
+impl LabelEntry {
+    /// The net name as a plain str.
+    pub fn net(&self) -> &str {
+        self.net.get_ref()
+    }
 }
 
 impl SymbolEntry {
@@ -482,8 +562,8 @@ impl ProbeEntry {
 /// Instrument kinds format 1 knows (RFC 0004).
 pub const INSTRUMENT_KINDS: &[&str] = &["multimeter", "scope", "logic", "logger", "uart"];
 
-/// Multimeter modes (DC only; AC and resistance come in a later addendum).
-pub const MULTIMETER_MODES: &[&str] = &["dc_v", "dc_a"];
+/// Multimeter modes (`dc_v`, `dc_a`, and unpowered `ohms` resistance).
+pub const MULTIMETER_MODES: &[&str] = &["dc_v", "dc_a", "ohms"];
 
 /// Multimeter current inputs (`params.input`, real-world profiles; default `mA`).
 pub const MULTIMETER_INPUTS: &[&str] = &["uA", "mA", "A"];

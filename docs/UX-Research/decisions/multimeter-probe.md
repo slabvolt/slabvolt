@@ -1,15 +1,15 @@
 ---
-title: d3 — Multimeter: click-to-probe, one tool
+title: d3: Multimeter: click-to-probe, one tool
 type: decision
 domain: ux
 status: stable
 updated: 2026-11-03
-source: Keysight (n.d.) — "What is an Oscilloscope Display?" (probe is the instrument) | ux-research.md §3
+source: Keysight (n.d.): "What is an Oscilloscope Display?" (probe is the instrument) | ux-research.md §3
 confidence: high
 tags: [design, multimeter, click-to-probe, probe, interaction]
 ---
 
-# d3 — Multimeter: click-to-probe, one tool
+# d3: Multimeter: click-to-probe, one tool
 
 ## Decision
 

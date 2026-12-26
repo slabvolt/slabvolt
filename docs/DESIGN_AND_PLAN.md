@@ -230,6 +230,9 @@ slabvolt/
 │  ├─ slabvolt-components/         # built-in parts (resistor ... SSD1306, BME280)
 │  ├─ slabvolt-plugin-wasm/        # wasmtime host for community WASM parts
 │  ├─ slabvolt-instruments/        # scope, logic analyser, decoders, DMM
+│  ├─ slabvolt-engine/              # builds components and circuit files into the solvers
+│  ├─ slabvolt-circuit/             # circuit file loading and elaboration
+│  ├─ slabvolt-circuit-format/      # circuit file format (*.circuit.toml)
 │  ├─ slabvolt-bom/                # BOM model, costing, CSV/XLSX/KiCad export
 │  ├─ slabvolt-kicad/              # netlist and .kicad_sch writer
 │  ├─ slabvolt-gdb/                # gdbstub integration
@@ -239,7 +242,7 @@ slabvolt/
 │  └─ slabvolt-cli/                # headless runner for CI and scripting
 ├─ parts/                    # parts data (CC-BY-SA-4.0), one dir per part
 ├─ firmware/                 # test firmware source and small built ELFs, rebuilt in CI
-├─ validation/               # ngspice and hardware reference traces
+├─ circuits/                   # built-in demo circuit files
 ├─ docs/                     # mdBook site
 ├─ rfcs/                     # design proposals
 └─ deny.toml, LICENSE, NOTICE

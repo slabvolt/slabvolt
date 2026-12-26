@@ -125,6 +125,13 @@ impl Scheduler {
     pub fn new() -> Self {
         Self::default()
     }
+    /// New scheduler starting at `start`.
+    pub fn new_at(start: SimTime) -> Self {
+        Self {
+            now: start,
+            ..Self::default()
+        }
+    }
     /// Current simulation time.
     pub fn now(&self) -> SimTime {
         self.now

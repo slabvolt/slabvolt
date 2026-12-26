@@ -15,9 +15,9 @@ A simulation that is numerically careful is still easy to wire wrongly: an LED w
 Goals:
 
 - Every rating or interface claim that a check uses is stored on the part (or on a cited standard) with a source: document, revision or date, and page or clause. Unsourced numbers are not used as a hard fail.
-- A check panel in the app, and the same findings from `slabvolt review`, written in plain language (“this LED on a 3.3 V GPIO has no series resistor”, “this input’s Vih is above that output’s Voh at the stated supply”).
+- A check panel in the app, and the same findings from `slabvolt review`, written in plain language ("this LED on a 3.3 V GPIO has no series resistor", "this input's Vih is above that output's Voh at the stated supply").
 - A first slice in P3, so a user placing parts can see basic wiring mistakes before the full P4 review lands.
-- “Will these two pins work together?” for logic levels, supply voltage, and (where the data exists) current, using only cited figures.
+- "Will these two pins work together?" for logic levels, supply voltage, and (where the data exists) current, using only cited figures.
 
 Non-goals:
 
@@ -50,8 +50,8 @@ vil_max = { value = "0.99V", source = { url = "https://example.invalid/datasheet
 **P3 first-slice rules** (need only E6 and the cited fields actually filled in):
 
 - LED (or other diode indicator) with no series current-limiting element on a GPIO or supply.
-- Supply net outside a part’s cited recommended range (and a stronger finding at abs-max).
-- Output high or low level that does not meet a connected input’s cited Vih / Vil at that supply, when both sides have citations.
+- Supply net outside a part's cited recommended range (and a stronger finding at abs-max).
+- Output high or low level that does not meet a connected input's cited Vih / Vil at that supply, when both sides have citations.
 - Missing decoupling on a part that cites a bypass requirement, once the part has that field.
 
 **P3/P4 follow-ons already designed elsewhere:** I2C pull-ups and rise time (B2), CAN termination (B6 / AI4), overvoltage on 3.3 V GPIOs and exceeded ratings (AI4, V1).
@@ -59,11 +59,11 @@ vil_max = { value = "0.99V", source = { url = "https://example.invalid/datasheet
 ## 5. Phasing
 
 - **P3 / 0.2:** `part.toml` citation shape; hand-cited fields on the official example parts; check panel and a CLI that can run the first-slice rules; findings never silently invent a number. Needs E4 and E6.
-- **P4 / 0.3:** D2 limits table becomes the common store; AI4 full rule set and Design review panel; datasheet-backed citations as in the existing note.
+- **P4 / 0.4:** D2 limits table becomes the common store; AI4 full rule set and Design review panel; datasheet-backed citations as in the existing note.
 
 ## 6. Acceptance criteria
 
-- Every first-slice finding on an official example names a citation or is explicitly a topology rule that needs no datasheet (for example “this LED has no series resistor”).
+- Every first-slice finding on an official example names a citation or is explicitly a topology rule that needs no datasheet (for example "this LED has no series resistor").
 - A part with `pending` ratings does not produce a hard fail from those ratings.
 - The blink example with the series resistor is clean; removing the resistor produces one clear LED finding.
 - `slabvolt validate-parts` rejects a rating that claims a source but has no page, clause, or equivalent locator, once the schema lands.
@@ -71,4 +71,4 @@ vil_max = { value = "0.99V", source = { url = "https://example.invalid/datasheet
 ## 7. Open questions
 
 - The exact TOML shape, and whether citations live inline as above or in a shared `sources` table referenced by id.
-- How much of the first slice can run on today’s demo boards before E4, as tests only.
+- How much of the first slice can run on today's demo boards before E4, as tests only.
