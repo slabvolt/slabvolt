@@ -14,6 +14,7 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+pub mod creator;
 pub mod pack;
 pub mod spice_import;
 pub use pack::{

@@ -1,0 +1,29 @@
+[package]
+name = "slabvolt-part-creator"
+description = "Desktop part creator window (slice C2) for authoring part.toml packs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slabvolt-parts.workspace = true
+slabvolt-analog.workspace = true
+slabvolt-netlist.workspace = true
+slabvolt-ui = { workspace = true, features = ["gui"] }
+# Not eframe.workspace = true: that enables eframe's default_fonts, and
+# Cargo unifies it into every workspace build, so cargo test --workspace
+# would give slabvolt-ui's shape-dump tests egui's bundled fonts and move
+# them off the baseline recorded without them. The window loads the bundled
+# JetBrains Mono NL itself instead (see src/main.rs).
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "x11", "wayland"] }
+
+[[bin]]
+name = "slabvolt-part-creator"
+path = "src/main.rs"
