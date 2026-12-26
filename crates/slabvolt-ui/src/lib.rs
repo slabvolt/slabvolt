@@ -72,6 +72,8 @@ mod time_travel;
 mod trace;
 #[cfg(feature = "gui")]
 mod wire_flow;
+#[cfg(all(feature = "gui", test))]
+mod wire_flow_flash;
 
 #[cfg(feature = "gui")]
 pub use demo::SlabvoltDemo;
