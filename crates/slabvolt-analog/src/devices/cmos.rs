@@ -61,6 +61,14 @@ pub enum GateKind {
     Not,
     /// Two-input NAND (`Y = !(A & B)`).
     Nand,
+    /// Two-input AND (`Y = A & B`).
+    And,
+    /// Two-input OR (`Y = A | B`).
+    Or,
+    /// Two-input NOR (`Y = !(A | B)`).
+    Nor,
+    /// Two-input XOR (`Y = A ^ B`).
+    Xor,
     /// Schmitt-trigger inverter.
     SchmittNot,
 }
@@ -242,6 +250,16 @@ impl CmosGate {
         let s = match m.kind {
             GateKind::Not => one - high(a, vs * m.vm),
             GateKind::Nand => one - high(a, vs * m.vm) * high(b, vs * m.vm),
+            GateKind::And => high(a, vs * m.vm) * high(b, vs * m.vm),
+            GateKind::Or => {
+                let (ha, hb) = (high(a, vs * m.vm), high(b, vs * m.vm));
+                ha + hb - ha * hb
+            }
+            GateKind::Nor => (one - high(a, vs * m.vm)) * (one - high(b, vs * m.vm)),
+            GateKind::Xor => {
+                let (ha, hb) = (high(a, vs * m.vm), high(b, vs * m.vm));
+                ha * (one - hb) + (one - ha) * hb
+            }
             GateKind::SchmittNot => {
                 let poly = |c: [f64; 3]| vs * vs * c[2] + vs * c[1] + c[0];
                 let (tp, tn) = (poly(m.vtp), poly(m.vtn));
@@ -667,6 +685,57 @@ impl Device for CmosOutput {
                 }
             }
             cx.rhs(self.vars[r], jx - res[r]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::{Options, operating_point};
+    use crate::circuit::Circuit;
+    use crate::devices::{Resistor, SourceValue, VoltageSource};
+
+    fn eval_two_input(kind: GateKind, va: f64, vb: f64) -> f64 {
+        let mut c = Circuit::new();
+        let g = crate::circuit::GROUND;
+        let vcc = c.node("vcc");
+        let a = c.node("a");
+        let b = c.node("b");
+        let y = c.node("y");
+        c.add(VoltageSource::new("vsup", vcc, g, SourceValue::dc(5.0))).unwrap();
+        c.add(VoltageSource::new("va", a, g, SourceValue::dc(va))).unwrap();
+        c.add(VoltageSource::new("vb", b, g, SourceValue::dc(vb))).unwrap();
+        let model = CmosGateModel {
+            kind,
+            ..CmosGateModel::default()
+        };
+        c.add(CmosGate::new("g1", [a, b, y, vcc, g], model)).unwrap();
+        c.add(Resistor::new("rl", y, g, 1e6)).unwrap();
+        c.finalize().unwrap();
+        let sol = operating_point(&mut c, &Options::default()).unwrap();
+        sol.get("v(y)").unwrap()
+    }
+
+    #[test]
+    fn two_input_gate_truth_tables() {
+        let cases: [(GateKind, [bool; 4]); 5] = [
+            (GateKind::Nand, [true, true, true, false]),
+            (GateKind::And, [false, false, false, true]),
+            (GateKind::Or, [false, true, true, true]),
+            (GateKind::Nor, [true, false, false, false]),
+            (GateKind::Xor, [false, true, true, false]),
+        ];
+        let inputs = [(0.0, 0.0), (0.0, 5.0), (5.0, 0.0), (5.0, 5.0)];
+        for (kind, expected) in cases {
+            for ((va, vb), exp_high) in inputs.into_iter().zip(expected) {
+                let vy = eval_two_input(kind, va, vb);
+                if exp_high {
+                    assert!(vy > 4.9, "{kind:?}({va}, {vb}) expected HIGH, got {vy:.3} V");
+                } else {
+                    assert!(vy < 0.1, "{kind:?}({va}, {vb}) expected LOW, got {vy:.3} V");
+                }
+            }
         }
     }
 }

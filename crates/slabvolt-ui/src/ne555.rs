@@ -24,6 +24,7 @@ pub(crate) enum Symbol {
     Resistor,
     Pot,
     Capacitor,
+    Inductor,
     Led,
     Diode,
     /// An n- or p-channel MOSFET, drawn from its pins like the diode.
@@ -79,6 +80,7 @@ fn class_symbol(class: Option<&str>) -> Symbol {
         Some("resistor") => Symbol::Resistor,
         Some("potentiometer") => Symbol::Pot,
         Some("capacitor") => Symbol::Capacitor,
+        Some("inductor") => Symbol::Inductor,
         Some("led") => Symbol::Led,
         Some("diode") => Symbol::Diode,
         Some("nmos" | "pmos") => Symbol::Mos,
@@ -350,7 +352,7 @@ fn draw(
                     painter.text(pt(p.position) + off, align, &p.name, FontId::monospace(10.0), muted);
                 }
             }
-            Symbol::Resistor | Symbol::Pot | Symbol::Capacitor => {
+            Symbol::Resistor | Symbol::Pot | Symbol::Capacitor | Symbol::Inductor => {
                 paint_pack(&Frame::body(min, max, false), State::default());
                 if let Some(w) = comp
                     .pins
@@ -626,6 +628,7 @@ mod tests {
                     Symbol::Resistor => "resistor",
                     Symbol::Pot => "pot",
                     Symbol::Capacitor => "capacitor",
+                    Symbol::Inductor => "inductor",
                     Symbol::Led => "led",
                     Symbol::Diode => "diode",
                     Symbol::Switch => "switch",
