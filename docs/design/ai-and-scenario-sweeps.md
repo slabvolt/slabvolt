@@ -2,9 +2,9 @@
 
 Status: proposed (design only, no code). Phase X0 is this document (P2). The sweep items S1 to S5, the AI items AI1 to AI5 and the datasheet items D1 to D3 are spread over P3b / 0.3 to P5 / 0.4 after the engine, control-API and parts-availability work they build on (section 9).
 Date: 2026-11-23.
-Related: [`compatibility-checks.md`](compatibility-checks.md) (P3 visible check panel and cited `part.toml` fields; AI4 and D2 stay the P4 batch and limits store); [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (accuracy tiers), §7 (`part.toml`), §10 (fault injection), §13.1 (licensing); [`engine-components.md`](engine-components.md) (base engine, components, circuit files, readings and `Health`); [`editor-integration.md`](editor-integration.md) §4a (I1 control API and `slabvolt serve`); [`parts-availability.md`](parts-availability.md) (`of-suppliers`, the lookup planner, the hand-entered `bom.toml`, the `availability/` dataset); [`interconnects.md`](interconnects.md) (wire and trace sizes as sweep variables); [`buses.md`](buses.md) (bus faults as sweep variables); [`component-stress-states.md`](component-stress-states.md) (the stress levels that sweeps and reviews read); roadmap items "Monte Carlo runs over part tolerances", "Optional GPU acceleration for batch runs" and "Fault injection" (P5).
+Related: [`compatibility-checks.md`](compatibility-checks.md) (P3 visible check panel and cited `part.toml` fields; AI4 and D2 stay the P4 batch and limits store); [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (accuracy tiers), §7 (`part.toml`), §10 (fault injection), §13.1 (licensing); [`engine-components.md`](engine-components.md) (base engine, components, circuit files, readings and `Health`); [`editor-integration.md`](editor-integration.md) §4a (I1 control API and `slabvolt serve`); [`parts-availability.md`](parts-availability.md) (`slabvolt-suppliers`, the lookup planner, the hand-entered `bom.toml`, the `availability/` dataset); [`interconnects.md`](interconnects.md) (wire and trace sizes as sweep variables); [`buses.md`](buses.md) (bus faults as sweep variables); [`component-stress-states.md`](component-stress-states.md) (the stress levels that sweeps and reviews read); roadmap items "Monte Carlo runs over part tolerances", "Optional GPU acceleration for batch runs" and "Fault injection" (P5).
 
-Stefan asked for three things that share one foundation:
+The user asked for three things that share one foundation:
 
 1. A way to link AI models to Slabvolt so they can look up current BOM details and set up and run checks.
 2. Mass scenario runs: the same circuit simulated many times with changing variables (tolerances, supply, temperature, load, stimuli, firmware inputs), checked against pass/fail rules and graphed, so the operating thresholds of the design being drawn are visible.
@@ -63,12 +63,12 @@ flowchart TD
     end
     subgraph HOST[Slabvolt host process: slabvolt-app or slabvolt serve / mcp]
         MCP[MCP server<br/>stdio or loopback HTTP<br/>tools, resources, prompts]
-        CTRL[Control API, I1<br/>of-control JSON-RPC]
+        CTRL[Control API, I1<br/>slabvolt-control JSON-RPC]
         GATE[Permission gate<br/>read-only default, confirm writes,<br/>cloud notice, audit log]
-        SWEEP[of-sweep<br/>spec, sampler, runner, checks, store]
+        SWEEP[slabvolt-sweep<br/>spec, sampler, runner, checks, store]
         REV[Design review<br/>rule checks, findings]
         DS[Datasheets<br/>metadata, local PDF cache, text]
-        SUP[of-suppliers<br/>planner, keychain keys, budgets]
+        SUP[slabvolt-suppliers<br/>planner, keychain keys, budgets]
     end
     ENG[slabvolt-engine and components<br/>one fresh engine per scenario]
     STORE[(Results store<br/>SQLite per sweep)]
@@ -92,8 +92,8 @@ flowchart TD
 ```
 
 - One host, several faces. The MCP server is a thin adapter over the same operations the control API (I1) exposes, plus sweep, review, BOM and datasheet operations. It runs inside `slabvolt-app` (the user watches what the model does) or headless as `slabvolt mcp`.
-- Crate placement. A new crate, working name `of-sweep`, holds the sweep spec, samplers, check evaluation and the runner. Spec, sampler and check types are pure (wasm-clean); the parallel runner and the SQLite store sit behind a `host` feature. MCP, the permission gate and datasheet fetching live in host crates (`slabvolt-cli`, reused by `slabvolt-app`), next to the I1 server. Simulation crates gain no dependency on any of this.
-- Dependencies (all permissive, checked by `cargo-deny`): `rayon` (MIT/Apache-2.0) for parallel runs; `rand_chacha` (MIT/Apache-2.0) for seeded sampling; `rusqlite` with bundled SQLite (MIT; SQLite is public domain), shared with `of-suppliers`; `plotters` (MIT) for PNG/SVG charts; `pdf-extract` or `lopdf` (MIT) for datasheet text. An MCP SDK such as the Rust `rmcp` crate is only adopted after its licence is checked; otherwise the protocol is implemented on `serde_json`, which I1 already uses for JSON-RPC 2.0.
+- Crate placement. A new crate, working name `slabvolt-sweep`, holds the sweep spec, samplers, check evaluation and the runner. Spec, sampler and check types are pure (wasm-clean); the parallel runner and the SQLite store sit behind a `host` feature. MCP, the permission gate and datasheet fetching live in host crates (`slabvolt-cli`, reused by `slabvolt-app`), next to the I1 server. Simulation crates gain no dependency on any of this.
+- Dependencies (all permissive, checked by `cargo-deny`): `rayon` (MIT/Apache-2.0) for parallel runs; `rand_chacha` (MIT/Apache-2.0) for seeded sampling; `rusqlite` with bundled SQLite (MIT; SQLite is public domain), shared with `slabvolt-suppliers`; `plotters` (MIT) for PNG/SVG charts; `pdf-extract` or `lopdf` (MIT) for datasheet text. An MCP SDK such as the Rust `rmcp` crate is only adopted after its licence is checked; otherwise the protocol is implemented on `serde_json`, which I1 already uses for JSON-RPC 2.0.
 
 ## 4. AI link (MCP)
 
@@ -114,7 +114,7 @@ The Model Context Protocol is an open protocol for giving models tools and conte
 | Group | Tools | Default |
 |---|---|---|
 | Circuit | `circuit.read` (components, parameters, nets, the netlist), `circuit.readings` (E5 readings and stress levels), `circuit.simulate_op` (DC operating point of the current circuit or a proposed variant, not applied) | Read |
-| BOM | `bom.read` (lines with offers, ages, hand-entered badges), `bom.check` (runs `slabvolt bom check` through the `of-suppliers` planner), `parts.refresh`, `parts.alternates` | Read; lookups spend the user's budgets |
+| BOM | `bom.read` (lines with offers, ages, hand-entered badges), `bom.check` (runs `slabvolt bom check` through the `slabvolt-suppliers` planner), `parts.refresh`, `parts.alternates` | Read; lookups spend the user's budgets |
 | BOM edits | `bom.propose_edit` (set a hand-entered price, supplier, SKU or note; add a line; swap to an alternate) | Write: proposal only |
 | Sweeps | `sweep.validate`, `sweep.propose` (write a sweep file), `sweep.run` (with a run cap), `sweep.status`, `sweep.results` (summaries, threshold tables, chart files) | Read; running needs "allow runs" |
 | Datasheets | `datasheet.list`, `datasheet.text` (page-chunked text with page numbers), `limits.read`, `limits.propose` | Read; proposals are unreviewed |
@@ -224,13 +224,13 @@ keep_waveforms = "failing"   # none | failing | all | sample(50)
 - Resumable. Each finished run is committed to the store in a transaction; `slabvolt sweep run --resume` skips finished indices. The sweep file, circuit file, firmware and part data are hashed into the store, and resuming refuses (or warns with `--force`) if any changed.
 - Early stop and adaptive refinement (S2): stop a Monte Carlo set when the yield confidence interval is tight enough; refine grid points near a pass/fail boundary to locate thresholds without a dense grid everywhere.
 - Cost. Analog-only runs are fast; runs with the ESP32-C3 executing firmware run at the live simulator's speed per core (about 0.2× realtime on the busy demos today, roadmap #61), so firmware sweeps should use short windows and few variables. The report estimates total time before starting.
-- GPU (S5): the P5 `wgpu` item can batch many small DC or transient solves of the same structure on the GPU (Stefan's Radeon, or any Vulkan/DX12/Metal adapter). It is an accelerator behind a feature flag with CPU fallback, never required, and must match CPU results within the solver tolerance.
+- GPU (S5): the P5 `wgpu` item can batch many small DC or transient solves of the same structure on the GPU (the user's Radeon, or any Vulkan/DX12/Metal adapter). It is an accelerator behind a feature flag with CPU fallback, never required, and must match CPU results within the solver tolerance.
 
 ### 5e. Results store
 
 **Decision (proposed): SQLite**, one file per sweep (`sweeps/results/<name>-<hash>.sqlite`).
 
-- Why SQLite: transactional per-run commits make resume safe; queries by variable, check or run index are cheap for the app's interactive plots; concurrent readers (app and CLI) work; it is already planned for `of-suppliers`, so the workspace gains no second storage stack; `rusqlite` is MIT and SQLite is public domain.
+- Why SQLite: transactional per-run commits make resume safe; queries by variable, check or run index are cheap for the app's interactive plots; concurrent readers (app and CLI) work; it is already planned for `slabvolt-suppliers`, so the workspace gains no second storage stack; `rusqlite` is MIT and SQLite is public domain.
 - Why not Parquet as the primary store: the `arrow`/`parquet` crates (Apache-2.0, AGPL-compatible) are a large dependency tree for a columnar format that is append-unfriendly for per-run commits. Parquet stays an optional export for people who analyse results in Python or R (feature `parquet-export`).
 - Layout: `sweep` (spec, hashes, seed, version), `run` (index, variable values, status, wall time), `measure` (run, name, value), `check` (run, name, pass, margin), `stress` (run, ref, peak level), and `waveform` (run, compressed samples) for runs selected by `keep_waveforms`. A sweep of 100,000 runs with 50 scalars is about 5 million rows, a few hundred MB at most without waveforms.
 
@@ -264,7 +264,7 @@ keep_waveforms = "failing"   # none | failing | all | sample(50)
 
 - `slabvolt parts datasheets refresh [parts/… | --project P] [--offline]` walks every part in the library or a design and finds the manufacturer datasheet:
   1. `[part] datasheet` in `part.toml` if set (today 3 of 12 parts);
-  2. URLs returned by supplier APIs through `of-suppliers` (DigiKey, Mouser and LCSC product records carry a datasheet link; Nexar, element14 and TME do too, A4);
+  2. URLs returned by supplier APIs through `slabvolt-suppliers` (DigiKey, Mouser and LCSC product records carry a datasheet link; Nexar, element14 and TME do too, A4);
   3. a manufacturer product page entered by a maintainer.
 - For each document it records: URL, the final URL after redirects, title, manufacturer revision and date where the PDF states them, SHA-256 of the file, size, `fetched_at`, and the source of the URL.
 - New revisions: a later refresh compares `ETag`/`Last-Modified` and then the hash; a changed hash with a new revision string is a new revision, kept side by side; dependent limits (6c) are flagged for re-review.
@@ -395,13 +395,13 @@ Small PRs with tests. P3 already carries E4 to E6, I1 to I4 and A1 to A3; the it
 | Item | Phase | Work | Depends on | Acceptance criteria |
 |---|---|---|---|---|
 | **X0** Design | P2 (now) | This document; roadmap, README, mdBook and changelog pointers. | - | Reviewed and merged by Stefan. No code change. |
-| **S1** Sweep spec, runner and checks | P3 | `of-sweep`: TOML spec, grid and corner modes, `ParamSpec`/`Corner` integration, temperature, measures and bound checks, `rayon` runner with per-run seeds, SQLite store with resume, `slabvolt sweep run` and CSV export. | E4 (#48) circuit files; E5 (#49) measures (DC-only measures before it) | A 25 × 5 grid over the dimmer's supply and temperature with LED-current checks gives identical CSV output with `--jobs 1` and `--jobs 8`; killing and resuming gives the same result as one run; corners of R1 and D1 from `part.toml` give 4 runs; a non-converging run is reported as `error`; wasm32 check of simulation crates unchanged. |
+| **S1** Sweep spec, runner and checks | P3 | `slabvolt-sweep`: TOML spec, grid and corner modes, `ParamSpec`/`Corner` integration, temperature, measures and bound checks, `rayon` runner with per-run seeds, SQLite store with resume, `slabvolt sweep run` and CSV export. | E4 (#48) circuit files; E5 (#49) measures (DC-only measures before it) | A 25 × 5 grid over the dimmer's supply and temperature with LED-current checks gives identical CSV output with `--jobs 1` and `--jobs 8`; killing and resuming gives the same result as one run; corners of R1 and D1 from `part.toml` give 4 runs; a non-converging run is reported as `error`; wasm32 check of simulation crates unchanged. |
 | **S2** Reports, graphs and sweep panel | P4 | Region, shmoo, threshold, histogram, tornado and margin plots (`plotters`); `slabvolt sweep report` HTML/PNG/SVG; adaptive boundary refinement; in-app sweep panel with "open this scenario". | S1; the app editor (P3) | Golden SVGs for each plot type from a fixed results file; the HTML report opens offline with no network requests; clicking a failing point opens the live simulator with that run's values. |
 | **S3** Monte Carlo and worst case | P5 (replaces "Monte Carlo runs over part tolerances") | Distributions, Monte Carlo and combined modes, yield with confidence interval and early stop, worst-case sensitivity search. | S1, S2 | Monte Carlo of a 1 % resistor divider matches the analytic σ within 5 % at 10,000 runs; the same seed gives identical samples on Windows and Linux; worst case bounds every Monte Carlo sample. |
 | **S4** Firmware, stimulus and fault sweeps | P5 (with "Fault injection") | Firmware inputs and images as variables; stimulus and fault variables (`FaultKind`, bus faults, interconnect values). | S1; B-series and W-series items; P5 fault injection | A sweep over UART RX scripts and supply voltage on the esp-hal firmware records the brown-out threshold where the banner stops appearing; a stuck-SDA fault fails the I2C read check. |
 | **S5** GPU batch accelerator | P5 (the existing GPU item) | `wgpu` batched solves for same-structure DC and transient runs behind a feature flag. | S1 | Results match the CPU runner within the solver tolerance on the S1 fixture; falls back to CPU without an adapter. |
 | **AI1** MCP server, read-only | P3 | `slabvolt mcp` over stdio and loopback HTTP; circuit, readings, BOM and cached availability tools and resources; audit log; token for HTTP. | I1; E4; A1 | An MCP client lists tools, reads the dimmer circuit and BOM, and runs `circuit.simulate_op` on a variant without changing the project; write tools are absent; every call appears in the audit log; HTTP without the token is refused. |
-| **AI2** BOM tools and proposals | P3 | `bom.check`, `parts.refresh`, `parts.alternates` through the `of-suppliers` planner and budgets; `bom.propose_edit` with in-app confirm and the headless `proposals/` folder; per-session lookup cap. | AI1; A2 | A model-driven refresh stays within the session cap; a proposed price for R1 appears as a pending change and is applied only after confirmation; a proposal never replaces an existing hand entry; a sentinel supplier key never appears in tool results or logs. |
+| **AI2** BOM tools and proposals | P3 | `bom.check`, `parts.refresh`, `parts.alternates` through the `slabvolt-suppliers` planner and budgets; `bom.propose_edit` with in-app confirm and the headless `proposals/` folder; per-session lookup cap. | AI1; A2 | A model-driven refresh stays within the session cap; a proposed price for R1 appears as a pending change and is applied only after confirmation; a proposal never replaces an existing hand entry; a sentinel supplier key never appears in tool results or logs. |
 | **AI3** Sweep tools | P4 | `sweep.validate/propose/run/status/results`, run caps, chart files as resources. | AI1; S1, S2 | A model writes a sweep file for "supply range where the LED current is 5 to 15 mA", runs it within the cap and returns the threshold values that match the CLI report. |
 | **D1** Datasheet sweep | P3 | Datasheet metadata in `availability/`, provider-returned URLs, local PDF cache with hashes, revision detection, `slabvolt parts datasheets refresh`; fill in `datasheet` for the 9 library parts that lack it. | A1; A2 for provider URLs | Every library part has a datasheet entry with URL, hash and `fetched_at`; a changed fixture PDF is detected as a new revision; no PDF is tracked by Git (CI check). |
 | **D2** Limits table | P4 | `[[limit]]` schema, validator, reviewed limits for the library parts; stress service and sweep rating checks read it. | D1; E6 (#50); V1 | The LEDs', NPN's, AMS1117's and ESP32-C3's limits are reviewed with page references; an unreviewed limit does not fail a check unless enabled. |
@@ -447,6 +447,6 @@ Decided (23 November 2026, Stefan):
 - Monte Carlo distributions (former open question 3). As true to life as possible: per-part-kind defaults based on real manufacturing (binned tight-tolerance parts with a centre gap or bimodal shape, truncated normal for screened parts), manufacturer- or datasheet-published distributions when available, sources recorded and no invented numbers; uniform within tolerance as the conservative fallback, marked as assumed; configurable per part and per sweep (section 5c).
 - First MCP client to document (former open question 4). VS Code's agent mode.
 - In-app connector (former open question 5). MCP only for now; no in-app model connector (section 7c).
-- Limits review (former open question 6). Stefan's PR review is enough to mark a limit `reviewed`. A future option is user or community review of limits, where users confirm or flag a value with a datasheet page reference.
+- Limits review (former open question 6). The user's PR review is enough to mark a limit `reviewed`. A future option is user or community review of limits, where users confirm or flag a value with a datasheet page reference.
 
 Open questions: none at present.

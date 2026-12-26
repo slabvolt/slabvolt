@@ -79,11 +79,11 @@ Desktop preferences live in `config.toml` in the platform config directory (`%AP
 | ESP32-C3 SoC | Working | GPIO and IO MUX, UART0, SYSTIMER, timer groups and watchdogs, interrupt matrix, SPI flash with cache MMU, SAR ADC, LEDC PWM, I2C0 controller; boots from ELF, flash image or the real ROM |
 | Firmware demos | Partly | Blink, button (polled and interrupt), pot dimmer and LED fade run from unmodified esp-hal builds; ESP-IDF blink runs; the other Arduino-ESP32 and ESP-IDF builds are still to do (#60) |
 | Circuit files | Working | `*.circuit.toml` with line and column errors, canonical save, firmware hashes ([RFC 0003](rfcs/0003-circuit-file.md)) |
-| Instruments | Partly | Voltmeter, ammeter, scope, logic analyser with UART decode, UART console, bench supply face; some follow-ups open (#49) |
-| Desktop app | Partly | Nine bundled demos, opening any circuit file (**Open circuit...**), log console with time travel, current-flow view, classic and optional themes; no schematic editor yet |
+| Instruments | Partly | Voltmeter with resistance mode, ammeter, scope, logic analyser with UART decode, UART console, bench supply face; ohms mode, mid-run meter re-elaboration and 10 ns digital capture landed in #185, which closed #49; only soft-front-panel hosting remains |
+| Desktop app | Partly | Nine bundled demos, opening any circuit file (**Open circuit...**), log console with time travel, current-flow view, classic and optional themes; the schematic editor is in the app (New, Save, Save As, parts palette, wiring, Inspector, live simulation and the Checks panel); starter parts (Editor E6) and onboarding (Editor E7) are pending |
 | BOM | Working | From any circuit file, CSV with MPN, supplier link and ZAR cost, plus a build checklist (CLI and desktop) |
-| Parts library | Working | Self-contained component packs under `parts/`, checked by `validate-parts`; more parts welcome |
-| Buses | Partly | First I2C slice: transaction-level router and pin-level controller and target models; SPI and CAN are planned |
+| Parts library | Working | 56 self-contained component packs under `parts/`, checked by `validate-parts` (with `--run` for pack `[[test]]` benches); more parts welcome |
+| Buses | Partly | I2C master and slave, SPI, UART1, and I2C, SPI and UART logic-analyser decoders with VCD and sigrok `.sr` export landed in #186 and #187; #187 leaves some limits (GPSPI2 pins on IO MUX function 2, a fixed 1 MHz pin-level SPI clock, SD card and ST7735 slaves fixed at mode 0); RMT, DAC and CAN are still planned |
 | Classic ESP32 and S3, Xtensa | Planned | Through a separate QEMU process first (never linked), then an own Xtensa core (P4) |
 | Web app (WASM) | Planned | `slabvolt-web` is a stub today (P4) |
 | Editor integration, GDB | Planned | Control API, virtual serial port and GDB stub (P3b), VS Code and Arduino IDE (P4) |
@@ -180,7 +180,7 @@ P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the 
 | P1 Analog core | Done | DC, AC and transient within 1 % of ngspice | n/a |
 | P2 ESP32-C3 MVP | Closing out | Boot, GPIO, ADC, PWM, UART, live demos, BOM; Arduino and ESP-IDF demos (#60) remain | 0.1 |
 | P3 Editor | In progress | Schematic editor (place, wire, set values, save and load, run, readings, checks, BOM), engine E4 to E6, compatibility checks, examples | 0.2 |
-| P3b Breadth | Planned | I2C and SPI, classic ESP32, breadboard view and editor, firmware-part placement, examples and sharing, part creator, KiCad export | 0.3 |
+| P3b Breadth | Planned | I2C and SPI (landed in #186 and #187), classic ESP32, breadboard view and editor, firmware-part placement, examples and sharing, part creator, KiCad export | 0.3 |
 | P4 Own Xtensa core and web | Planned | Own Xtensa core, web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
 | P5 Realism | Planned | Monte Carlo, thermal model, fault injection, IBIS, switch-mode converters | 0.4 |
 | P6 1.0 | Planned | Stable API, ESP32-S3 and ESP32-C6, standalone part creator | 1.0 |

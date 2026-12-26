@@ -153,6 +153,6 @@ Closing #60 does not implement I6. I6 later benefits from the same partition/boo
 
 ## 11. Out of scope reminders
 
-- Do not edit [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) unless Stefan asks; this note and the roadmap are enough.
+- Do not edit [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) unless the user asks; this note and the roadmap are enough.
 - Do not commit ROM, bootloader, ESP-IDF trees, or Arduino packages.
 - Do not weaken AGPL-compatible dependency rules to make CI easier.

@@ -1,6 +1,6 @@
 # Schematic editor (P3 / 0.2)
 
-Status: proposed (design only, no code). Nothing in this document is implemented yet; section 1 lists what exists today. Phases M0 and E1 to E7 are planned in P3 / 0.2 (section 9).
+Status: M0 (this document, #174) and Editor E1 to E5 are on `main` (#175, #176, #178, #179 and #180): the editable document with New, Save and Save As, the parts palette and placement, click-to-wire with waypoints and net labels, the properties Inspector, and live re-simulation with the Checks panel. Editor E6 (starter parts, PR #223) and Editor E7 (onboarding) are not on `main` yet. Phases M0 and E1 to E7 are planned in P3 / 0.2 (section 9).
 Date: 2026-12-23.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9 (user interface and instruments), §13.1 (licensing); [`ROADMAP.md`](../ROADMAP.md) (P3 Editor 0.2); [`wire-routing.md`](wire-routing.md) (orthogonal router, hops, rip-up, waypoints, re-edit); [`component-packs.md`](component-packs.md) (format-1 packs and data-only `[symbol]`); [`compatibility-checks.md`](compatibility-checks.md) (cited ratings and first-slice ERC); [`model-and-waveform-interop.md`](model-and-waveform-interop.md) §3.1 (always-on simulation); [`UX-Research/Screens/schematic-editor-canvas.md`](../UX-Research/Screens/schematic-editor-canvas.md) (pointer gestures); [`rfcs/0003-circuit-file.md`](../../rfcs/0003-circuit-file.md) (`*.circuit.toml` format 1).
 

@@ -4,7 +4,7 @@ Status: proposed (design only, no code). Phase L0 is this document (P2); L1 and 
 Date: 2026-11-23.
 Related: [`wire-routing.md`](wire-routing.md) (the orthogonal router, hops, rip-up; its open items: 45° mode, waypoints, re-edit); [`engine-components.md`](engine-components.md) §3g (`[symbol]`, pin kinds) and §3h (circuit files with `at` positions); [`schematic-themes.md`](schematic-themes.md) (net-class colours); [`buses.md`](buses.md) (bus nets); [`component-stress-states.md`](component-stress-states.md); UX decision d1 ([`UX-Research/decisions/schematic-canvas.md`](../UX-Research/decisions/schematic-canvas.md)); [`ecosystem-integrations.md`](ecosystem-integrations.md) §2.13 (tscircuit is a study input only; no code is copied).
 
-Stefan asked for schematic layouts that reduce wire crossings as much as possible while following layout best practice. The router already draws good wires between fixed parts; what decides how many crossings a schematic has is mostly **where the parts are**. This plan adds automatic placement (whole schematic, a selection, or incremental with pinned parts), measured by clear metrics, feeding the existing router unchanged.
+The user asked for schematic layouts that reduce wire crossings as much as possible while following layout best practice. The router already draws good wires between fixed parts; what decides how many crossings a schematic has is mostly **where the parts are**. This plan adds automatic placement (whole schematic, a selection, or incremental with pinned parts), measured by clear metrics, feeding the existing router unchanged.
 
 ## 1. Current state
 

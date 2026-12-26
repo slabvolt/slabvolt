@@ -202,7 +202,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** `slabvolt parts refresh` and the in-app "Check availability" already planned (A2, A3, A4): staleness badges, EOL and out-of-stock warnings, never blocking simulation. Snapshot prices in `part.toml` stay lowest-priority, as A1 already says.
 
-**Technical integration.** Host-only `of-suppliers` as designed; user keys in the keychain; `fetched_at` and `Money` in millionths; cache TTLs; no prices in git. Hook A4. Findchips is **not** implemented until access, rate limits and terms are written down in §4a the same way Nexar already is.
+**Technical integration.** Host-only `slabvolt-suppliers` as designed; user keys in the keychain; `fetched_at` and `Money` in millionths; cache TTLs; no prices in git. Hook A4. Findchips is **not** implemented until access, rate limits and terms are written down in §4a the same way Nexar already is.
 
 **Phase / milestone.** P4 A4 for Nexar (already on the roadmap). Findchips only after that review, same phase or later.
 
@@ -220,7 +220,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** `slabvolt bom check --inventory <file>` (and later an in-app import): a column or badge per line, plus a shortfall list. Inventory data never leaves the machine unless the user exports it themselves. Simulation does not depend on it.
 
-**Technical integration.** A new import in `slabvolt-bom` / `of-suppliers` (file-based first: CSV or the project's documented export). Optional later: a local HTTP API the user enables, with a base URL and token in the keychain, never in the project pack ([`examples-and-sharing.md`](examples-and-sharing.md) already forbids packing secrets). Match on manufacturer + MPN, then SKU.
+**Technical integration.** A new import in `slabvolt-bom` / `slabvolt-suppliers` (file-based first: CSV or the project's documented export). Optional later: a local HTTP API the user enables, with a base URL and token in the keychain, never in the project pack ([`examples-and-sharing.md`](examples-and-sharing.md) already forbids packing secrets). Match on manufacturer + MPN, then SKU.
 
 **Phase / milestone.** P4, after A1 (the offer model and offline check).
 
