@@ -36,6 +36,15 @@ TLC555 on the 3.3 V rail would avoid the divider, but there is no part model
 for it yet. The file has a scope on the clock and the timing capacitor, a
 logic analyser on GPIO4 and TX (GPIO21) and a UART console on TX.
 
+The five 0.2 schematic editor starter examples live in `examples/` (Editor E7,
+[#170](https://github.com/slabvolt/slabvolt/issues/170)): `led-resistor`,
+`zener-regulator`, `npn-led-switch`, `lm358-amplifier`, and `hc08-and-gate`.
+They use analog and logic parts from `parts/` (no microcontroller firmware),
+open from the desktop **Examples** menu or welcome panel as read-only views
+that fork into an unsaved copy on first edit, and pass `slabvolt circuit check`,
+`slabvolt circuit fmt --check`, ERC checks, and headless `slabvolt run` smoke
+tests.
+
 The desktop's header and scope follow the probe named `LED current` (or
 `Load current`). It names the load from what the probe measures: the LED or
 motor itself, or the one in series with a probed resistor, so a motor board

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 340" width="840" height="340" role="img" aria-labelledby="first-schematic-wired-title first-schematic-wired-desc">
+  <title id="first-schematic-wired-title">Figure 2: Wired schematic and Inspector</title>
+  <desc id="first-schematic-wired-desc">Orthogonal pin-to-pin wiring for vcc, led_a, and gnd alongside the Inspector with R1 selected at 330 ohm.</desc>
+  <rect width="840" height="340" fill="#060608"/>
+
+  <!-- Left panel: Wired schematic -->
+  <rect x="20" y="20" width="540" height="300" rx="2" fill="#060608" stroke="#4e4e54" stroke-width="1"/>
+  <path d="M20 28 V20 H28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M552 20 H560 V28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M20 312 V320 H28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M552 320 H560 V312" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <text x="36" y="46" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1">WIRED SCHEMATIC</text>
+  <line x1="20" y1="58" x2="560" y2="58" stroke="#26262a" stroke-width="1"/>
+
+  <!-- Wires (drawn before boxes) -->
+  <!-- vcc: V1.+ (168,152) -> (268,152) -> (268,112) -->
+  <path d="M168 152 H268 V112" fill="none" stroke="#19f0ff" stroke-width="2"/>
+  <!-- led_a: R1.2 (268,184) -> (268,200) -> (380,200) -->
+  <path d="M268 184 V200 H380" fill="none" stroke="#f2f2f5" stroke-width="2"/>
+  <!-- gnd: V1.- (168,192) -> (216,192) -> (216,256) -> (488,256) -> (488,200) -> D1.K (424,200) -->
+  <path d="M168 192 H216 V256 H488 V200 H424" fill="none" stroke="#a8a8b3" stroke-width="2"/>
+  <line x1="488" y1="256" x2="488" y2="272" stroke="#a8a8b3" stroke-width="2"/>
+  <circle cx="488" cy="256" r="3.5" fill="#f2f2f5"/>
+
+  <!-- Net labels on opaque masks -->
+  <rect x="192" y="130" width="40" height="16" fill="#060608"/>
+  <text x="196" y="142" fill="#19f0ff" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700">vcc</text>
+
+  <rect x="296" y="178" width="48" height="16" fill="#060608"/>
+  <text x="300" y="190" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">led_a</text>
+
+  <rect x="316" y="234" width="36" height="16" fill="#060608"/>
+  <text x="320" y="246" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">gnd</text>
+
+  <!-- V1 -->
+  <rect x="52" y="132" width="116" height="80" rx="2" fill="#0d0d11" stroke="#787882" stroke-width="1.5"/>
+  <text x="64" y="156" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">V1</text>
+  <text x="64" y="174" fill="#19f0ff" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">5.00 V PSU</text>
+  <text x="148" y="156" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">+</text>
+  <text x="148" y="196" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">-</text>
+
+  <!-- R1 (selected) -->
+  <rect x="250" y="112" width="36" height="72" rx="2" fill="#0d0d11" stroke="#ff5a14" stroke-width="2"/>
+  <text x="294" y="142" fill="#ff5a14" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">R1</text>
+  <text x="294" y="160" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">330 Ω</text>
+
+  <!-- D1 -->
+  <rect x="380" y="178" width="44" height="44" rx="2" fill="#0d0d11" stroke="#787882" stroke-width="1.5"/>
+  <polygon points="392,188 392,212 410,200" fill="none" stroke="#f2f2f5" stroke-width="1.5"/>
+  <line x1="410" y1="188" x2="410" y2="212" stroke="#f2f2f5" stroke-width="1.5"/>
+  <text x="380" y="168" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">D1</text>
+  <text x="404" y="168" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">LED RED</text>
+
+  <!-- GND1 -->
+  <line x1="472" y1="272" x2="504" y2="272" stroke="#f2f2f5" stroke-width="1.5"/>
+  <line x1="478" y1="278" x2="498" y2="278" stroke="#f2f2f5" stroke-width="1.5"/>
+  <line x1="484" y1="284" x2="492" y2="284" stroke="#f2f2f5" stroke-width="1.5"/>
+  <text x="470" y="302" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">GND1</text>
+
+  <!-- Right panel: Inspector -->
+  <rect x="580" y="20" width="240" height="300" rx="2" fill="#0d0d11" stroke="#4e4e54" stroke-width="1"/>
+  <path d="M580 28 V20 H588" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M812 20 H820 V28" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M580 312 V320 H588" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M812 320 H820 V312" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <text x="596" y="46" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1">INSPECTOR</text>
+  <line x1="580" y1="58" x2="820" y2="58" stroke="#26262a" stroke-width="1"/>
+
+  <text x="596" y="84" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">REFERENCE</text>
+  <rect x="596" y="92" width="208" height="28" rx="2" fill="#060608" stroke="#4e4e54" stroke-width="1"/>
+  <text x="606" y="110" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">R1</text>
+
+  <text x="596" y="142" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">RESISTANCE</text>
+  <rect x="596" y="150" width="208" height="28" rx="2" fill="#060608" stroke="#ff5a14" stroke-width="1.5"/>
+  <text x="606" y="168" fill="#ffe61e" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">330 Ω</text>
+
+  <text x="596" y="202" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" letter-spacing="1">STOCK VARIANT</text>
+  <rect x="596" y="210" width="208" height="28" rx="2" fill="#060608" stroke="#4e4e54" stroke-width="1"/>
+  <text x="606" y="228" fill="#f2f2f5" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">0603 · 330 Ω · 1 %</text>
+
+  <line x1="596" y1="256" x2="804" y2="256" stroke="#26262a" stroke-width="1"/>
+  <text x="596" y="278" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">EDITS RE-SOLVE AFTER 150 MS</text>
+  <text x="596" y="296" fill="#a8a8b3" font-family="'JetBrains Mono NL', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">ENTER COMMITS IMMEDIATELY</text>
+</svg>

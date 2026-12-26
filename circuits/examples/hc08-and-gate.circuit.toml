@@ -1,0 +1,148 @@
+format = 1
+
+[circuit]
+name = "74HC08 AND gate logic indicator"
+ground = "gnd"
+description = "Gate 1 of an SN74HC08N quadruple 2-input AND IC runs from 5 V with both inputs pulled high through 10 kohm resistors (R1, R2), driving a blue 0603 LED through R3 (470 ohm). Unused CMOS inputs are tied to ground and unused outputs are marked no-connect."
+
+[sim]
+max_step = 1e-4
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+at = [36, 96]
+params = { current_limit = 0.5, on = true, series_r = 0.01, volts = 5 }
+
+[component.schematic]
+body = [0, 0, 76, 52]
+pins = [
+  { pin = "+", at = [76, 12], dir = "E" },
+  { pin = "-", at = [76, 40], dir = "E" },
+]
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+at = [156, 48]
+params = { resistance = 10000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+at = [204, 48]
+params = { resistance = 10000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "U1"
+part = "ti.sn74hc08n"
+at = [268, 56]
+nc = ["2Y", "3Y", "4Y"]
+
+[component.schematic]
+body = [0, 0, 104, 176]
+pins = [
+  { pin = "VCC", at = [52, 0], dir = "N" },
+  { pin = "1A", at = [0, 40], dir = "W" },
+  { pin = "1B", at = [0, 68], dir = "W" },
+  { pin = "2A", at = [0, 100], dir = "W" },
+  { pin = "2B", at = [0, 120], dir = "W" },
+  { pin = "3A", at = [0, 140], dir = "W" },
+  { pin = "3B", at = [0, 160], dir = "W" },
+  { pin = "1Y", at = [104, 56], dir = "E" },
+  { pin = "4A", at = [104, 120], dir = "E" },
+  { pin = "4B", at = [104, 148], dir = "E" },
+  { pin = "GND", at = [52, 176], dir = "S" },
+]
+
+[[component]]
+ref = "R3"
+part = "generic.resistor"
+at = [428, 88]
+params = { resistance = 470 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "D1"
+part = "generic.led-blue-0603"
+at = [428, 168]
+
+[component.schematic]
+body = [0, 0, 24, 24]
+pins = [
+  { pin = "A", at = [12, 0], dir = "N" },
+  { pin = "K", at = [12, 24], dir = "S" },
+]
+
+[[symbol]]
+ref = "GND1"
+kind = "ground"
+at = [320, 268]
+body = [0, 0, 24, 12]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+]
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["V1.+", "R1.1", "R2.1", "U1.VCC"]
+
+[[net]]
+name = "in_a"
+kind = "signal"
+pins = ["R1.2", "U1.1A"]
+
+[[net]]
+name = "in_b"
+kind = "signal"
+pins = ["R2.2", "U1.1B"]
+
+[[net]]
+name = "out_y"
+kind = "signal"
+pins = ["U1.1Y", "R3.1"]
+
+[[net]]
+name = "led_a"
+kind = "signal"
+pins = ["R3.2", "D1.A"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "U1.2A", "U1.2B", "U1.3A", "U1.3B", "U1.4A", "U1.4B", "D1.K", "GND1.1"]
+
+[[probe]]
+name = "LED current"
+signal = "i(R3)"
+
+[[probe]]
+name = "Gate output"
+signal = "v(out_y)"
+
+[[instrument]]
+ref = "XMM1"
+kind = "multimeter"
+mode = "dc_v"
+probes = ["Gate output"]
