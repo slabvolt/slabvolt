@@ -8,8 +8,10 @@
 pub mod canvas;
 pub mod checks;
 pub mod doc;
+pub mod examples;
 pub mod inspector;
 pub mod live_sim;
+pub mod onboarding;
 pub mod palette;
 pub mod synth;
 #[cfg(feature = "gui")]
@@ -41,3 +43,6 @@ pub use wire::{
     hit_test_wire_segment, label_preview_hint, pin_world_pos, place_label_at, route_document, segment_drag_waypoints,
     wire_click, wire_preview_polyline,
 };
+
+pub use examples::{EXAMPLES, ExampleDifficulty, ExampleEntry, example};
+pub use onboarding::{OnboardingAction, OnboardingState, QUICK_START_STEPS, QuickStartStep};
