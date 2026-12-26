@@ -77,6 +77,7 @@ pub fn measure_resistance(
             firmware: None,
             nc: Vec::new(),
             at: None,
+            rot: 0,
             seed: None,
             schematic: None,
         });

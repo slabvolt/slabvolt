@@ -8,6 +8,10 @@ Add a line under **Unreleased** in every pull request with a user-visible change
 
 Nothing has been released yet. Everything below is on `main` and will ship in 0.1.
 
+### Added
+
+- **Electromechanical parts — relay and PWM servo (#161):** added mixed-signal `rust:relay` (`slabvolt_components::Relay`, inductive R+L coil with real flyback kick, symmetric pull-in/drop-out current hysteresis, operate/release mechanical delays, and SPST/SPDT contact switching) and `rust:servo` (`slabvolt_components::Servo`, 50 Hz PWM pulse-width decoding, load-derated angular slew dynamics, stall detection, UVLO, signal timeout, and idle/moving/stall supply current draw), plus official packs `omron.g5le-1-5vdc`, `towerpro.sg90`, and `emax.es9051` and an inductive flyback test for `mabuchi.fa-130ra-2270`.
+
 ### Fixed
 
 - **Gui tests wait on simulated time, not a wall clock:** `pinned_view_freezes_serial_output` failed on a slow CI runner after TR-BDF2 became the default, because it capped the wait at 300 s of wall time even while the clock demo was still advancing. The test now fails only if simulated time stops advancing for 60 s, and still requires UART to grow within 0.5 s of sim time.

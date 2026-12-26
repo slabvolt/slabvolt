@@ -174,3 +174,44 @@ fn spice_export_is_the_linear_motor() {
     let deck = to_spice(&lib, &full).unwrap();
     assert!(deck.contains("Bm1_vb") && deck.contains("Bm1_tc"), "{deck}");
 }
+
+#[test]
+fn inductive_flyback_on_turn_off() {
+    // Drive M1 (locked rotor so current reaches stall ~2.2 A) through a
+    // low-side switch that opens at t = 3 ms. Without a flyback diode,
+    // L·di/dt drives v(n) far above 1.5 V; with a 1N4148 across the motor,
+    // v(n) is clamped near 1.5 V + Vf.
+    let lib = common::library();
+    let run_peak = |extra: &str| -> f64 {
+        let m = Placement::new("M1", FA130, &[("+", "vcc"), ("-", "sw")]).with("j_load", 1e6);
+        let board = Board {
+            placements: vec![m],
+            ..Board::default()
+        };
+        let mut b = build(&lib, &board).unwrap();
+        let src = format!(
+            "bench\n             V1 vcc 0 DC 1.5\n             Vctrl ctrl 0 PULSE(5 0 3m 1u 1u 5m 10m)\n             .model swmod SW(Vt=2.5 Vh=0.1 Ron=0.05 Roff=100)\n             S1 sw 0 ctrl 0 swmod\n             {extra}\n             .end\n"
+        );
+        let deck = slabvolt_netlist::spice::parse_str(&src).unwrap();
+        add_deck(&mut b.circuit, &deck, &BuildEnv::default(), &mut Vec::new()).unwrap();
+        let req = analysis::TranRequest {
+            tstep: 1e-6,
+            tstop: 3.1e-3,
+            tmax: 2e-6,
+            ..Default::default()
+        };
+        let w = analysis::transient(&mut b.circuit, &Options::default(), &req).unwrap();
+        w.signal("v(sw)").unwrap().iter().copied().fold(0.0f64, f64::max)
+    };
+
+    let unclamped = run_peak("");
+    let clamped = run_peak(".model dclamp D(Is=2.52e-9 N=1.752 Rs=0.568)\nDfly sw vcc dclamp");
+    assert!(
+        unclamped > 15.0,
+        "expected large inductive kick (>10x 1.5 V supply), got {unclamped} V"
+    );
+    assert!(
+        clamped > 1.8 && clamped < 4.5,
+        "expected flyback diode to clamp kick, got {clamped} V"
+    );
+}
