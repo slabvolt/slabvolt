@@ -153,8 +153,8 @@ pub struct SlabvoltDemo {
     last_observed_doc_rev: u64,
     /// Whether the previous frame had an active drag or focused text edit.
     was_debouncing_input: bool,
-    /// Cached ERC findings keyed by `(doc.revision, supply_centivolts)`.
-    erc_cache: (u64, i64, Vec<crate::editor::CheckFinding>),
+    /// Cached ERC findings keyed by `(doc.revision, supply_centivolts, op_fingerprint)`.
+    erc_cache: (u64, i64, u64, Vec<crate::editor::CheckFinding>),
     /// One-shot DC operating point requested while paused.
     pending_dc_op: bool,
 }
@@ -265,7 +265,7 @@ impl SlabvoltDemo {
             live_sim: crate::editor::LiveSimScheduler::new(0),
             last_observed_doc_rev: 0,
             was_debouncing_input: false,
-            erc_cache: (u64::MAX, i64::MIN, Vec::new()),
+            erc_cache: (u64::MAX, i64::MIN, u64::MAX, Vec::new()),
             pending_dc_op: false,
         };
         demo.log_loaded();
@@ -1260,18 +1260,33 @@ impl SlabvoltDemo {
         self.live_sim.reset(self.doc.revision);
         self.last_observed_doc_rev = self.doc.revision;
         self.was_debouncing_input = false;
-        self.erc_cache = (u64::MAX, i64::MIN, Vec::new());
+        self.erc_cache = (u64::MAX, i64::MIN, u64::MAX, Vec::new());
         self.pending_dc_op = false;
     }
 
-    fn refresh_erc(&mut self) {
+    fn refresh_erc(&mut self, circuit: &crate::live::CircuitState) {
+        use std::hash::{Hash, Hasher};
         let supply_cv = (self.supply.volts * 100.0).round() as i64;
-        if self.erc_cache.0 == self.doc.revision && self.erc_cache.1 == supply_cv {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for (n, v) in &circuit.nodes {
+            n.hash(&mut hasher);
+            ((*v * 100.0).round() as i64).hash(&mut hasher);
+        }
+        for (r, cs) in &circuit.pin_currents {
+            r.hash(&mut hasher);
+            for c in cs {
+                ((*c * 1e4).round() as i64).hash(&mut hasher);
+            }
+        }
+        let op_fp = hasher.finish();
+        if self.erc_cache.0 == self.doc.revision && self.erc_cache.1 == supply_cv && self.erc_cache.2 == op_fp {
             return;
         }
         let override_v = self.supply.on.then_some(self.supply.volts);
-        let findings = crate::editor::run_checks(&self.doc.file, override_v);
-        self.erc_cache = (self.doc.revision, supply_cv, findings);
+        let op = (!circuit.nodes.is_empty() || !circuit.pin_currents.is_empty())
+            .then(|| crate::editor::OperatingPoint::from_slices(&circuit.nodes, &circuit.pin_currents));
+        let findings = crate::editor::run_checks_with_op(&self.doc.file, override_v, op.as_ref());
+        self.erc_cache = (self.doc.revision, supply_cv, op_fp, findings);
     }
 
     fn sync_live_editor(&mut self, ctx: &egui::Context, snap: &Snapshot) {
@@ -1349,7 +1364,7 @@ impl SlabvoltDemo {
                 .show(ui, |ui| crate::editor::ui::show_palette(ui, &mut self.editor));
         }
         if self.is_editor_active() {
-            self.refresh_erc();
+            self.refresh_erc(&view_snap.circuit);
             let sim_status = self
                 .live_sim
                 .status(snap.playing, snap.error.as_deref(), &snap.sim_mode);
@@ -1373,7 +1388,7 @@ impl SlabvoltDemo {
                                 ui,
                                 &mut self.doc,
                                 &mut self.editor,
-                                &self.erc_cache.2,
+                                &self.erc_cache.3,
                                 &sim_status,
                                 &mut self.pending_dc_op,
                             );
@@ -1470,7 +1485,7 @@ impl SlabvoltDemo {
                             &mut self.doc,
                             &mut self.editor,
                             view_snap.supply_status,
-                            &self.erc_cache.2,
+                            &self.erc_cache.3,
                             wires.as_ref(),
                             &mut self.editor_error,
                         );
@@ -1607,7 +1622,7 @@ impl SlabvoltDemo {
                     .id_salt(("dash-right", self.kind.label()))
                     .show(ui, |ui| {
                         if self.is_editor_active() {
-                            self.refresh_erc();
+                            self.refresh_erc(&view_snap.circuit);
                             let sim_status = self
                                 .live_sim
                                 .status(snap.playing, snap.error.as_deref(), &snap.sim_mode);
@@ -1622,7 +1637,7 @@ impl SlabvoltDemo {
                                 ui,
                                 &mut self.doc,
                                 &mut self.editor,
-                                &self.erc_cache.2,
+                                &self.erc_cache.3,
                                 &sim_status,
                                 &mut self.pending_dc_op,
                             );
@@ -1700,7 +1715,7 @@ impl SlabvoltDemo {
                                     &mut self.doc,
                                     &mut self.editor,
                                     view_snap.supply_status,
-                                    &self.erc_cache.2,
+                                    &self.erc_cache.3,
                                     wires.as_ref(),
                                     &mut self.editor_error,
                                 );

@@ -20,7 +20,10 @@ pub use canvas::{
     CanvasTool, EditorState, delete_selected, duplicate_selected, hit_test_box, hit_test_box_filtered, hit_test_ref,
     hit_test_ref_filtered, item_world_bounds, rotate_selected,
 };
-pub use checks::{CheckFinding, CheckSeverity, format_solver_error, run_checks, run_checks_with_parts};
+pub use checks::{
+    CheckFinding, CheckSeverity, OperatingPoint, format_solver_error, run_checks, run_checks_with_op,
+    run_checks_with_parts,
+};
 pub use doc::{
     CircuitDocument, DEFAULT_HISTORY_LIMIT, DocError, EditCommand, GRID, History, HistoryEntry, MergeKey, PinRef,
     Selection, snap, snap_pt,

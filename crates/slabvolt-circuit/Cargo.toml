@@ -35,7 +35,9 @@ default = []
 # Checks against the parts library and firmware hashes through a `Resolver`,
 # the circuit-file -> `slabvolt_engine` builder and the in-memory resolver.
 # Also resolves `[[probe]]` and `[[instrument]]` signals (`library::check_signals`).
-engine = ["dep:slabvolt-parts", "dep:slabvolt-firmware", "dep:slabvolt-core", "dep:slabvolt-component-api", "dep:slabvolt-engine", "dep:slabvolt-instruments"]
+# Headless Electrical Rule Checks (ERC) shared by desktop UI and CLI.
+erc = ["dep:slabvolt-parts"]
+engine = ["erc", "dep:slabvolt-firmware", "dep:slabvolt-core", "dep:slabvolt-component-api", "dep:slabvolt-engine", "dep:slabvolt-instruments"]
 # Host file system: `FsResolver`, file loading, the parts-directory loader and
 # the fetched-ROM lookup. Not for wasm32.
 fs = ["engine"]

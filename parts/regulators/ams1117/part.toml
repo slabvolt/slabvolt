@@ -61,3 +61,11 @@ class = "box"
 title = ""
 body = [0.0, 0.0, 80.0, 40.0]
 # A box takes its pins (and their labels) from the placement.
+
+[interface.decoupling]
+pin = "VOUT"
+min_capacitance = { value = 22e-6, unit = "F", source = { document = "Advanced Monolithic Systems DS1117", clause = "Application Hints (Stability)" } }
+note = "AMS1117 requires an output capacitor (22 uF tantalum or equivalent ESR) for loop stability."
+
+[interface.limits]
+i_out_max = { value = 1.0, unit = "A", source = { document = "Advanced Monolithic Systems DS1117", clause = "Features / Electrical Characteristics" } }

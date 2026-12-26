@@ -243,3 +243,56 @@ fn check_merges_parts_folders_and_refuses_a_repeated_id() {
         text(&o)
     );
 }
+
+#[test]
+fn check_reports_erc_warnings_and_fails_on_erc_errors() {
+    let d = temp_dir("erc-findings");
+
+    // LED without resistor -> warning only (exit 0)
+    let warn_file = d.join("led_warn.circuit.toml");
+    std::fs::write(
+        &warn_file,
+        "format = 1\n[circuit]\nname = \"LED warn\"\nground = \"gnd\"\n\
+[[component]]\nref = \"V1\"\npart = \"bench.psu\"\nparams = { volts = 3.3 }\n\
+[[component]]\nref = \"D1\"\npart = \"generic.led-red-0603\"\n\
+[[net]]\nname = \"vcc\"\nkind = \"power\"\npins = [\"V1.+\", \"D1.A\"]\n\
+[[net]]\nname = \"gnd\"\nkind = \"ground\"\npins = [\"V1.-\", \"D1.K\"]\n",
+    )
+    .unwrap();
+    let out = circuit(&["check"], &[&warn_file]);
+    assert!(out.status.success(), "warnings must not fail exit code: {}", text(&out));
+    let all = text(&out);
+    assert!(all.contains("erc.led_no_resistor"), "{all}");
+    assert!(all.contains("D1"), "{all}");
+
+    // 5V rail driving ESP32-C3 GPIO -> ERC error (exit 1) with citation
+    let err_file = d.join("gpio_err.circuit.toml");
+    std::fs::write(
+        &err_file,
+        "format = 1\n[circuit]\nname = \"GPIO overvoltage\"\nground = \"gnd\"\n\
+[[component]]\nref = \"V3\"\npart = \"bench.psu\"\nparams = { volts = 3.3 }\n\
+[[component]]\nref = \"V5\"\npart = \"bench.psu\"\nparams = { volts = 5.0 }\n\
+[[component]]\nref = \"U1\"\npart = \"espressif.esp32-c3\"\n\
+[[net]]\nname = \"v3v3\"\nkind = \"power\"\npins = [\"V3.+\", \"U1.3V3\"]\n\
+[[net]]\nname = \"v5\"\nkind = \"power\"\npins = [\"V5.+\", \"U1.GPIO4\"]\n\
+[[net]]\nname = \"gnd\"\nkind = \"ground\"\npins = [\"V3.-\", \"V5.-\", \"U1.GND\"]\n",
+    )
+    .unwrap();
+    let out = circuit(&["check"], &[&err_file]);
+    assert_eq!(out.status.code(), Some(1), "ERC error must exit 1: {}", text(&out));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("erc.gpio_overvoltage"), "{err}");
+    assert!(err.contains("U1.GPIO4"), "{err}");
+    assert!(err.contains("ESP32-C3"), "{err}");
+
+    // --json form for CI
+    let json_out = circuit(&["check", "--json"], &[&err_file]);
+    assert_eq!(json_out.status.code(), Some(1), "{}", text(&json_out));
+    let stdout = String::from_utf8_lossy(&json_out.stdout);
+    assert!(stdout.trim_start().starts_with('['), "{stdout}");
+    assert!(stdout.contains("\"id\": \"erc.gpio_overvoltage\""), "{stdout}");
+    assert!(stdout.contains("\"severity\": \"error\""), "{stdout}");
+    assert!(stdout.contains("\"U1\""), "{stdout}");
+
+    std::fs::remove_dir_all(&d).ok();
+}

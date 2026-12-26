@@ -1,36 +1,63 @@
 # Compatibility and wiring checks
 
-This page previews the planned check panel and cited ratings on each part. It
-does not work yet. The design is in
+Slabvolt runs synchronous, non-blocking electrical rule checks (ERC) against
+every schematic in the desktop editor and from the command line with
+`slabvolt circuit check`. Both paths share the same rule engine
+(`slabvolt_circuit::erc`) and read cited interface and rating fields from
+`part.toml`. The design background is in
 [`docs/design/compatibility-checks.md`](https://github.com/slabvolt/slabvolt/blob/main/docs/design/compatibility-checks.md).
-The batch command `slabvolt review` and the full limits table remain a P4 item
-in
-[`docs/design/ai-and-scenario-sweeps.md`](https://github.com/slabvolt/slabvolt/blob/main/docs/design/ai-and-scenario-sweeps.md).
 
-## Read a part's ratings
+## Cited ratings in `part.toml`
 
-*Needs E6 and cited fields on the part.*
+Official parts can declare an optional `[interface]` block with sub-tables for
+`logic` (VIH/VIL/VOH/VOL ratios or voltages and input limits), `decoupling`
+(power pin and minimum bypass capacitance), `limits` (`if_max`, `i_out_max`,
+`p_max`, `v_rev_max`), `polarity` (polarized capacitors, LEDs and diodes) and
+`i2c` (internal pull-up resistance on breakout boards and pin capacitance).
 
-Select a part. The inspector lists supply range, logic levels and other ratings
-that checks are allowed to use, each with a source (datasheet or standard, and
-a page or clause). A figure that has not been reviewed is marked pending and
-is not used as a hard fail.
+Every cited rating carries a `source` naming the document or URL and a `page`
+or `clause` locator. `slabvolt validate-parts` rejects any `source` that omits
+its page or clause locator. A figure marked `pending = true` is skipped by
+hard-fail checks so unreviewed data never produces false errors.
 
-## Run the checks
+## Checks in the desktop app
 
-*Needs E4, E6, and the P3 first-slice rules.*
+Open the **Checks** panel in the schematic editor. Findings list severity
+(`ERR`, `WARN`, `INFO`), plain-language explanations naming the affected
+components and nets, and the datasheet or standard citation when rating-backed.
+Clicking a finding selects and reveals the component or net on the schematic.
+The canvas also draws a grouped `ERR` or `WARN` badge beside each affected
+component with a hover tooltip showing its findings and citations.
 
-Open the Checks panel, or wait until P4 and run `slabvolt review`. Findings are
-plain sentences, for example that an LED has no series resistor, or that an
-output's high level does not meet a connected input's Vih at the stated supply.
-Each finding names the parts and the citation, or says it is a topology rule
-that needs no datasheet.
+Checks never block editing or simulation. When live simulation is running, or
+after the user clicks **DC op** while paused, operating-point rules (reversed
+polarity, over-current and over-power) also evaluate the solved node voltages
+and pin currents.
 
-You apply any change yourself; Slabvolt does not rewrite the circuit.
+## Running checks from the CLI
 
-## What the first slice covers
+```bash
+slabvolt circuit check circuits/demos/blink.circuit.toml
+slabvolt circuit check --json circuits/
+```
 
-The P3 slice is small on purpose: LED without a series resistor, supply outside
-a cited range, logic-level mismatch when both sides are cited, and missing
-decoupling where a part cites a bypass requirement. I2C pull-ups, CAN
-termination and the rest of the review rules follow in their existing phases.
+`slabvolt circuit check` validates the file structure, parts, signals and
+firmware hashes, then runs the full static ERC rule set. Warnings are printed
+without failing the command; any schema or ERC error exits non-zero. Pass
+`--json` to emit a machine-readable JSON array of findings per file for CI.
+
+## Rule set
+
+- `erc.no_ground`: ground net has no connected pins (error).
+- `erc.floating_pin`: unconnected pin or single-pin net, respecting `nc` (warning).
+- `erc.shorted_supply`: bench supply `+` and `-` tied to the same net (error).
+- `erc.shorted_power_rails`: two power outputs (bench supplies or regulator `VOUT` pins) tied to the same net (error).
+- `erc.invalid_param`: non-positive resistance, capacitance or inductance, or negative supply voltage (error).
+- `erc.led_no_resistor`: LED wired directly across a low-impedance driver or supply without a series resistor (warning).
+- `erc.supply_too_high`: supply rail exceeds a part's cited recommended maximum (warning) or absolute maximum (error).
+- `erc.gpio_overvoltage`: higher-voltage rail or digital output drives a digital input or MCU GPIO above its cited input limit (error when cited).
+- `erc.logic_level_mismatch`: output `VOH_min < VIH_min` or `VOL_max > VIL_max` across connected logic pins when both sides are cited (warning).
+- `erc.missing_decoupling`: part cites `[interface.decoupling]` and has no bypass capacitor (or an undersized one) to ground on that power rail (warning).
+- `erc.i2c_pullup`: missing pull-up resistor on I2C `SDA`/`SCL` (unless a breakout declares `internal_pullup_ohms`), rise time exceeding the NXP UM10204 Rev. 7.0 Standard-mode 1000 ns limit, or pull-up below 1 kohm (warning).
+- `erc.reversed_polarity`: polarized capacitor reverse-biased (error) or LED reverse-biased (warning, or error above cited `v_rev_max`) from the solved operating point.
+- `erc.over_current` and `erc.over_power`: solved operating-point pin currents or total component dissipation exceeding cited `if_max`, `i_out_max` or `p_max` (error when cited).

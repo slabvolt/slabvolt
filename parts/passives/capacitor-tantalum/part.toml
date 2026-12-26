@@ -83,3 +83,8 @@ kind = "segment"
 points = [[4.0, 10.0], [4.0, -10.0]]
 stroke = { role = "wire" }
 when = "horizontal"
+
+[interface.polarity]
+positive = "+"
+negative = "-"
+kind = "polarized_capacitor"
