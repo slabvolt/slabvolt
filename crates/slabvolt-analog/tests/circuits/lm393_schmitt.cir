@@ -1,0 +1,11 @@
+LM393 macromodel: open-collector comparator DC sweep with 3.3 V pull-up
+* compare: v(out)
+.include ../../../../parts/comparators/lm393/lm393.lib
+VCC vcc 0 5
+VPU vpu 0 3.3
+RPU vpu out 10k
+VREF ref 0 1.5
+VIN in 0 0
+XU1 out ref in 0 0 0 u2 vcc lm393
+.dc VIN 1.4 1.6 0.005
+.end

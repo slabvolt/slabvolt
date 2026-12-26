@@ -1,0 +1,11 @@
+LM358 macromodel: non-inverting G=3 DC sweep including high-rail saturation
+* compare: v(out)
+.include ../../../../parts/opamps/lm358/lm358.lib
+VCC vcc 0 5
+VIN in 0 0
+R1 fb 0 10k
+RF out fb 20k
+RL out 0 10k
+XU1 out fb in 0 0 u2 u2 vcc lm358
+.dc VIN 0 2 0.05
+.end

@@ -1,0 +1,77 @@
+# 1N4007 1000 V 1 A general-purpose silicon rectifier. Figures from onsemi
+# 1N4001..1N4007 datasheet (Rev. 11): VRRM 1000 V, IO 1.0 A, VF 1.1 V max at 1 A.
+format = 1
+
+[part]
+id = "onsemi.1n4007"
+name = "1N4007 1000 V 1 A rectifier diode"
+category = "discrete/diode"
+datasheet = "https://www.onsemi.com/download/data-sheet/pdf/1n4001-d.pdf"
+model = "rust:diode"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "K"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "A"
+kind = "passive"
+
+[electrical]
+vrrm = { max = 1000.0, unit = "V", note = "1N4001-D Maximum Ratings" }
+io = { max = 1.0, unit = "A" }
+vf = { typ = 0.78, max = 1.1, unit = "V", note = "max at IF = 1.0 A" }
+ir = { max = 5e-6, unit = "A", note = "at VR = 1000 V, 25 C" }
+
+[analog]
+kind = "diode"
+pins = ["A", "K"]
+params = { is = 7e-9, n = 1.85, rs = 0.042, cjo = 15e-12, m = 0.33, vj = 0.75, bv = 1000.0, ibv = 5e-6 }
+
+[[variant]]
+label = "DO-41"
+mpn = "1N4007G"
+manufacturer = "onsemi"
+footprint = "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+offers = [{ supplier = "lcsc", sku = "C2150" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "diode"
+frame = "pins"
+axis = ["A", "K"]
+body = [0.0, 0.0, 20.0, 32.0]
+[[symbol.anchor]]
+pin = "A"
+at = [10.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "K"
+at = [10.0, 32.0]
+dir = "S"
+# u runs from the anode to the cathode.
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, 0.0, -1.0], [-7.0, 0.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, 0.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[-7.0, -8.0], [7.0, 0.0], [-7.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, -8.0], [7.0, 8.0]]
+stroke = { role = "wire" }

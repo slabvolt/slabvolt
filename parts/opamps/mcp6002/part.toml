@@ -1,0 +1,83 @@
+# MCP6002 dual 1 MHz rail-to-rail CMOS operational amplifier. Analog model:
+# mcp6002.lib (Slabvolt macromodel, original work, CC-BY-SA-4.0). Figures
+# from Microchip DS20001733L: VDD 1.8..6.0 V, GBW 1 MHz typ, SR 0.6 V/us,
+# AOL 112 dB typ (88 dB min), rail-to-rail VOH/VOL within 25 mV at 10 kOhm,
+# IQ 100 uA/ch typ, IB 1 pA typ.
+format = 1
+
+[part]
+id = "microchip.mcp6002"
+name = "MCP6002 dual rail-to-rail CMOS op-amp"
+category = "ic/opamp"
+datasheet = "https://ww1.microchip.com/downloads/en/DeviceDoc/21733j.pdf"
+model = "spice:mcp6002.lib"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.subckt", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "OUT1"
+kind = "output"
+[[pin]]
+number = "2"
+name = "IN1-"
+kind = "input"
+[[pin]]
+number = "3"
+name = "IN1+"
+kind = "input"
+[[pin]]
+number = "4"
+name = "VSS"
+kind = "power"
+[[pin]]
+number = "5"
+name = "IN2+"
+kind = "input"
+[[pin]]
+number = "6"
+name = "IN2-"
+kind = "input"
+[[pin]]
+number = "7"
+name = "OUT2"
+kind = "output"
+[[pin]]
+number = "8"
+name = "VDD"
+kind = "power"
+
+[electrical]
+vdd = { min = 1.8, max = 6.0, unit = "V", note = "DS20001733L DC Characteristics" }
+aol = { min = 25e3, typ = 140e3, unit = "V/V", note = "open-loop gain" }
+gbw = { typ = 1.0e6, unit = "Hz", note = "gain-bandwidth product" }
+slew_rate = { typ = 0.6e6, unit = "V/s", note = "slew rate" }
+vos = { max = 4.5e-3, unit = "V", note = "input offset voltage at 25 C" }
+ibias = { typ = 1e-12, unit = "A", note = "CMOS input bias current" }
+voh_drop = { max = 25e-3, unit = "V", note = "VDD - VOH at RL = 10 kOhm" }
+vol = { max = 25e-3, unit = "V", note = "VOL - VSS at RL = 10 kOhm" }
+iq = { typ = 200e-6, max = 340e-6, unit = "A", note = "dual package quiescent current" }
+
+[analog]
+kind = "subckt"
+pins = ["OUT1", "IN1-", "IN1+", "VSS", "IN2+", "IN2-", "OUT2", "VDD"]
+file = "mcp6002.lib"
+subckt = "mcp6002"
+params = { vos = { typ = 0.0, unit = "V", note = "input offset voltage" } }
+
+[[variant]]
+label = "SOIC-8"
+mpn = "MCP6002T-I/SN"
+manufacturer = "Microchip Technology"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+offers = [{ supplier = "lcsc", sku = "C116492" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "MCP6002"
+body = [0.0, 0.0, 80.0, 80.0]

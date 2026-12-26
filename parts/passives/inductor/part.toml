@@ -1,0 +1,66 @@
+# Bourns SRR1260 shielded SMD power inductor series (10 uH / 47 uH / 100 uH).
+# Figures from Bourns SRR1260 datasheet: +-20% inductance tolerance, DCR 95 mOhm
+# max at 47 uH, Isat 3.0 A.
+format = 1
+
+[part]
+id = "bourns.srr1260"
+name = "Bourns SRR1260 shielded power inductor"
+category = "passive/inductor"
+datasheet = "https://www.bourns.com/docs/Product-Datasheets/SRR1260.pdf"
+model = "rust:inductor"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "1"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "2"
+kind = "passive"
+
+[electrical]
+inductance = { typ = 47e-6, unit = "H", note = "default 47 uH variant; selectable per placement" }
+dcr = { max = 0.095, unit = "ohm", note = "SRR1260-470M DC resistance" }
+isat = { typ = 3.0, unit = "A", note = "saturation current (30% drop)" }
+
+[analog]
+kind = "inductor"
+pins = ["1", "2"]
+params = { inductance = { typ = 47e-6, tol = 0.2, unit = "H" }, rser = { typ = 0.095, unit = "ohm" } }
+
+[[variant]]
+label = "10 uH 5.5 A"
+mpn = "SRR1260-100M"
+manufacturer = "Bourns"
+footprint = "Inductor_SMD:L_Bourns_SRR1260"
+params = { inductance = 10e-6 }
+offers = [{ supplier = "lcsc", sku = "C169395" }]
+
+[[variant]]
+label = "47 uH 3.0 A"
+mpn = "SRR1260-470M"
+manufacturer = "Bourns"
+footprint = "Inductor_SMD:L_Bourns_SRR1260"
+params = { inductance = 47e-6 }
+offers = [{ supplier = "lcsc", sku = "C169405" }]
+
+[[variant]]
+label = "100 uH 2.0 A"
+mpn = "SRR1260-101M"
+manufacturer = "Bourns"
+footprint = "Inductor_SMD:L_Bourns_SRR1260"
+params = { inductance = 100e-6 }
+offers = [{ supplier = "lcsc", sku = "C169409" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "L"
+body = [0.0, 0.0, 48.0, 24.0]

@@ -1,0 +1,76 @@
+# SS14 40 V 1 A SMA surface-mount Schottky rectifier. Figures from Vishay
+# SS12..SS16 datasheet (Doc 88746): VRRM 40 V, IF(AV) 1.0 A, VF 0.5 V max at 1 A.
+format = 1
+
+[part]
+id = "vishay.ss14"
+name = "SS14 40 V 1 A SMD Schottky diode"
+category = "discrete/diode"
+datasheet = "https://www.vishay.com/docs/88746/ss12.pdf"
+model = "rust:diode"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.primitive", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "K"
+kind = "passive"
+[[pin]]
+number = "2"
+name = "A"
+kind = "passive"
+
+[electrical]
+vrrm = { max = 40.0, unit = "V", note = "Vishay Doc 88746" }
+io = { max = 1.0, unit = "A" }
+vf = { typ = 0.35, max = 0.5, unit = "V", note = "max at 1.0 A" }
+
+[analog]
+kind = "diode"
+pins = ["A", "K"]
+params = { is = 1.5e-5, n = 1.08, rs = 0.1, cjo = 110e-12, m = 0.4, vj = 0.4, bv = 40.0, ibv = 1e-3 }
+
+[[variant]]
+label = "SMA (DO-214AC)"
+mpn = "SS14-E3/61T"
+manufacturer = "Vishay"
+footprint = "Diode_SMD:D_SMA"
+offers = [{ supplier = "lcsc", sku = "C2480" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "diode"
+frame = "pins"
+axis = ["A", "K"]
+body = [0.0, 0.0, 20.0, 32.0]
+[[symbol.anchor]]
+pin = "A"
+at = [10.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "K"
+at = [10.0, 32.0]
+dir = "S"
+# u runs from the anode to the cathode.
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, 0.0, -1.0], [-7.0, 0.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, 0.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "polygon"
+points = [[-7.0, -8.0], [7.0, 0.0], [-7.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[7.0, -8.0], [7.0, 8.0]]
+stroke = { role = "wire" }

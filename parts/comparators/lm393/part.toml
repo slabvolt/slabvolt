@@ -1,0 +1,89 @@
+# LM393 dual differential open-collector comparator. Analog model:
+# lm393.lib (Slabvolt macromodel, original work, CC-BY-SA-4.0). Figures
+# from TI "LM393B, LM2903B, LM393, LM2903 Dual Comparators", SLCS005AE:
+# VCC 2..36 V, AOL 200 V/mV typ, VOL 150 mV typ / 400 mV max at 4 mA,
+# Isink 6 mA min / 16 mA typ, response time 0.3..1.3 us, IB 25 nA typ.
+format = 1
+
+[part]
+id = "ti.lm393"
+name = "LM393 dual open-collector comparator"
+category = "ic/comparator"
+datasheet = "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+model = "spice:lm393.lib"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.subckt", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "OUT1"
+kind = "output"
+[[pin]]
+number = "2"
+name = "IN1-"
+kind = "input"
+[[pin]]
+number = "3"
+name = "IN1+"
+kind = "input"
+[[pin]]
+number = "4"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "5"
+name = "IN2+"
+kind = "input"
+[[pin]]
+number = "6"
+name = "IN2-"
+kind = "input"
+[[pin]]
+number = "7"
+name = "OUT2"
+kind = "output"
+[[pin]]
+number = "8"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 2.0, max = 36.0, unit = "V", note = "SLCS005AE Recommended Operating Conditions" }
+aol = { min = 50e3, typ = 200e3, unit = "V/V", note = "voltage gain" }
+vos = { typ = 2e-3, max = 5e-3, unit = "V", note = "input offset voltage at 25 C" }
+ibias = { typ = 25e-9, max = 250e-9, unit = "A", note = "input bias current" }
+vol = { typ = 0.15, max = 0.4, unit = "V", note = "open-collector saturation at Isink = 4 mA" }
+isink = { min = 6e-3, typ = 16e-3, unit = "A", note = "output sink current" }
+response_time = { typ = 1.3e-6, unit = "s", note = "small-signal response time, RL = 5.1 kOhm" }
+iq = { typ = 0.6e-3, max = 1.0e-3, unit = "A", note = "supply current (dual, 5 V, no load)" }
+
+[analog]
+kind = "subckt"
+pins = ["OUT1", "IN1-", "IN1+", "GND", "IN2+", "IN2-", "OUT2", "VCC"]
+file = "lm393.lib"
+subckt = "lm393"
+params = { vos = { typ = 0.0, unit = "V", note = "input offset voltage" } }
+
+[[variant]]
+label = "SOIC-8"
+mpn = "LM393DR"
+manufacturer = "Texas Instruments"
+footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+offers = [{ supplier = "lcsc", sku = "C7952" }]
+
+[[variant]]
+label = "DIP-8"
+mpn = "LM393P"
+manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-8_W7.62mm"
+offers = [{ supplier = "lcsc", sku = "C12916" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "LM393"
+body = [0.0, 0.0, 80.0, 80.0]

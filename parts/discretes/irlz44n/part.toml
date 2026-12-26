@@ -1,0 +1,117 @@
+# IRLZ44N 55 V 47 A logic-level N-channel power MOSFET (TO-220). Figures
+# from Infineon / IR IRLZ44NPbF datasheet (PD-94053A): VDSS 55 V, ID 47 A,
+# VGS(th) 1.0..2.0 V, RDS(on) 22 mOhm max at 10 V / 35 mOhm max at 4 V.
+format = 1
+
+[part]
+id = "infineon.irlz44n"
+name = "IRLZ44N 55 V 47 A logic-level power N-MOSFET"
+category = "discrete/mosfet/nmos"
+datasheet = "https://www.infineon.com/dgdl/Infineon-IRLZ44N-DataSheet-v01_01-EN.pdf"
+model = "rust:mosfet"
+verification = "datasheet"
+api = 1
+capabilities = ["analog.mosfet", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "G"
+kind = "input"
+[[pin]]
+number = "2"
+name = "D"
+kind = "passive"
+[[pin]]
+number = "3"
+name = "S"
+kind = "passive"
+
+[electrical]
+vds_max = { max = 55.0, unit = "V", note = "IRLZ44NPbF PD-94053A" }
+id_max = { max = 47.0, unit = "A" }
+vgs_th = { min = 1.0, typ = 1.6, max = 2.0, unit = "V" }
+rds_on = { typ = 22e-3, max = 35e-3, unit = "ohm", note = "VGS = 4..10 V" }
+
+[analog]
+kind = "nmos"
+pins = ["D", "G", "S"]
+params = { level = 1.0, vto = 1.6, kp = 40.0, lambda = 0.005, rd = 0.012, rs = 0.01, cbd = 400e-12, cgso = 1.2e-5, cgdo = 2e-6 }
+
+[[variant]]
+label = "TO-220-3"
+mpn = "IRLZ44NPBF"
+manufacturer = "Infineon Technologies"
+footprint = "Package_TO_SOT_THT:TO-220-3_Vertical"
+offers = [{ supplier = "lcsc", sku = "C2507" }]
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "nmos"
+frame = "pins"
+axis = ["D", "S"]
+body = [0.0, 0.0, 40.0, 48.0]
+[[symbol.anchor]]
+pin = "D"
+at = [28.0, 0.0]
+dir = "N"
+[[symbol.anchor]]
+pin = "S"
+at = [28.0, 48.0]
+dir = "S"
+[[symbol.anchor]]
+pin = "G"
+at = [0.0, 24.0]
+dir = "W"
+# u runs from the drain down to the source, v to the right of it. The gate
+# plate sits left of a broken (enhancement) channel; drain, body and source
+# stubs leave the channel to the right, and the body arrow points in (N).
+[[symbol.shape]]
+kind = "segment"
+points = [[-10.0, -6.0], [10.0, -6.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[0.0, -6.0], [0.0, -20.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "segment"
+points = [[-12.0, -2.0], [-6.0, -2.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[-3.0, -2.0], [3.0, -2.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[6.0, -2.0], [12.0, -2.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "line"
+points = [[-9.0, -2.0], [-9.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[-9.0, 8.0], [0.0, 0.0, -1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[9.0, -2.0], [9.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "segment"
+points = [[9.0, 8.0], [0.0, 0.0, 1.0]]
+stroke = { role = "wire" }
+lead = true
+[[symbol.shape]]
+kind = "line"
+points = [[0.0, -2.0], [0.0, 8.0], [9.0, 8.0]]
+stroke = { role = "wire" }
+[[symbol.shape]]
+kind = "line"
+points = [[-2.5, 2.0], [0.0, -1.0], [2.5, 2.0]]
+stroke = { role = "wire" }
