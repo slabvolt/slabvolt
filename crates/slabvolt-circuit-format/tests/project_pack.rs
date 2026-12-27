@@ -210,3 +210,90 @@ fn share_link_rejects_insecure_or_malformed_schemes() {
     let local = ShareLink::parse("./blink.slabvolt").unwrap();
     assert!(local.format_web_url("https://slabvolt.com/").is_err());
 }
+
+#[test]
+fn share_link_parses_windows_drive_file_urls() {
+    for url in [
+        "file:///C:/path/to/demo.slabvolt",
+        "file://localhost/C:/path/to/demo.slabvolt",
+        "file://C:/path/to/demo.slabvolt",
+        r"file://C:\path\to\demo.slabvolt",
+        r"file:///C:\path\to\demo.slabvolt",
+        "file:///C%3A/path/to/demo.slabvolt",
+        "FILE:///c:/path/to/demo.slabvolt",
+    ] {
+        let link = ShareLink::parse(url).unwrap_or_else(|e| panic!("{url:?} should parse: {e}"));
+        let expected = if url.starts_with("FILE") {
+            "c:/path/to/demo.slabvolt"
+        } else {
+            "C:/path/to/demo.slabvolt"
+        };
+        assert_eq!(link.local_path().as_deref(), Some(expected), "url {url:?}");
+        assert!(!link.requires_network());
+    }
+
+    // Spaces stay percent-decoded, and the drive letter is kept.
+    let spaced = ShareLink::parse("file:///C:/My%20Packs/demo.slabvolt").unwrap();
+    assert_eq!(spaced.local_path().as_deref(), Some("C:/My Packs/demo.slabvolt"));
+
+    // Unix paths keep their leading slash, including localhost and a name that merely
+    // starts with a drive-like letter.
+    for (url, path) in [
+        ("file://localhost/tmp/demo.slabvolt", "/tmp/demo.slabvolt"),
+        ("file:///C/path/demo.slabvolt", "/C/path/demo.slabvolt"),
+        ("file:///home/user/demo.slabvolt", "/home/user/demo.slabvolt"),
+    ] {
+        assert_eq!(
+            ShareLink::parse(url).unwrap().local_path().as_deref(),
+            Some(path),
+            "url {url:?}"
+        );
+    }
+}
+
+#[test]
+fn share_link_formats_local_paths_as_file_urls() {
+    assert_eq!(
+        ShareLink::format_file_url(r"C:\path\to\demo.slabvolt").unwrap(),
+        "file:///C:/path/to/demo.slabvolt"
+    );
+    assert_eq!(
+        ShareLink::format_file_url("C:/path/to/demo.slabvolt").unwrap(),
+        "file:///C:/path/to/demo.slabvolt"
+    );
+    assert_eq!(
+        ShareLink::format_file_url("/home/user/my packs/demo.slabvolt").unwrap(),
+        "file:///home/user/my%20packs/demo.slabvolt"
+    );
+
+    // Formatting then parsing returns the path with forward slashes.
+    for (path, round_trip) in [
+        (r"C:\path\to\demo.slabvolt", "C:/path/to/demo.slabvolt"),
+        ("/tmp/my project/demo.slabvolt", "/tmp/my project/demo.slabvolt"),
+    ] {
+        let url = ShareLink::format_file_url(path).unwrap();
+        assert_eq!(
+            ShareLink::parse(&url).unwrap().local_path().as_deref(),
+            Some(round_trip)
+        );
+    }
+
+    assert!(ShareLink::format_file_url("").is_err());
+    assert!(ShareLink::format_file_url("relative/demo.slabvolt").is_err());
+}
+
+#[test]
+fn share_link_still_rejects_remote_file_hosts() {
+    for bad in [
+        "file://evil.example/a.slabvolt",
+        "file://evil.example/C:/path/to/demo.slabvolt",
+        "file://localhost",
+        "file://CC:/path/demo.slabvolt",
+    ] {
+        let res = ShareLink::parse(bad);
+        assert!(
+            matches!(res, Err(ShareLinkError::Invalid(_))),
+            "expected {bad:?} to fail, got {res:?}"
+        );
+    }
+}

@@ -94,6 +94,35 @@ impl ShareLink {
         }
     }
 
+    /// Format an absolute local filesystem path as a `file://` URL.
+    ///
+    /// Unix paths give `file:///home/user/demo.slabvolt`. Windows drive paths such as
+    /// `C:\Users\demo.slabvolt` give `file:///C:/Users/demo.slabvolt`: backslashes
+    /// become forward slashes and the drive letter follows the empty host's slash.
+    /// Characters outside the URL unreserved set are percent-encoded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ShareLinkError::Invalid`] if `path` is empty or not absolute (a
+    /// `file://` URL always names an absolute path).
+    pub fn format_file_url(path: &str) -> Result<String, ShareLinkError> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err(ShareLinkError::Invalid("local path must not be empty".to_owned()));
+        }
+        let slashed = trimmed.replace('\\', "/");
+        let url_path = if slashed.starts_with('/') {
+            slashed
+        } else if is_windows_drive_path(&slashed) {
+            format!("/{slashed}")
+        } else {
+            return Err(ShareLinkError::Invalid(format!(
+                "'{trimmed}' is not an absolute path; file:// URLs need an absolute path"
+            )));
+        };
+        Ok(format!("file://{}", percent_encode_path(&url_path)))
+    }
+
     /// Format an [`ShareLink::HttpsUrl`] as a P4 web app share link:
     /// `<app_base>?pack=<percent-encoded-https-url>`.
     ///
@@ -165,22 +194,54 @@ fn validate_https_url(full: &str, after_scheme: &str) -> Result<String, ShareLin
     Ok(full.to_owned())
 }
 
+/// `true` for `C:/...`, `C:\...` or the legacy `C|/...` drive form.
+fn is_windows_drive_path(path: &str) -> bool {
+    let b = path.as_bytes();
+    let drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && matches!(b[1], b':' | b'|');
+    drive && (b.len() == 2 || matches!(b[2], b'/' | b'\\'))
+}
+
 fn parse_file_url(after_scheme: &str) -> Result<String, ShareLinkError> {
-    // Expect either "///path" (empty host) or "localhost/path".
+    // Accepted forms, all naming a path on this machine:
+    // - `file:///path` (empty host)
+    // - `file://localhost/path`
+    // - `file://C:/path` or `file://C:\path`: a Windows drive path written without the
+    //   empty host's slash. `C:` is a drive, not a remote host.
     let raw_path = if let Some(rest) = after_scheme.strip_prefix('/') {
         format!("/{rest}")
     } else if let Some(rest) = strip_ascii_prefix(after_scheme, "localhost/") {
         format!("/{rest}")
+    } else if is_windows_drive_path(after_scheme) {
+        format!("/{after_scheme}")
     } else {
         return Err(ShareLinkError::Invalid(
             "file:// URL must omit the host (file:///...) or use localhost".to_owned(),
         ));
     };
     let decoded = percent_decode(&raw_path)?;
-    if decoded.is_empty() {
+    let path = normalize_file_url_path(&decoded);
+    if path.is_empty() {
         return Err(ShareLinkError::Invalid("file:// URL path is empty".to_owned()));
     }
-    Ok(decoded)
+    Ok(path)
+}
+
+/// Turn a decoded `file://` URL path into a filesystem path.
+///
+/// `/C:/dir/demo.slabvolt` names the Windows path `C:/dir/demo.slabvolt`, so the slash
+/// in front of the drive letter is dropped on every platform. Backslashes in a drive
+/// path become forward slashes, and the legacy `C|` drive form becomes `C:`.
+fn normalize_file_url_path(decoded: &str) -> String {
+    if let Some(drive) = decoded.strip_prefix('/')
+        && is_windows_drive_path(drive)
+    {
+        let mut drive = drive.replace('\\', "/");
+        if drive.as_bytes()[1] == b'|' {
+            drive.replace_range(1..2, ":");
+        }
+        return drive;
+    }
+    decoded.to_owned()
 }
 
 fn extract_pack_query_param(url: &str) -> Result<Option<String>, ShareLinkError> {
@@ -218,6 +279,21 @@ fn hex_digit(nibble: u8) -> char {
         10..=15 => (b'A' + (nibble - 10)) as char,
         _ => '0',
     }
+}
+
+/// Percent-encode a `file://` URL path, leaving `/` and `:` readable.
+fn percent_encode_path(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~' | b'/' | b':') {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(hex_digit(byte >> 4));
+            out.push(hex_digit(byte & 0x0f));
+        }
+    }
+    out
 }
 
 fn percent_decode(input: &str) -> Result<String, ShareLinkError> {

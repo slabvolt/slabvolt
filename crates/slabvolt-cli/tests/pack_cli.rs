@@ -107,7 +107,10 @@ fn cli_pack_inspect_and_unpack_round_trip() {
 
     // Unpack via file:// share link
     let dest = tmp.path().join("unpacked");
-    let file_url = format!("file://{}", archive.to_str().unwrap());
+    // Build a proper file:/// URL on every platform (Windows: file:///C:/...).
+    let file_url = slabvolt_circuit::share::ShareLink::format_file_url(archive.to_str().unwrap())
+        .expect("absolute archive path formats as a file:// URL");
+    assert!(file_url.starts_with("file:///"), "file url: {file_url}");
     let unpack_out = Command::new(bin())
         .args(["unpack", &file_url, dest.to_str().unwrap()])
         .output()
