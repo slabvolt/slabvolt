@@ -112,6 +112,8 @@ pub(crate) struct Snapshot {
     pub meter_readings: Vec<(u64, Reading)>,
     /// The file's scopes and multimeters (the 555 demos; empty otherwise).
     pub file_scopes: crate::session_sim::ScopeTraces,
+    /// Raw unit of each file-scope channel (voltage or current).
+    pub file_scope_units: Vec<(String, Vec<(String, &'static str)>)>,
     pub file_meters: Vec<(String, String, String)>,
     /// Status-strip warning when the scope ring has dropped visible history.
     pub scope_warning: Option<String>,
@@ -167,6 +169,7 @@ impl Snapshot {
             layout: Vec::new(),
             meter_readings: Vec::new(),
             file_scopes: Vec::new(),
+            file_scope_units: Vec::new(),
             file_meters: Vec::new(),
             scope_warning: None,
             generation: 0,
@@ -481,6 +484,7 @@ fn file_snapshot(s: &mut SessionSim, snap: &mut Snapshot) {
             snap.led_instant = s.current_ma().unwrap_or(0.0);
             snap.led_ma = s.average_ma();
             snap.file_scopes = s.file_scope_traces();
+            snap.file_scope_units = s.file_scope_units();
             snap.file_meters = s.file_meter_readings();
             snap.led_glow = s.led_glow();
         }
@@ -497,6 +501,7 @@ fn file_snapshot(s: &mut SessionSim, snap: &mut Snapshot) {
                 snap.button = s.closed();
             }
             snap.file_scopes = s.file_scope_traces();
+            snap.file_scope_units = s.file_scope_units();
             snap.file_meters = s.file_meter_readings();
             snap.led_glow = s.led_glow();
         }

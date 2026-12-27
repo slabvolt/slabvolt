@@ -124,7 +124,7 @@ Sizes are rough: S is a small change, M a moderate one, L a large new subsystem.
 | `rz80` 0.1.1 | MIT | Old (2016); includes PIO and CTC chips. |
 | `emu198x-zilog-z80` | GPL-2.0-or-later | The best signal-level core, and it documents /IORQ asserting at T2 rising. **Blocked:** `deny.toml` rejects GPL and LGPL by omission from its allow list. |
 
-All the permissive crates are acceptable under `deny.toml`. A thin wrapper crate (for example `of-cpu-z80`) would be AGPL, like the engine. The interop crates (`slabvolt-netlist`, `slabvolt-parts`, `slabvolt-bom`, `slabvolt-kicad`, `slabvolt-circuit-format`, MIT OR Apache-2.0 since #125) stay clean as long as nothing in them depends on it.
+All the permissive crates are acceptable under `deny.toml`. A thin wrapper crate (for example `slabvolt-cpu-z80`) would be AGPL, like the engine. The interop crates (`slabvolt-netlist`, `slabvolt-parts`, `slabvolt-bom`, `slabvolt-kicad`, `slabvolt-circuit-format`, MIT OR Apache-2.0 since #125) stay clean as long as nothing in them depends on it.
 
 ## 9. Build order
 

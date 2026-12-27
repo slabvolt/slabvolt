@@ -1,6 +1,6 @@
 # Model and waveform interop
 
-Status: proposed (design only, no code). This note records techniques to add to the plan: live simulation in the editor, cleaner SPICE and compact-model interop, standard analog waveform files, an optional converter-oriented switch mode, IBIS pin models, out-of-process HDL blocks, and a parked radio-frequency analysis thread.
+Status: partly implemented. Always-on simulation in the editor landed with Editor E5 (#180, #158), and the SPICE importer with the LM358, MCP6002, LM393 and TL431 macromodels landed in #188. Standard analog waveform files (#160), the optional switch mode, IBIS pin models and out-of-process HDL blocks are still open. This note records techniques to add to the plan: live simulation in the editor, cleaner SPICE and compact-model interop, standard analog waveform files, an optional converter-oriented switch mode, IBIS pin models, out-of-process HDL blocks, and a parked radio-frequency analysis thread.
 Date: 2026-11-26.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §4 (analog engine), §7 (component model), §9 (UI and instruments); [`part-creator.md`](part-creator.md); [`kicad-export.md`](kicad-export.md); [`interconnects.md`](interconnects.md); [`engine-components.md`](engine-components.md) E5 and E6; [`ROADMAP.md`](../ROADMAP.md); [`ecosystem-integrations.md`](ecosystem-integrations.md) (WaveDrom JSON from captures).
 

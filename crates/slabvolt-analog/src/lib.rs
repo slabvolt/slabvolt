@@ -33,6 +33,7 @@ pub mod engine;
 pub mod integrate;
 pub mod matrix;
 pub mod netlist;
+pub mod raw;
 pub mod results;
 pub mod waveform;
 

@@ -2,11 +2,12 @@
 //!
 //! ```text
 //! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd]
-//! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
+//! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
 //! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out bom.csv] [--checklist FILE.md]
 //! slabvolt circuit check [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
+//! slabvolt circuit diff [--json] <a.circuit.toml> <b.circuit.toml>
 //! ```
 //!
 //! Runs every analysis in a SPICE netlist (`.op`, `.dc` including nested
@@ -63,12 +64,13 @@ mod part;
 mod run_circuit;
 
 const USAGE: &str = "Usage:
-  slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd]
-  slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--log FILE.csv|FILE.vcd] [--uart] [--ohms] [--parts DIR]...
+  slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw]
+  slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
+  slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
   slabvolt pack <PROJECT_DIR|FILE.circuit.toml> [--out FILE.slabvolt] [--parts DIR] [--name TITLE] [--share-url HTTPS_URL]
   slabvolt unpack [--list] [--force] <ARCHIVE.slabvolt|ARCHIVE.zip|DIR|file://...> [DEST_DIR]
@@ -79,6 +81,7 @@ struct RunArgs {
     netlist: PathBuf,
     out: Option<PathBuf>,
     vcd: Option<PathBuf>,
+    raw: Option<PathBuf>,
 }
 
 fn parse_run(args: &[String]) -> Result<RunArgs, String> {
@@ -89,6 +92,7 @@ fn parse_run(args: &[String]) -> Result<RunArgs, String> {
         match a.as_str() {
             "--out" | "-o" => r.out = Some(it.next().ok_or("--out needs a file name")?.into()),
             "--vcd" => r.vcd = Some(it.next().ok_or("--vcd needs a file name")?.into()),
+            "--raw" => r.raw = Some(it.next().ok_or("--raw needs a file name")?.into()),
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
             s if netlist.is_none() => netlist = Some(PathBuf::from(s)),
             s => return Err(format!("unexpected argument '{s}'")),
@@ -174,6 +178,14 @@ fn run(args: &RunArgs) -> Result<(), String> {
                 if args.vcd.is_some() {
                     eprintln!("note: no VCD output for .ac (frequency-domain data)");
                 }
+                if let Some(p) = &args.raw {
+                    let p = numbered(p, written);
+                    let mut f = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
+                    ac.write_spice_raw(&mut f, &deck.title)
+                        .and_then(|()| f.flush())
+                        .map_err(io)?;
+                    eprintln!("wrote {}", p.display());
+                }
                 written += 1;
                 continue;
             }
@@ -202,6 +214,15 @@ fn run(args: &RunArgs) -> Result<(), String> {
             let p = numbered(p, written);
             let mut f = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
             waves.write_vcd(&mut f).and_then(|()| f.flush()).map_err(io)?;
+            eprintln!("wrote {}", p.display());
+        }
+        if let Some(p) = &args.raw {
+            let p = numbered(p, written);
+            let mut f = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
+            waves
+                .write_spice_raw(&mut f, &deck.title)
+                .and_then(|()| f.flush())
+                .map_err(io)?;
             eprintln!("wrote {}", p.display());
         }
         written += 1;
