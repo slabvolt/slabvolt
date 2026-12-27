@@ -5,6 +5,7 @@
 //! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
 //! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out bom.csv] [--checklist FILE.md]
+//! slabvolt fab <file.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
 //! slabvolt circuit check [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
 //! slabvolt circuit diff [--json] <a.circuit.toml> <b.circuit.toml>
@@ -68,6 +69,7 @@ const USAGE: &str = "Usage:
   slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
+  slabvolt fab <FILE.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
   slabvolt circuit check [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>
@@ -335,6 +337,13 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("fab") => match fab_cmd(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Some("part") => part::run(&args[1..]),
         Some("pack") => pack::run_pack(&args[1..]),
         Some("unpack") => pack::run_unpack(&args[1..]),
@@ -439,6 +448,80 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
         let md = bom.checklist();
         std::fs::write(&path, md).map_err(|e| format!("{}: {e}", path.display()))?;
         eprintln!("wrote checklist {}", path.display());
+    }
+    Ok(())
+}
+
+/// `slabvolt fab`: the fabrication handoff (#162). Writes `<stem>.net` (KiCad
+/// s-expression netlist), `<stem>-bom.csv` (assembly BOM) and
+/// `<stem>-fab-report.txt` into `--out` (default: the current directory).
+fn fab_cmd(args: &[String]) -> Result<(), String> {
+    let mut source = None;
+    let mut parts_dirs: Vec<PathBuf> = Vec::new();
+    let mut out = PathBuf::from(".");
+    let mut footprints: Option<PathBuf> = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--parts" => parts_dirs.push(it.next().ok_or("--parts needs a directory")?.into()),
+            "--out" | "-o" => out = it.next().ok_or("--out needs a directory")?.into(),
+            "--footprints" => {
+                footprints = Some(it.next().ok_or("--footprints needs a directory")?.into());
+            }
+            s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
+            s if source.is_none() => source = Some(s.to_owned()),
+            s => return Err(format!("unexpected argument '{s}'")),
+        }
+    }
+    if parts_dirs.is_empty() {
+        parts_dirs.push(PathBuf::from("parts"));
+    }
+    let source = source.ok_or("fab needs a circuit file or demo name (for example blink)")?;
+    let path = bom_source(&source)?;
+    let (_, file) = slabvolt_circuit::fs::read_circuit(&path).map_err(|e| e.to_string())?;
+    let lib = slabvolt_circuit::fs::load_parts_dirs(&parts_dirs)
+        .map_err(|e| format!("parts library: {e} (use --parts DIR)"))?;
+    let parts: std::collections::BTreeMap<String, slabvolt_parts::PartFile> =
+        lib.as_map().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = file_name
+        .strip_suffix(slabvolt_circuit::fs::SUFFIX)
+        .unwrap_or(&file_name)
+        .to_owned();
+    let options = slabvolt_kicad::FabOptions {
+        source: Some(file_name),
+        footprint_libs: footprints,
+    };
+    let export =
+        slabvolt_kicad::export_fabrication(&file, &parts, &options).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    for (name, text) in [
+        (format!("{stem}.net"), &export.netlist),
+        (format!("{stem}-bom.csv"), &export.bom_csv),
+        (format!("{stem}-fab-report.txt"), &export.report.to_text()),
+    ] {
+        let target = out.join(name);
+        std::fs::write(&target, text).map_err(|e| format!("{}: {e}", target.display()))?;
+        eprintln!("wrote {}", target.display());
+    }
+    let report = &export.report;
+    for m in &report.missing_footprints {
+        eprintln!(
+            "warning: {}: {} ({}) has no footprint in its part pack",
+            m.refdes, m.part_id, m.mpn
+        );
+    }
+    for n in &report.no_variant {
+        eprintln!("warning: {}", n.message);
+    }
+    for u in &report.unresolved_footprints {
+        eprintln!(
+            "warning: {}: footprint {} is not in the checked footprint library",
+            u.refdes, u.footprint
+        );
     }
     Ok(())
 }

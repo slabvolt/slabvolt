@@ -20,6 +20,7 @@ slabvolt-components.workspace = true
 slabvolt-core.workspace = true
 slabvolt-engine.workspace = true
 slabvolt-instruments.workspace = true
+slabvolt-kicad.workspace = true
 slabvolt-soc-esp32c3.workspace = true
 slabvolt-netlist.workspace = true
 slabvolt-parts.workspace = true

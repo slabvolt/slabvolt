@@ -409,9 +409,19 @@ fn pick_offer(offers: &[Offer]) -> Option<Offer> {
         .cloned()
 }
 
-/// The variant `p` buys: the first whose `params` equal the placement's
-/// values for every value parameter of the part (and every key a variant
-/// states), a value the placement leaves out being the `[analog]` default.
+/// The variant a placement buys, chosen exactly as the BOM chooses it:
+/// the first whose `params` equal the placement's values for every value
+/// parameter of the part (and every key a variant states), a value the
+/// placement leaves out being the `[analog]` default.
+///
+/// # Errors
+///
+/// Returns [`BomError`] (naming the placement's reference) when the part has
+/// no variant or none matches the placement's values.
+pub fn variant_for_placement<'a>(part: &'a PartFile, placement: &BomPlacement) -> Result<&'a Variant, BomError> {
+    select_variant(part, placement)
+}
+
 fn select_variant<'a>(part: &'a PartFile, p: &BomPlacement) -> Result<&'a Variant, BomError> {
     if part.variants.is_empty() {
         return Err(BomError::NoVariant {

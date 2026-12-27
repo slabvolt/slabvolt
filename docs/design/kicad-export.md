@@ -53,3 +53,23 @@ File → Export → KiCad writes a folder with the schematic, the netlist, and t
 
 - The pinned KiCad format version **and the official library revision**, and whether to emit a `fp-lib-table` / symbol library or only reference standard libraries plus a small Slabvolt library we maintain. The part creator (C3) should use the same version and mapping tables ([`ecosystem-integrations.md`](ecosystem-integrations.md) §2.1, open decision there).
 - Whether a starter unrouted PCB is in 0.2 or is explicitly deferred.
+
+## 8. Decision on fabrication outputs (#162)
+
+Decided 2026-12-27. Slabvolt does not write Gerber, drill or pick-and-place
+(CPL) files, and it does not write a starter `.kicad_pcb`. A circuit file
+holds a schematic, with no board outline, copper or board placement, so any
+such file would have to invent geometry.
+
+Fabrication compatibility goes through KiCad. `slabvolt fab` (in
+`slabvolt-kicad`) writes a KiCad s-expression netlist, an assembly BOM with
+the JLCPCB columns, and a report. Footprints, MPNs and LCSC numbers come
+from the part packs only. Components with no footprint, or with no
+orderable variant for their value, stay in the netlist and are named in the
+report. With `--footprints DIR`, footprints missing from a KiCad library
+folder are named too. The user imports the netlist in KiCad, lays out the
+board, and plots Gerber, drill and CPL there. See
+[`docs/src/guide/fabrication.md`](../src/guide/fabrication.md).
+
+The schematic export (`.kicad_sch`) in section 5 is still open. The netlist
+is the layout handoff until it lands.
