@@ -1,19 +1,21 @@
-//! `slabvolt circuit check` and `slabvolt circuit fmt` (RFC 0003, #136).
+//! `slabvolt circuit check`, `slabvolt circuit fmt`, and `slabvolt circuit diff` (RFC 0003, #136).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use slabvolt_circuit::diff::diff_circuits;
 use slabvolt_circuit::erc::{CheckFinding, CheckSeverity, format_json_report, run_checks_with_parts};
 use slabvolt_circuit::fs::{FsResolver, find_circuit_files, load_parts_dirs, read_text};
 use slabvolt_circuit::library::{
     PartsIndex, check_firmware, check_parts, check_signals, normalize, rail_warnings, update_hashes,
 };
-use slabvolt_circuit::{CircuitError, diagnostics, parse_unchecked, save};
+use slabvolt_circuit::{CircuitError, diagnostics, parse, parse_unchecked, save};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sub {
     Check,
     Fmt,
+    Diff,
 }
 
 #[derive(Debug)]
@@ -31,8 +33,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let sub = match args.first().map(String::as_str) {
         Some("check") => Sub::Check,
         Some("fmt") => Sub::Fmt,
-        Some(other) => return Err(format!("unknown circuit command '{other}' (expected check or fmt)")),
-        None => return Err("circuit needs a command (check or fmt)".into()),
+        Some("diff") => Sub::Diff,
+        Some(other) => {
+            return Err(format!(
+                "unknown circuit command '{other}' (expected check, fmt or diff)"
+            ));
+        }
+        None => return Err("circuit needs a command (check, fmt or diff)".into()),
     };
     let mut a = Args {
         sub,
@@ -45,13 +52,20 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut it = args[1..].iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--parts" => a.parts.push(it.next().ok_or("--parts needs a directory")?.into()),
+            "--parts" if sub != Sub::Diff => a.parts.push(it.next().ok_or("--parts needs a directory")?.into()),
             "--json" if sub == Sub::Check => a.json = true,
             "--check" if sub == Sub::Fmt => a.check = true,
             "--update-hashes" if sub == Sub::Fmt => a.update_hashes = true,
+            "--json" if sub == Sub::Diff => a.json = true,
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
             s => a.paths.push(PathBuf::from(s)),
         }
+    }
+    if sub == Sub::Diff {
+        if a.paths.len() != 2 {
+            return Err("circuit diff needs exactly two circuit files: <a> <b>".into());
+        }
+        return Ok(a);
     }
     if a.paths.is_empty() {
         return Err("give at least one circuit file or directory".into());
@@ -72,6 +86,9 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if a.sub == Sub::Diff {
+        return diff_files(&a.paths[0], &a.paths[1], a.json);
+    }
     let setup = load_parts_dirs(&a.parts)
         .map_err(|e| format!("parts library: {e} (use --parts DIR)"))
         .and_then(|lib| find_circuit_files(&a.paths).map(|files| (lib, files)));
@@ -115,6 +132,7 @@ pub fn run(args: &[String]) -> ExitCode {
         let ok = match a.sub {
             Sub::Check => check_file(f, &lib),
             Sub::Fmt => fmt_file(f, &lib, &a),
+            Sub::Diff => unreachable!(),
         };
         if !ok {
             failed += 1;
@@ -128,6 +146,34 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("{verb} {} circuit file(s)", files.len());
         ExitCode::SUCCESS
     }
+}
+
+fn diff_files(before_path: &Path, after_path: &Path, json: bool) -> ExitCode {
+    let load = |p: &Path| {
+        let src = read_text(p).map_err(|e| e.with_path(p))?;
+        parse(&src).map_err(|e| e.with_path(p))
+    };
+    let before = match load(before_path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let after = match load(after_path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let diff = diff_circuits(&before, &after);
+    if json {
+        print!("{}", diff.to_json_pretty());
+    } else {
+        println!("{}", diff.format_human());
+    }
+    ExitCode::SUCCESS
 }
 
 fn report(path: &Path, errors: Vec<CircuitError>) -> bool {

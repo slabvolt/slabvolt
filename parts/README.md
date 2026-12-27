@@ -46,3 +46,29 @@ Current parts:
 | `discretes/p2n2222a` | `onsemi.p2n2222a` | P2N2222A NPN, 40 V 600 mA (Gummel-Poon fit to onsemi P2N2222A/D) |
 | `optoelectronic/photodiode-bpw34` | `vishay.bpw34` | BPW34 PIN photodiode (diode plus photocurrent; placement `irradiance` in W/m², `wavelength` in nm, `angle` in degrees; pins 1 = K, 2 = A) |
 | `timers/ne555` | `ti.ne555` | NE555 precision timer macromodel (`ne555.lib`), checked against TI SLFS022K |
+| `passives/capacitor-electrolytic` | `nichicon.uvr1e101mdd` | Nichicon UVR aluminium electrolytic capacitor, 100 µF 25 V (radial, ±20 %; ESR about 0.4 Ω typical, from the Nichicon UVR datasheet) |
+| `passives/inductor` | `bourns.srr1260` | Bourns SRR1260 shielded power inductor, 10 / 47 / 100 µH (±20 %; DCR 95 mΩ max and Isat 3.0 A at 47 µH) |
+| `discretes/1n4007` | `onsemi.1n4007` | 1N4007 1000 V 1 A rectifier diode (VF 1.1 V max at 1 A, from onsemi 1N4001..1N4007 Rev. 11) |
+| `discretes/ss14` | `vishay.ss14` | SS14 40 V 1 A SMD Schottky diode, SMA (VF 0.5 V max at 1 A, from Vishay SS12..SS16) |
+| `discretes/1n5819` | `onsemi.1n5819` | 1N5819 40 V 1 A Schottky diode (VF 0.6 V max at 1 A, from onsemi 1N5817/1N5818/1N5819 Rev. 9) |
+| `discretes/bzx84c3v3` | `nexperia.bzx84c3v3` | BZX84-C3V3 3.3 V 250 mW Zener diode (VZ 3.1 to 3.5 V at 5 mA, from Nexperia BZX84 Rev. 6) |
+| `discretes/bzx84c5v1` | `nexperia.bzx84c5v1` | BZX84-C5V1 5.1 V 250 mW Zener diode (VZ 4.8 to 5.4 V at 5 mA, from Nexperia BZX84 Rev. 6) |
+| `discretes/2n3906` | `onsemi.2n3906` | 2N3906 PNP small-signal transistor, -40 V -200 mA (fit to onsemi 2N3906 Rev. 8) |
+| `discretes/bc557b` | `onsemi.bc557b` | BC557B PNP small-signal transistor, -45 V -100 mA (fit to onsemi BC556/BC557/BC558) |
+| `discretes/ao3400a` | `aos.ao3400a` | AO3400A 30 V 5.7 A logic-level N-MOSFET |
+| `discretes/ao3401a` | `aos.ao3401a` | AO3401A -30 V -4 A logic-level P-MOSFET |
+| `discretes/irlz44n` | `infineon.irlz44n` | IRLZ44N 55 V 47 A logic-level power N-MOSFET |
+| `leds/yellow-0603` | `kingbright.apt1608syck` | Yellow 0603 LED |
+| `leds/white-0603` | `kingbright.apt1608qwf` | White 0603 LED |
+| `regulators/ams1117-5.0` | `ams.ams1117-5.0` | AMS1117-5.0 1 A LDO, with the AMS1117 macromodel (`ams1117.lib`) |
+| `regulators/tl431` | `ti.tl431` | TL431 programmable shunt voltage reference, with our own macromodel (`tl431.lib`, fit to TI SLVS543Q) |
+| `opamps/lm358` | `ti.lm358` | LM358 dual operational amplifier, with our own macromodel (`lm358.lib`, fit to TI SLOS068AA) |
+| `opamps/mcp6002` | `microchip.mcp6002` | MCP6002 dual rail-to-rail CMOS op-amp, with our own macromodel (`mcp6002.lib`) |
+| `comparators/lm393` | `ti.lm393` | LM393 dual open-collector comparator, with our own macromodel (`lm393.lib`, fit to TI SLCS005AE) |
+| `relays/omron-g5le-1-5v` | `omron.g5le-1-5vdc` | G5LE-1 5VDC SPDT power relay (Rust model `rust:relay`: coil, flyback and contacts) |
+| `motors/towerpro-sg90` | `towerpro.sg90` | SG90 9g micro PWM servo (Rust model `rust:servo`) |
+| `motors/emax-es9051` | `emax.es9051` | ES9051 4.3g digital micro PWM servo (Rust model `rust:servo`) |
+| `sensors/tdk-mpu6050` | `tdk.mpu6050` | MPU-6050 6-axis IMU, GY-521 (Rust model `rust:mpu6050`) |
+| `sensors/ntc-10k` | `murata.ncp18xh103f03rb` | Murata 10 kΩ NTC thermistor (B3380) |
+| `displays/sitronix-st7735` | `sitronix.st7735` | ST7735 128×160 SPI TFT display (Rust model `rust:st7735`) |
+| `memory/sd-card-spi` | `generic.sd-card-spi` | SD/SDHC memory card, SPI mode (Rust model `rust:sd_card`) |

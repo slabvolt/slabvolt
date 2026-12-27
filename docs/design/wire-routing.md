@@ -42,7 +42,7 @@ The router replaces only net polylines. Symbols stay as hand-drawn or shared pri
 
 ## 3. Data model
 
-A small in-repo model, not a file format yet (the engine plan's circuit file, phase E4, will carry it). Likely a module in `slabvolt-ui` at first; a separate `of-schematic` crate only if the breadboard view or KiCad export (P3) needs the same types outside the GUI.
+A small in-repo model, not a file format yet (the engine plan's circuit file, phase E4, will carry it). Likely a module in `slabvolt-ui` at first; a separate `slabvolt-schematic` crate only if the breadboard view or KiCad export (P3) needs the same types outside the GUI.
 
 - Component: id, reference, body `Rect` (obstacle), and pins.
 - Pin: id, name, position in schematic units, departure direction (N/E/S/W), and the net it belongs to.
@@ -115,7 +115,7 @@ This work sits under the still-open P2 item "egui schematic editor (place, wire,
 2. Pin snapping: leave pins at their hand-authored coordinates (stubs take up the off-grid remainder) or nudge symbols onto the grid in a dedicated, visually reviewed step.
 3. Power and ground: keep labelled stubs and implicit name-based connectivity (current demos and d1) as the default, and only draw a full rail when the net has no label or the user asks for one?
 4. Hop style: decided: a small semicircle in the same stroke, on the later-routed net (power and ground first, then fanout, then name). A vertical hopping wire bulges east; a horizontal hopping wire bulges north. Junction dots are never drawn at a crossing.
-5. Where the code lives: `slabvolt-ui` module vs a later `of-schematic` crate. Start in `slabvolt-ui`; extract when P3 breadboard or KiCad export needs the types without pulling in egui.
+5. Where the code lives: `slabvolt-ui` module vs a later `slabvolt-schematic` crate. Start in `slabvolt-ui`; extract when P3 breadboard or KiCad export needs the types without pulling in egui.
 6. Persisting routes: recompute always (simpler, must stay deterministic) vs storing geometry once waypoints exist so a user's jog does not vanish on the next open. Proposal: recompute until PR 6, then store waypoints (and the cache) with the project.
 7. Live styling: when §9 voltage colouring or current dots arrive, do they attach to the generated polylines only, leaving symbol strokes as they are? (Recommended: yes.)
 

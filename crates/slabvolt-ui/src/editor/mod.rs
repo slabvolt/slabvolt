@@ -7,6 +7,9 @@
 
 pub mod canvas;
 pub mod checks;
+pub mod diff_overlay;
+#[cfg(feature = "gui")]
+pub mod diff_ui;
 pub mod doc;
 pub mod inspector;
 pub mod live_sim;
@@ -24,6 +27,7 @@ pub use checks::{
     CheckFinding, CheckSeverity, OperatingPoint, format_solver_error, run_checks, run_checks_with_op,
     run_checks_with_parts,
 };
+pub use diff_overlay::{DiffFocusTarget, DiffOverlayModel, DiffViewMode, DiffVisualStatus};
 pub use doc::{
     CircuitDocument, DEFAULT_HISTORY_LIMIT, DocError, EditCommand, GRID, History, HistoryEntry, MergeKey, PinRef,
     Selection, snap, snap_pt,

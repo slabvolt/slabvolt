@@ -26,12 +26,15 @@ pub mod bom;
 pub mod build;
 #[cfg(feature = "demos")]
 pub mod demos;
+pub mod diff;
 #[cfg(feature = "engine")]
 pub mod embedded;
 #[cfg(feature = "erc")]
 pub mod erc;
 #[cfg(feature = "fs")]
 pub mod fs;
+#[cfg(all(feature = "fs", not(target_arch = "wasm32")))]
+pub mod history;
 #[cfg(feature = "engine")]
 pub mod library;
 #[cfg(feature = "engine")]
