@@ -59,7 +59,7 @@ Limits of today's validator, which the creator must not silently inherit: `PartF
 
 ## 4. Goals, non-goals and packaging
 
-Goals, non-goals, crate placement (`of-part-creator` or an extension of `slabvolt-parts`), CLI versus desktop versus standalone, and the C1 to C5 phase list are unchanged in intent from the first draft; the detailed requirements now live in the sub-notes. In short:
+Goals, non-goals, crate placement (`slabvolt-part-creator` or an extension of `slabvolt-parts`), CLI versus desktop versus standalone, and the C1 to C5 phase list are unchanged in intent from the first draft; the detailed requirements now live in the sub-notes. In short:
 
 - C1 (P3): CLI, schema hygiene, unencrypted SPICE import, ngspice-runnable deck, a stricter validator.
 - C2 (P3): desktop authoring UI.

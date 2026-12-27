@@ -55,6 +55,7 @@ pub struct Args {
     pub step: f64,
     pub out: Option<PathBuf>,
     pub vcd: Option<PathBuf>,
+    pub raw: Option<PathBuf>,
     pub log: Option<PathBuf>,
     pub uart: bool,
     /// Measure unpowered `mode = "ohms"` multimeter instruments and print their readings.
@@ -94,6 +95,7 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
         step: 10e-6,
         out: None,
         vcd: None,
+        raw: None,
         log: None,
         uart: false,
         ohms: false,
@@ -107,8 +109,9 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
             "--step" => a.step = parse_time(&value("a time")?)?,
             "--out" | "-o" => a.out = Some(value("a file name")?.into()),
             "--vcd" => a.vcd = Some(value("a file name")?.into()),
+            "--raw" => a.raw = Some(value("a file name")?.into()),
             "--log" => {
-                let path = PathBuf::from(value("a .csv or .vcd file name")?);
+                let path = PathBuf::from(value("a .csv, .vcd or .raw file name")?);
                 log_format(&path)?;
                 a.log = Some(path);
             }
@@ -161,6 +164,7 @@ fn signals(file: &slabvolt_circuit::CircuitFile) -> Vec<String> {
 enum LogFormat {
     Csv,
     Vcd,
+    Raw,
 }
 
 fn log_format(path: &Path) -> Result<LogFormat, String> {
@@ -171,7 +175,11 @@ fn log_format(path: &Path) -> Result<LogFormat, String> {
     {
         Some("csv") => Ok(LogFormat::Csv),
         Some("vcd") => Ok(LogFormat::Vcd),
-        _ => Err(format!("--log '{}' needs a .csv or .vcd file name", path.display())),
+        Some("raw") => Ok(LogFormat::Raw),
+        _ => Err(format!(
+            "--log '{}' needs a .csv, .vcd or .raw file name",
+            path.display()
+        )),
     }
 }
 
@@ -290,7 +298,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     let res = FsResolver::for_file(&a.file).with_rom("espressif.esp32-c3", C3_ROM);
     if a.ohms {
         run_ohms(&src, &file, &parts, &reg, &res)?;
-        if a.out.is_none() && a.vcd.is_none() && a.log.is_none() && !a.uart {
+        if a.out.is_none() && a.vcd.is_none() && a.raw.is_none() && a.log.is_none() && !a.uart {
             return Ok(());
         }
     }
@@ -387,12 +395,16 @@ pub fn run(a: &Args) -> Result<(), String> {
     if let Some(p) = &a.vcd {
         write(p, |w| waves.write_vcd(w))?;
     }
+    if let Some(p) = &a.raw {
+        write(p, |w| waves.write_spice_raw(w, &b.file.circuit.name))?;
+    }
     if let Some((path, format, l)) = log {
         let names = l.into_iter().map(|(n, _)| n).collect();
         let logged = Waveforms::from_columns("time", waves.x.clone(), names, log_columns);
         match format {
             LogFormat::Csv => write(&path, |w| logged.write_csv(w))?,
             LogFormat::Vcd => write(&path, |w| logged.write_vcd_wires(w, &wires))?,
+            LogFormat::Raw => write(&path, |w| logged.write_spice_raw(w, &b.file.circuit.name))?,
         }
     }
     for u in &uarts {

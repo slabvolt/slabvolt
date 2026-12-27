@@ -765,6 +765,15 @@ pub(crate) type ScopeTraces = Vec<(String, Vec<(String, Vec<(f64, f64)>)>)>;
 
 /// A file `scope` instrument on the desktop (the 555 demos): its probes'
 /// channels on [`SessionSim::bench`], in the file's order.
+/// Raw unit of a probed signal.
+fn signal_unit(sig: &Signal) -> &'static str {
+    match sig {
+        Signal::PinCurrent { .. } => "current",
+        Signal::NetVolts(_) | Signal::DiffVolts(_, _) | Signal::Digital { .. } => "voltage",
+        Signal::Reading { .. } => "",
+    }
+}
+
 pub(crate) struct FileScope {
     pub reference: String,
     pub channels: Vec<(String, ChannelId)>,
@@ -1155,6 +1164,25 @@ impl SessionSim {
             .find(|(_, c)| c.signal == signal)
             .map(|(_, c)| c.ring.iter().collect())
             .unwrap_or_default()
+    }
+
+    /// Raw unit of each file-scope channel, shaped like
+    /// [`ScopeTraces`] without the samples: (reference, [(probe, unit)]).
+    pub(crate) fn file_scope_units(&self) -> Vec<(String, Vec<(String, &'static str)>)> {
+        self.file_scopes
+            .iter()
+            .map(|sc| {
+                let units = sc
+                    .channels
+                    .iter()
+                    .map(|(name, id)| {
+                        let unit = self.bench.channel(*id).map_or("", |c| signal_unit(&c.signal));
+                        (name.clone(), unit)
+                    })
+                    .collect();
+                (sc.reference.clone(), units)
+            })
+            .collect()
     }
 
     /// The file's scopes: (reference, [(probe, samples)]).

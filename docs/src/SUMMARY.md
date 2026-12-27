@@ -9,6 +9,7 @@
 - [Official examples and sharing](guide/examples-and-sharing.md)
 - [Compatibility and wiring checks](guide/compatibility-checks.md)
 - [Wireless simulation](guide/wireless.md)
+- [Waveform export](guide/waveform-export.md)
 - [Authoring a part](guide/part-creator.md)
 - [Contributing](contributing.md)
 - [Roadmap](roadmap.md)

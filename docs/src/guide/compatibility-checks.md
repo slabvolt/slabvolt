@@ -1,7 +1,9 @@
 # Compatibility and wiring checks
 
-This page previews the planned check panel and cited ratings on each part. It
-does not work yet. The design is in
+The Checks panel and the first six rules shipped with Editor E5 (#180): floating pin,
+no ground, shorted supply, invalid parameter, LED without a resistor, and supply too
+high. CLI findings in `slabvolt circuit check` and the follow-on rules (#136) are
+still open. The design is in
 [`docs/design/compatibility-checks.md`](https://github.com/slabvolt/slabvolt/blob/main/docs/design/compatibility-checks.md).
 The batch command `slabvolt review` and the full limits table remain a P4 item
 in
