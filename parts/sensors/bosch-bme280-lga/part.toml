@@ -108,3 +108,15 @@ class = "box"
 title = "BME280"
 body = [0.0, 0.0, 80.0, 104.0]
 # A box takes its pins (and their labels) from the placement.
+
+[interface.logic]
+vih_min_vdd_ratio = { value = 0.80, source = { document = "Bosch BST-BME280-DS001-24", clause = "Section 5.1 Digital Interface" } }
+vil_max_vdd_ratio = { value = 0.20, source = { document = "Bosch BST-BME280-DS001-24", clause = "Section 5.1 Digital Interface" } }
+v_in_max_vdd_offset = { value = 0.3, unit = "V", source = { document = "Bosch BST-BME280-DS001-24", clause = "Section 1.2 Absolute Maximum Ratings" } }
+
+[interface.decoupling]
+pin = "VDD"
+min_capacitance = { value = 100e-9, unit = "F", source = { document = "Bosch BST-BME280-DS001-24", clause = "Section 6.3 Connection Diagram" } }
+
+[interface.i2c]
+pin_capacitance_pf = 10.0

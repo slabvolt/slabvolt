@@ -124,3 +124,15 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "74HC08"
 body = [0.0, 0.0, 104.0, 176.0]
+
+[interface.logic]
+vih_min_vdd_ratio = { value = 0.70, source = { document = "TI SN74HC08N SCLS081", clause = "Recommended Operating Conditions" } }
+vil_max_vdd_ratio = { value = 0.3, source = { document = "TI SN74HC08N SCLS081", clause = "Recommended Operating Conditions" } }
+voh_min_vdd_ratio = { value = 0.85, condition = "IOH = -4 mA at 4.5 V", source = { document = "TI SN74HC08N SCLS081", clause = "Electrical Characteristics" } }
+vol_max = { value = 0.33, unit = "V", condition = "IOL = 4 mA at 4.5 V", source = { document = "TI SN74HC08N SCLS081", clause = "Electrical Characteristics" } }
+v_in_max_vdd_offset = { value = 0.5, unit = "V", source = { document = "TI SN74HC08N SCLS081", clause = "Absolute Maximum Ratings" } }
+
+[interface.decoupling]
+pin = "VCC"
+min_capacitance = { value = 100e-9, unit = "F", source = { document = "TI SN74HC08N SCLS081", clause = "Power Supply Recommendations" } }
+note = "Place a 100 nF ceramic bypass capacitor close to VCC and GND."

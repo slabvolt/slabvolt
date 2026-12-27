@@ -15,7 +15,12 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 pub mod creator;
+pub mod interface;
 pub mod pack;
+pub use interface::{
+    CitedValue, DecouplingSpec, I2cInterface, InterfaceSpec, LimitsSpec, LogicInterface, POLARITY_KINDS, PolaritySpec,
+    RatingSource,
+};
 pub mod spice_import;
 pub use pack::{
     API, Anchor, CAPABILITIES, End, Expect, FORMAT, PackTest, Paint, SUPPORTED_CAPABILITIES, SYMBOL_CLASSES, Symbol,
@@ -394,6 +399,9 @@ pub struct PartFile {
     /// Electrical parameters (free-form keys).
     #[serde(default)]
     pub electrical: BTreeMap<String, toml::Value>,
+    /// Cited electrical interface, decoupling, stress, and polarity metadata (`[interface]`).
+    #[serde(default)]
+    pub interface: Option<InterfaceSpec>,
     /// Analog behaviour, if the part takes part in the analog solve.
     pub analog: Option<AnalogModel>,
     /// Purchasable variants.
@@ -512,6 +520,9 @@ impl PartFile {
             if !valid_hash {
                 out.push(format!("model_source.sha256 must be 64 hex chars, got '{}'", ms.sha256));
             }
+        }
+        if let Some(iface) = &self.interface {
+            iface.check(self, &mut out);
         }
         self.check_pack(&mut out);
         out

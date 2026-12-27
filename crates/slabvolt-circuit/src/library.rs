@@ -28,6 +28,11 @@ impl PartsIndex {
         Self { parts: map }
     }
 
+    /// Borrow the underlying part-id map.
+    pub fn parts_map(&self) -> &BTreeMap<String, PartFile> {
+        &self.parts
+    }
+
     /// The part with this id.
     pub fn get(&self, id: &str) -> Option<&PartFile> {
         self.parts.get(id)
