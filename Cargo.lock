@@ -2687,6 +2687,7 @@ dependencies = [
  "slabvolt-core",
  "slabvolt-engine",
  "slabvolt-instruments",
+ "slabvolt-kicad",
  "slabvolt-netlist",
  "slabvolt-parts",
  "slabvolt-soc-esp32c3",
@@ -2778,6 +2779,12 @@ dependencies = [
 [[package]]
 name = "slabvolt-kicad"
 version = "0.0.1"
+dependencies = [
+ "slabvolt-bom",
+ "slabvolt-circuit-format",
+ "slabvolt-parts",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "slabvolt-netlist"
