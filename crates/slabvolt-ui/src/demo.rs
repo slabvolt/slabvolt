@@ -3433,6 +3433,13 @@ fn scope_contents(
         if zoom != 0 {
             apply_time_div(session, time_div, trace::step_time_div(*time_div, zoom));
         }
+        let channels = [crate::scope_export::ScopeChannel {
+            name: "LED current".to_owned(),
+            unit: "current",
+            scale: 1e-3,
+            points: trace_src.to_vec(),
+        }];
+        crate::scope_export::export_row(ui, "scope", &channels);
     }
 }
 
@@ -3472,6 +3479,26 @@ fn file_instruments(ui: &mut Ui, snap: &Snapshot, time_div: &mut f64, session: &
         }
         for (reference, probe, text) in &snap.file_meters {
             ui.monospace(format!("{reference} \u{00b7} {probe}: {text}"));
+        }
+        let mut channels = Vec::new();
+        for (reference, chans) in &snap.file_scopes {
+            for (name, pts) in chans {
+                let unit = snap
+                    .file_scope_units
+                    .iter()
+                    .find(|(r, _)| r == reference)
+                    .and_then(|(_, us)| us.iter().find(|(n, _)| n == name))
+                    .map_or("", |(_, u)| *u);
+                channels.push(crate::scope_export::ScopeChannel {
+                    name: format!("{reference} {name}"),
+                    unit,
+                    scale: 1.0,
+                    points: pts.clone(),
+                });
+            }
+        }
+        if !channels.is_empty() {
+            crate::scope_export::export_row(ui, "scope", &channels);
         }
     }
 }

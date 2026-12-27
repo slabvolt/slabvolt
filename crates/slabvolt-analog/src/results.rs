@@ -218,6 +218,52 @@ impl Waveforms {
         Ok(())
     }
 
+    /// Write a SPICE raw plot (ASCII, readable by ngspice) titled TITLE.
+    /// Transient results use time as the scale; DC sweeps use the swept
+    /// source. Units follow the signal names (v(...) voltage, i(...)
+    /// current). Values are written with full f64 precision.
+    ///
+    /// # Errors
+    /// Returns any I/O error from w.
+    pub fn write_spice_raw(&self, w: &mut dyn Write, title: &str) -> io::Result<()> {
+        let transient = self.x_name == "time";
+        let x_unit = if transient {
+            "time".to_owned()
+        } else {
+            source_unit(&self.x_name)
+        };
+        let mut vars = vec![(self.x_name.clone(), x_unit)];
+        vars.extend(
+            self.names
+                .iter()
+                .map(|n| (n.clone(), crate::raw::unit_for(n).to_owned())),
+        );
+        let mut cols: Vec<&[f64]> = vec![self.x.as_slice()];
+        cols.extend(self.columns.iter().map(Vec::as_slice));
+        let plotname = if transient {
+            "Transient Analysis"
+        } else {
+            "DC transfer characteristic"
+        };
+        crate::raw::write_real(w, title, plotname, &vars, &cols, self.x.len())
+    }
+
+    /// [`Self::write_spice_raw`] with an explicit raw unit per column (empty keeps the unit inferred from the name).
+    ///
+    /// # Errors
+    /// Returns any I/O error from w.
+    pub fn write_spice_raw_units(&self, w: &mut dyn Write, title: &str, units: &[&str]) -> io::Result<()> {
+        let mut vars = vec![(self.x_name.clone(), "time".to_owned())];
+        vars.extend(self.names.iter().enumerate().map(|(j, n)| {
+            let u = units.get(j).copied().unwrap_or("");
+            let u = if u.is_empty() { crate::raw::unit_for(n) } else { u };
+            (n.clone(), u.to_owned())
+        }));
+        let mut cols: Vec<&[f64]> = vec![self.x.as_slice()];
+        cols.extend(self.columns.iter().map(Vec::as_slice));
+        crate::raw::write_real(w, title, "Transient Analysis", &vars, &cols, self.x.len())
+    }
+
     /// Write an IEEE 1364 VCD file with `real` variables (time in fs).
     pub fn write_vcd(&self, w: &mut dyn Write) -> io::Result<()> {
         self.write_vcd_wires(w, &[])
@@ -282,6 +328,16 @@ fn vcd_id(mut i: usize) -> String {
     }
 }
 
+/// Unit of a swept source: V... voltage, I... current.
+fn source_unit(name: &str) -> String {
+    match name.chars().next().map(|c| c.to_ascii_uppercase()) {
+        Some('V') => "voltage",
+        Some('I') => "current",
+        _ => "",
+    }
+    .to_owned()
+}
+
 /// Piecewise-linear interpolation of `(xs, ys)` at `x` (clamped at the ends).
 pub fn interpolate(xs: &[f64], ys: &[f64], x: f64) -> f64 {
     if xs.is_empty() {
@@ -342,6 +398,25 @@ impl AcResult {
                 .map(|(r, m)| m.atan2(*r).to_degrees())
                 .collect(),
         )
+    }
+
+    /// Write a complex SPICE raw plot (ASCII, AC Analysis) titled TITLE,
+    /// with frequency as the scale.
+    ///
+    /// # Errors
+    /// Returns any I/O error from w.
+    pub fn write_spice_raw(&self, w: &mut dyn Write, title: &str) -> io::Result<()> {
+        let mut vars = vec![("frequency".to_owned(), "frequency".to_owned())];
+        vars.extend(
+            self.names
+                .iter()
+                .map(|n| (n.clone(), crate::raw::unit_for(n).to_owned())),
+        );
+        let mut cols: Vec<Vec<(f64, f64)>> = vec![self.freq.iter().map(|&f| (f, 0.0)).collect()];
+        for j in 0..self.names.len() {
+            cols.push(self.re[j].iter().zip(&self.im[j]).map(|(&r, &i)| (r, i)).collect());
+        }
+        crate::raw::write_complex(w, title, &vars, &cols, self.freq.len())
     }
 
     /// Write `frequency,mag(sig),ph(sig),...` with phases in degrees.

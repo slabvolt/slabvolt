@@ -79,3 +79,6 @@ mod wire_flow_flash;
 pub use demo::SlabvoltDemo;
 #[cfg(feature = "gui")]
 pub use serial::SerialMonitorPanel;
+
+#[cfg(feature = "gui")]
+mod scope_export;
