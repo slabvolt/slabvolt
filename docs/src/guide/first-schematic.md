@@ -88,7 +88,7 @@ All five examples live in `circuits/examples/` and can be opened directly from t
 | 5.1 V Zener shunt regulator | `circuits/examples/zener-regulator.circuit.toml` | Beginner | 1N4733A Zener clamping from a 9 V rail, net label `vreg`, 1 kohm load | `v(vreg) = 4.98 V`, `i(R2) = 4.98 mA` |
 | 2N3904 NPN low-side LED switch | `circuits/examples/npn-led-switch.circuit.toml` | Intermediate | BJT base biasing (10 kohm), low-side switching, collector saturation | `v(base) = 0.74 V`, `v(col) = 0.08 V`, `i(R2) = 12.9 mA` |
 | LM358 non-inverting amplifier (x2) | `circuits/examples/lm358-amplifier.circuit.toml` | Intermediate | LM358 SPICE macromodel, resistive feedback gain (1 + R4/R3 = 2), channel-2 termination | `v(vin) = 2.09 V`, `v(vout) = 4.19 V` |
-| 74HC08 AND gate logic indicator | `circuits/examples/hc08-and-gate.circuit.toml` | Intermediate | SN74HC08N DIP-14 pinout, grounded unused CMOS inputs, `nc` unused outputs | `v(out_y) = 4.86 V`, `i(R3) = 4.01 mA` |
+| 74HC08 AND gate logic indicator | `circuits/examples/hc08-and-gate.circuit.toml` | Intermediate | SN74HC08N DIP-14 pinout, 100 nF VCC decoupling (C1), grounded unused CMOS inputs, `nc` unused outputs | `v(out_y) = 4.86 V`, `i(R3) = 4.01 mA` |
 
 ## What comes next
 

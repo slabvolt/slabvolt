@@ -3,7 +3,7 @@ format = 1
 [circuit]
 name = "74HC08 AND gate logic indicator"
 ground = "gnd"
-description = "Gate 1 of an SN74HC08N quadruple 2-input AND IC runs from 5 V with both inputs pulled high through 10 kohm resistors (R1, R2), driving a blue 0603 LED through R3 (470 ohm). Unused CMOS inputs are tied to ground and unused outputs are marked no-connect."
+description = "Gate 1 of an SN74HC08N quadruple 2-input AND IC runs from 5 V with both inputs pulled high through 10 kohm resistors (R1, R2), driving a blue 0603 LED through R3 (470 ohm). Unused CMOS inputs are tied to ground and unused outputs are marked no-connect. C1 (100 nF ceramic) decouples U1.VCC to ground."
 
 [sim]
 max_step = 1e-4
@@ -94,6 +94,19 @@ pins = [
   { pin = "K", at = [12, 24], dir = "S" },
 ]
 
+[[component]]
+ref = "C1"
+part = "generic.capacitor-mlcc"
+at = [384, 20]
+params = { capacitance = 1e-7 }
+
+[component.schematic]
+body = [0, 0, 24, 24]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 24], dir = "S" },
+]
+
 [[symbol]]
 ref = "GND1"
 kind = "ground"
@@ -106,7 +119,7 @@ pins = [
 [[net]]
 name = "vcc"
 kind = "power"
-pins = ["V1.+", "R1.1", "R2.1", "U1.VCC"]
+pins = ["V1.+", "R1.1", "R2.1", "U1.VCC", "C1.1"]
 
 [[net]]
 name = "in_a"
@@ -131,7 +144,7 @@ pins = ["R3.2", "D1.A"]
 [[net]]
 name = "gnd"
 kind = "ground"
-pins = ["V1.-", "U1.GND", "U1.2A", "U1.2B", "U1.3A", "U1.3B", "U1.4A", "U1.4B", "D1.K", "GND1.1"]
+pins = ["V1.-", "U1.GND", "U1.2A", "U1.2B", "U1.3A", "U1.3B", "U1.4A", "U1.4B", "D1.K", "C1.2", "GND1.1"]
 
 [[probe]]
 name = "LED current"
