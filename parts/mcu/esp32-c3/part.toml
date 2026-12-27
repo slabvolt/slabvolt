@@ -148,3 +148,14 @@ kind = "rect"
 points = [[0.0, 0.0, -1], [0.0, 0.0, 1]]
 radius = 4.0
 stroke = { role = "wire" }
+
+[interface.logic]
+vih_min_vdd_ratio = { value = 0.75, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+vil_max_vdd_ratio = { value = 0.25, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+voh_min_vdd_ratio = { value = 0.80, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+vol_max_vdd_ratio = { value = 0.10, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+v_in_abs_max = { value = 3.6, unit = "V", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-1 Absolute Maximum Ratings", page = 39 } }
+v_in_max_vdd_offset = { value = 0.3, unit = "V", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics (VIH max = VDD + 0.3 V)", page = 40 } }
+
+[interface.limits]
+i_out_max = { value = 0.04, unit = "A", condition = "single GPIO pad, max drive strength", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }

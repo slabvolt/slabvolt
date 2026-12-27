@@ -96,3 +96,7 @@ class = "box"
 title = "BME280"
 body = [0.0, 0.0, 60.0, 60.0]
 # A box takes its pins (and their labels) from the placement.
+
+[interface.i2c]
+internal_pullup_ohms = 10000.0
+pin_capacitance_pf = 10.0

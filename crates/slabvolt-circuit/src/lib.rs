@@ -29,6 +29,8 @@ pub mod demos;
 pub mod diff;
 #[cfg(feature = "engine")]
 pub mod embedded;
+#[cfg(feature = "erc")]
+pub mod erc;
 #[cfg(feature = "fs")]
 pub mod fs;
 #[cfg(all(feature = "fs", not(target_arch = "wasm32")))]
@@ -37,6 +39,8 @@ pub mod history;
 pub mod library;
 #[cfg(feature = "engine")]
 pub mod loads;
+#[cfg(feature = "fs")]
+pub mod pack;
 #[cfg(feature = "engine")]
 pub mod resistance;
 

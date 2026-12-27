@@ -11,3 +11,9 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+slabvolt-bom.workspace = true
+slabvolt-circuit-format.workspace = true
+slabvolt-parts.workspace = true
+thiserror.workspace = true
