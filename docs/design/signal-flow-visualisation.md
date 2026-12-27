@@ -4,7 +4,7 @@ Status: proposed (design only, no code). Phase G0 is this document (P2). G1 to G
 Date: 2026-11-24.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (accuracy tiers), §9 (user interface, logic analyser, scope); [`engine-components.md`](engine-components.md) (base engine, instruments); [`interconnects.md`](interconnects.md) (ideal nets today, parasitics in W4); [`buses.md`](buses.md) (pin-level edges, transaction packets, decoders); [`component-stress-states.md`](component-stress-states.md) (additive visuals, reduce-motion); [`schematic-themes.md`](schematic-themes.md) (canvas-only theme colours); [`wire-routing.md`](wire-routing.md) (routed net paths, schematic look and feel); [`editor-integration.md`](editor-integration.md) (I3 `slabvolt-gdb`, later source-level debug); [`arduino-idf-mvp-demos.md`](arduino-idf-mvp-demos.md).
 
-Stefan asked to see where signals go inside the ESP32, and where they move on the schematic, while noting that motion could be impractical at high speeds. He also asked to be able to view the memory module. This plan covers three linked views: a live block diagram of the chip that lights the path a signal actually takes, motion and level cues along the schematic wires, and a memory map and hex viewer of what the CPU and the flash chip contain.
+The user asked to see where signals go inside the ESP32, and where they move on the schematic, while noting that motion could be impractical at high speeds. The user also asked to be able to view the memory module. This plan covers three linked views: a live block diagram of the chip that lights the path a signal actually takes, motion and level cues along the schematic wires, and a memory map and hex viewer of what the CPU and the flash chip contain.
 
 ## 1. Current state
 

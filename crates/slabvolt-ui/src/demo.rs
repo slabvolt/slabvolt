@@ -147,6 +147,13 @@ pub struct SlabvoltDemo {
     editor: crate::editor::EditorState,
     /// Last non-blocking editor canvas/command error (naming the component).
     editor_error: Option<String>,
+    /// File revision history window (git commits + local snapshots, #218).
+    #[cfg(not(target_arch = "wasm32"))]
+    file_history: crate::editor::diff_ui::FileHistoryState,
+    /// Open visual schematic diff window (Overlay / Side-by-side, #218).
+    diff_view: Option<crate::editor::diff_ui::DiffViewState>,
+    /// Native file picker receiver for "Compare with file...".
+    diff_pick_rx: Option<std::sync::mpsc::Receiver<crate::open::Pick>>,
     /// Live re-simulation debounce/commit scheduler (Editor E5, #168).
     live_sim: crate::editor::LiveSimScheduler,
     /// Last `doc.revision` observed by `sync_live_editor`.
@@ -262,6 +269,10 @@ impl SlabvoltDemo {
             last_window_title: String::new(),
             editor: crate::editor::EditorState::default(),
             editor_error: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            file_history: crate::editor::diff_ui::FileHistoryState::default(),
+            diff_view: None,
+            diff_pick_rx: None,
             live_sim: crate::editor::LiveSimScheduler::new(0),
             last_observed_doc_rev: 0,
             was_debouncing_input: false,
@@ -810,6 +821,25 @@ impl SlabvoltDemo {
             let open = self.open_prefs.clone();
             self.save_prefs(|p| p.open = open);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if !cfg!(test) {
+            let canonical = slabvolt_circuit::save(&self.doc.file);
+            if let Err(e) = slabvolt_circuit::history::record_snapshot(
+                &path,
+                &canonical,
+                slabvolt_circuit::history::DEFAULT_SNAPSHOT_CAP,
+            ) {
+                self.log(
+                    Level::Warn,
+                    Source::Ui,
+                    format!("Could not record local snapshot: {e}"),
+                    None,
+                );
+            }
+            if self.file_history.open {
+                self.file_history.refresh(Some(&path));
+            }
+        }
         let _ = crate::session_sim::open_document(self.doc.file.clone(), Some(path.clone()));
         self.log(Level::Info, Source::Ui, format!("Saved {}", path.display()), None);
         true
@@ -882,6 +912,115 @@ impl SlabvoltDemo {
         }
     }
 
+    /// Start a native file picker to compare the current circuit against another file.
+    fn start_diff_pick(&mut self, ctx: &egui::Context) {
+        if self.diff_pick_rx.is_some() {
+            return;
+        }
+        match crate::open::pick_circuit(ctx, self.open_prefs.start_dir()) {
+            Ok(rx) => self.diff_pick_rx = Some(rx),
+            Err(e) => self.report_open_error(format!("Could not show the Compare dialog: {e}")),
+        }
+    }
+
+    /// Poll the "Compare with file..." picker and open the visual schematic diff view.
+    fn poll_diff_pick(&mut self) {
+        let Some(rx) = &self.diff_pick_rx else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Some(path)) => {
+                self.diff_pick_rx = None;
+                match std::fs::read_to_string(&path)
+                    .map_err(|e| format!("{}: {e}", path.display()))
+                    .and_then(|src| slabvolt_circuit::parse(&src).map_err(|e| format!("{}", e.with_path(&path))))
+                {
+                    Ok(other) => {
+                        let label = path
+                            .file_name()
+                            .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+                        self.diff_view = Some(crate::editor::diff_ui::DiffViewState::new(
+                            label,
+                            other,
+                            format!("{} (working)", self.doc.title()),
+                            self.doc.file.clone(),
+                        ));
+                    }
+                    Err(e) => self.report_open_error(format!("Could not diff file: {e}")),
+                }
+            }
+            Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => self.diff_pick_rx = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn handle_history_action(&mut self, ctx: &egui::Context, action: crate::editor::diff_ui::HistoryAction) {
+        use crate::editor::diff_ui::{DiffViewState, HistoryAction, RevisionChoice};
+
+        match action {
+            HistoryAction::Refresh => {
+                self.file_history.refresh(self.doc.path.as_deref());
+            }
+            HistoryAction::CompareFileDialog => {
+                self.start_diff_pick(ctx);
+            }
+            HistoryAction::ComparePair { before, after } => {
+                let Some(path) = self.doc.path.clone() else {
+                    self.file_history.error = Some("Save the circuit first to load file revisions.".to_owned());
+                    return;
+                };
+                let load_choice = |choice: &RevisionChoice| -> Result<(String, slabvolt_circuit::CircuitFile), String> {
+                    match choice {
+                        RevisionChoice::WorkingCopy => Ok(("Working copy".to_owned(), self.doc.file.clone())),
+                        RevisionChoice::Revision(entry) => {
+                            let text =
+                                slabvolt_circuit::history::load_revision(&path, entry).map_err(|e| e.to_string())?;
+                            let file = slabvolt_circuit::parse(&text).map_err(|e| e.to_string())?;
+                            Ok((format!("{} ({})", entry.short_id, entry.source.label()), file))
+                        }
+                    }
+                };
+                match (load_choice(&before), load_choice(&after)) {
+                    (Ok((a_label, a_file)), Ok((b_label, b_file))) => {
+                        self.file_history.error = None;
+                        self.diff_view = Some(DiffViewState::new(a_label, a_file, b_label, b_file));
+                    }
+                    (Err(e), _) | (_, Err(e)) => {
+                        self.file_history.error = Some(format!("Could not load revision: {e}"));
+                    }
+                }
+            }
+            HistoryAction::Restore(entry) => {
+                let Some(path) = self.doc.path.clone() else {
+                    self.file_history.error = Some("Save the circuit first to restore revisions.".to_owned());
+                    return;
+                };
+                match slabvolt_circuit::history::load_revision(&path, &entry)
+                    .map_err(|e| e.to_string())
+                    .and_then(|text| slabvolt_circuit::parse(&text).map_err(|e| e.to_string()))
+                {
+                    Ok(restored) => {
+                        let label = format!("Restore {}", entry.short_id);
+                        if let Err(e) = self.doc.apply(crate::editor::EditCommand::ReplaceFile {
+                            label: label.clone(),
+                            file: Box::new(restored),
+                        }) {
+                            self.file_history.error = Some(format!("Restore failed: {e}"));
+                        } else {
+                            self.file_history.error = None;
+                            self.editor.palette_open = true;
+                            self.log(Level::Info, Source::Ui, format!("{label} (undoable with Ctrl+Z)"), None);
+                        }
+                    }
+                    Err(e) => {
+                        self.file_history.error = Some(format!("Could not load revision: {e}"));
+                    }
+                }
+            }
+        }
+    }
+
     fn report_open_error(&mut self, text: String) {
         self.log(Level::Error, Source::Parts, text.clone(), None);
         self.open_error = Some(text);
@@ -901,6 +1040,10 @@ impl SlabvoltDemo {
             }
         };
         self.doc = crate::editor::CircuitDocument::from_file(opened.file.clone(), Some(opened.path.clone()));
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.file_history.open {
+            self.file_history.refresh(self.doc.path.as_deref());
+        }
         self.reset_live_sim();
         // Not under test: it would overwrite this machine's saved list.
         if !cfg!(test) {
@@ -1144,6 +1287,7 @@ impl SlabvoltDemo {
         let ctx = ui.ctx().clone();
         self.poll_open();
         self.poll_save(&ctx);
+        self.poll_diff_pick();
         self.handle_document_shortcuts(&ctx);
         self.handle_close_guard(&ctx);
         self.sync_window_title(&ctx);
@@ -1216,6 +1360,18 @@ impl SlabvoltDemo {
         };
         // About takes Esc first, so the console does not also react.
         crate::about::show(ui.ctx(), &mut self.about_open);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(action) =
+            crate::editor::diff_ui::show_history_window(ui.ctx(), &mut self.file_history, self.doc.path.as_deref())
+        {
+            self.handle_history_action(&ctx, action);
+        }
+        if let Some(diff_state) = &mut self.diff_view {
+            crate::editor::diff_ui::show_diff_window(ui.ctx(), diff_state);
+            if !diff_state.open {
+                self.diff_view = None;
+            }
+        }
         let shown = self.console.show(ui.ctx(), sim);
         if shown.toggle_sim && sim.can_play {
             self.toggle_play(&snap);
@@ -2021,6 +2177,24 @@ impl SlabvoltDemo {
             .clicked()
         {
             self.editor.palette_open = !self.editor.palette_open;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if ui
+            .selectable_label(self.file_history.open, "History")
+            .on_hover_text("Show git commits and local save snapshots for this circuit")
+            .clicked()
+        {
+            self.file_history.open = !self.file_history.open;
+            if self.file_history.open {
+                self.file_history.refresh(self.doc.path.as_deref());
+            }
+        }
+        if ui
+            .add_enabled(self.diff_pick_rx.is_none(), egui::Button::new("Diff..."))
+            .on_hover_text("Compare the current schematic against another .circuit.toml file")
+            .clicked()
+        {
+            self.start_diff_pick(&ctx);
         }
     }
 
