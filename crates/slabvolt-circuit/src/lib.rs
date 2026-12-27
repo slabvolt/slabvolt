@@ -39,6 +39,8 @@ pub mod history;
 pub mod library;
 #[cfg(feature = "engine")]
 pub mod loads;
+#[cfg(feature = "fs")]
+pub mod pack;
 #[cfg(feature = "engine")]
 pub mod resistance;
 
