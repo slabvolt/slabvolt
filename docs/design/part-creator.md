@@ -1,6 +1,6 @@
 # Part creator
 
-Status: proposed (design only, no code). Expanded 2026-11-26 so a developer can implement the tool without guessing: every subsection is grounded in the current crates and `part.toml` files, and planned schema extensions are marked as such.
+Status: C1 and C2 implemented (#196): the `slabvolt part` CLI, the `slabvolt-parts::creator` library and the standalone `slabvolt-part-creator` window. C3 and C4 are still open. Expanded 2026-11-26 so a developer can implement the tool without guessing: every subsection is grounded in the current crates and `part.toml` files, and planned schema extensions are marked as such.
 Date: 2026-11-26.
 Related: the detailed notes under [`part-creator/`](part-creator/), including [`part-creator/sources.md`](part-creator/sources.md); [`ecosystem-integrations.md`](ecosystem-integrations.md); [`model-and-waveform-interop.md`](model-and-waveform-interop.md); [`kicad-export.md`](kicad-export.md); [`compatibility-checks.md`](compatibility-checks.md); [`parts-availability.md`](parts-availability.md); [`engine-components.md`](engine-components.md) E6; [`editor-integration.md`](editor-integration.md); [`CONTRIBUTING.md`](../../CONTRIBUTING.md#adding-a-part); [`parts/README.md`](../../parts/README.md); [`parts/LICENSE.md`](../../parts/LICENSE.md).
 
