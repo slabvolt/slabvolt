@@ -1,0 +1,121 @@
+format = 1
+
+[circuit]
+name = "2N3904 NPN low-side LED switch"
+ground = "gnd"
+description = "A 2N3904 NPN transistor switches a green 0603 LED on the low side from a 5 V rail. R1 (10 kohm) supplies about 0.43 mA of base current, saturating Q1 so V_CE drops below 0.2 V and R2 (220 ohm) sets the LED current near 12 mA."
+
+[sim]
+max_step = 1e-4
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+at = [40, 100]
+params = { current_limit = 0.5, on = true, series_r = 0.01, volts = 5 }
+
+[component.schematic]
+body = [0, 0, 76, 52]
+pins = [
+  { pin = "+", at = [76, 12], dir = "E" },
+  { pin = "-", at = [76, 40], dir = "E" },
+]
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+at = [176, 108]
+params = { resistance = 10000 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+at = [292, 36]
+params = { resistance = 220 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "D1"
+part = "generic.led-green-0603"
+at = [292, 108]
+
+[component.schematic]
+body = [0, 0, 24, 24]
+pins = [
+  { pin = "A", at = [12, 0], dir = "N" },
+  { pin = "K", at = [12, 24], dir = "S" },
+]
+
+[[component]]
+ref = "Q1"
+part = "onsemi.2n3904"
+at = [276, 160]
+
+[component.schematic]
+body = [0, 0, 40, 48]
+pins = [
+  { pin = "C", at = [28, 0], dir = "N" },
+  { pin = "E", at = [28, 48], dir = "S" },
+  { pin = "B", at = [0, 24], dir = "W" },
+]
+
+[[symbol]]
+ref = "GND1"
+kind = "ground"
+at = [304, 240]
+body = [0, 0, 24, 12]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+]
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["V1.+", "R1.1", "R2.1"]
+
+[[net]]
+name = "base"
+kind = "signal"
+pins = ["R1.2", "Q1.B"]
+
+[[net]]
+name = "led_a"
+kind = "signal"
+pins = ["R2.2", "D1.A"]
+
+[[net]]
+name = "col"
+kind = "signal"
+pins = ["D1.K", "Q1.C"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "Q1.E", "GND1.1"]
+
+[[probe]]
+name = "LED current"
+signal = "i(R2)"
+
+[[probe]]
+name = "Collector voltage"
+signal = "v(col)"
+
+[[instrument]]
+ref = "XMM1"
+kind = "multimeter"
+mode = "dc_a"
+probes = ["LED current"]

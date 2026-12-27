@@ -32,6 +32,9 @@ pub struct AppPrefs {
     /// Circuit files opened with Open circuit...
     #[serde(default)]
     pub open: OpenPrefs,
+    /// When `true`, skip showing the first-launch editor onboarding panel on startup.
+    #[serde(default)]
+    pub onboarding_dismissed: bool,
 }
 
 /// The most recent circuit files kept.
@@ -264,6 +267,7 @@ impl Default for AppPrefs {
             appearance: AppearancePrefs::default(),
             scope: ScopePrefs::default(),
             open: OpenPrefs::default(),
+            onboarding_dismissed: false,
         }
     }
 }
@@ -412,6 +416,18 @@ pub fn splash_choice(cli_no_splash: bool, env_blocked: bool, show_startup_animat
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn onboarding_dismissed_defaults_false_and_roundtrips() {
+        let def = AppPrefs::default();
+        assert!(!def.onboarding_dismissed);
+        let parsed: AppPrefs = toml::from_str("").expect("empty prefs");
+        assert!(!parsed.onboarding_dismissed);
+        let mut modified = def;
+        modified.onboarding_dismissed = true;
+        let text = toml::to_string(&modified).expect("serialize");
+        let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
+        assert!(back.onboarding_dismissed);
+    }
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
 

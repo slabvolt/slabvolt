@@ -1,0 +1,85 @@
+format = 1
+
+[circuit]
+name = "LED and current-limiting resistor"
+ground = "gnd"
+description = "A 5 V bench supply drives a red 0603 LED through a 330 ohm series resistor. Steady-state LED current is about 9.4 mA with roughly 1.9 V across the LED and 3.1 V across R1. Built as the companion circuit for the first-schematic guide."
+
+[sim]
+max_step = 1e-4
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+at = [40, 80]
+params = { current_limit = 0.5, on = true, series_r = 0.01, volts = 5 }
+
+[component.schematic]
+body = [0, 0, 76, 52]
+pins = [
+  { pin = "+", at = [76, 12], dir = "E" },
+  { pin = "-", at = [76, 40], dir = "E" },
+]
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+at = [180, 68]
+params = { resistance = 330 }
+
+[component.schematic]
+body = [0, 0, 24, 48]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+  { pin = "2", at = [12, 48], dir = "S" },
+]
+
+[[component]]
+ref = "D1"
+part = "generic.led-red-0603"
+at = [260, 120]
+
+[component.schematic]
+body = [0, 0, 24, 24]
+pins = [
+  { pin = "A", at = [0, 12], dir = "W" },
+  { pin = "K", at = [24, 12], dir = "E" },
+]
+
+[[symbol]]
+ref = "GND1"
+kind = "ground"
+at = [320, 176]
+body = [0, 0, 24, 12]
+pins = [
+  { pin = "1", at = [12, 0], dir = "N" },
+]
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["V1.+", "R1.1"]
+
+[[net]]
+name = "led_a"
+kind = "signal"
+pins = ["R1.2", "D1.A"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "D1.K", "GND1.1"]
+
+[[probe]]
+name = "LED current"
+signal = "i(R1)"
+
+[[probe]]
+name = "LED anode"
+signal = "v(led_a)"
+
+[[instrument]]
+ref = "XMM1"
+kind = "multimeter"
+mode = "dc_a"
+probes = ["LED current"]

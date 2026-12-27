@@ -6,7 +6,7 @@ not work yet. The design is in
 Circuit files (E4) are on `main`; the parts library on the circuit (E6) and the
 gallery itself still have to land. For what you can do **today**, use the bundled
 demos in the desktop app, or `slabvolt run` on a circuit file; see
-[Your first schematic](first-schematic.md#what-works-today).
+[Your first schematic](first-schematic.md).
 
 ## Open an official example
 
