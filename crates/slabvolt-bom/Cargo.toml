@@ -1,6 +1,6 @@
 [package]
 name = "slabvolt-bom"
-description = "Bill of materials: aggregation, costing and CSV export."
+description = "Bill of materials: aggregation, costing and CSV, XLSX and offline HTML export."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,5 +13,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+flate2.workspace = true
 slabvolt-parts.workspace = true
 thiserror.workspace = true
