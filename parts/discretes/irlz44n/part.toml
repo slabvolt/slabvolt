@@ -11,7 +11,7 @@ datasheet = "https://www.infineon.com/dgdl/Infineon-IRLZ44N-DataSheet-v01_01-EN.
 model = "rust:mosfet"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.mosfet", "symbol.schematic"]
+capabilities = ["analog.mosfet", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -115,3 +115,10 @@ stroke = { role = "wire" }
 kind = "line"
 points = [[-2.5, 2.0], [0.0, -1.0], [2.5, 2.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "low-side-on"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(drain)", min = 0, max = 0.1, unit = "V" }
+note = "Infineon IRLZ44N: VGS = 5 V, RDS(on) ~ 25 mohm into 100 ohm load."

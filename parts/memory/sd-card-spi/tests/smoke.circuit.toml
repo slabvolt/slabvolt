@@ -1,0 +1,34 @@
+format = 1
+
+[circuit]
+name = "SD card SPI smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RPD"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "U1"
+part = "generic.sd-card-spi"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "U1.CS"]
+
+[[net]]
+name = "miso"
+kind = "signal"
+pins = ["U1.MISO", "RPD.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND", "U1.SCK", "U1.MOSI", "RPD.2"]

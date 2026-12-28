@@ -13,7 +13,7 @@ datasheet = "https://ww1.microchip.com/downloads/en/DeviceDoc/21733j.pdf"
 model = "spice:mcp6002.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -81,3 +81,18 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "MCP6002"
 body = [0.0, 0.0, 80.0, 80.0]
+
+[model_source]
+url = "https://ww1.microchip.com/downloads/en/DeviceDoc/21733j.pdf"
+retrieved = "2026-12-28"
+sha256 = "65f654fd926f8166cd3374c93ec4f1422fe636c78e0c82aa4058e0fbd80cde8f"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from Microchip DS20001733L)"
+
+[[test]]
+name = "unity-follower"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(out)", typ = 2.5, tol = 0.02, unit = "V" }
+note = "Microchip MCP6002 (DS20001733L): unity-gain follower tracks 2.5 V input within 2%."

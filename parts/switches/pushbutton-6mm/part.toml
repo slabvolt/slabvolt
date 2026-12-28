@@ -11,10 +11,11 @@ format = 1
 id = "generic.pushbutton"
 name = "Tactile push button, 6 mm, SPST-NO"
 category = "electromechanical/switch"
+datasheet = "https://www.ckswitches.com/media/1471/pts645.pdf"
 model = "rust:switch"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -135,3 +136,10 @@ kind = "segment"
 points = [[[8.0, 3.0], -4.0, -1, 0], [[-8.0, -4.0], [-4.0, 10.0], 1, 0]]
 stroke = { role = "wire" }
 when = "open"
+
+[[test]]
+name = "closed-contact-drop"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(sw)", min = 0, max = 0.05, unit = "V" }
+note = "C&K PTS645: closed contact resistance (<= 100 mohm) pulls 1 kohm pull-up below 50 mV."

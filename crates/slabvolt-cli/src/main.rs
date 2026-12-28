@@ -307,7 +307,7 @@ fn main() -> ExitCode {
                             if !run {
                                 return ExitCode::SUCCESS;
                             }
-                            match pack_test_run::run_all(d) {
+                            match pack_test_run::run_all(d, mode) {
                                 Ok(s) if s.failed == 0 => {
                                     eprintln!("{} bench(es) passed", s.passed);
                                     ExitCode::SUCCESS

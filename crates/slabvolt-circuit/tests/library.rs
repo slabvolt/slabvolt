@@ -169,10 +169,7 @@ fn update_hashes_rewrites_stale_and_placeholder_hashes() {
 fn a_part_this_build_cannot_run_is_named_at_its_part_id() {
     let src = include_str!("../../../parts/leds/red-0603/part.toml")
         .replace("generic.led-red-0603", "acme.wasm-led")
-        .replace(
-            r#"capabilities = ["analog.primitive", "symbol.schematic"]"#,
-            r#"capabilities = ["analog.primitive", "symbol.schematic", "wasm.behaviour"]"#,
-        );
+        .replace(r#""symbol.schematic""#, r#""symbol.schematic", "wasm.behaviour""#);
     let lib = PartsIndex::new([slabvolt_parts::parse_part(&src).unwrap()]);
     let s = "format = 1\n[circuit]\nname = \"x\"\n[[component]]\nref = \"D7\"\npart = \"acme.wasm-led\"\n\
 [[net]]\nname = \"gnd\"\nkind = \"ground\"\npins = [\"D7.K\"]\n";

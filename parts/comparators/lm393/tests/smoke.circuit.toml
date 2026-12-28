@@ -1,0 +1,74 @@
+format = 1
+
+[circuit]
+name = "LM393 comparator smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "R3"
+part = "generic.resistor"
+params = { resistance = 40000 }
+
+[[component]]
+ref = "R4"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RPU"
+part = "generic.resistor"
+params = { resistance = 1200 }
+
+[[component]]
+ref = "RPU2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "U1"
+part = "ti.lm393"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "R1.1", "R3.1", "RPU.1", "RPU2.1"]
+
+[[net]]
+name = "inm"
+kind = "signal"
+pins = ["R1.2", "R2.1", "U1.IN1-"]
+
+[[net]]
+name = "inp"
+kind = "signal"
+pins = ["R3.2", "R4.1", "U1.IN1+"]
+
+[[net]]
+name = "out"
+kind = "signal"
+pins = ["RPU.2", "U1.OUT1"]
+
+[[net]]
+name = "out2"
+kind = "signal"
+pins = ["RPU2.2", "U1.OUT2"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND", "U1.IN2+", "U1.IN2-", "R2.2", "R4.2"]

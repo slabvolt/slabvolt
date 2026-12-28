@@ -32,7 +32,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/sn74hc04.pdf"
 model = "rust:cmos-gate"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.logic", "symbol.schematic"]
+capabilities = ["analog.logic", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -132,6 +132,7 @@ clamp_rs = { typ = 5.0, unit = "Ω", note = "assumed" }
 label = "SN74HC04N, PDIP-14"
 mpn = "SN74HC04N"
 manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-14_W7.62mm"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -154,3 +155,10 @@ v_in_max_vdd_offset = { value = 0.5, unit = "V", source = { document = "TI SN74H
 pin = "VCC"
 min_capacitance = { value = 100e-9, unit = "F", source = { document = "TI SN74HC04 SCLS078H", clause = "Power Supply Recommendations" } }
 note = "Place a 100 nF ceramic bypass capacitor close to VCC and GND."
+
+[[test]]
+name = "gate-low"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(out)", min = -0.05, max = 0.25, unit = "V" }
+note = "TI SN74HC04N: NOT(1) = LOW (VOL <= 0.2 V)."

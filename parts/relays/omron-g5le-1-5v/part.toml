@@ -24,7 +24,7 @@ datasheet = "https://omronfs.omron.com/en_US/ecb/products/pdf/en-g5le.pdf"
 model = "rust:relay"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.relay", "symbol.schematic", "currents.terminals"]
+capabilities = ["analog.relay", "symbol.schematic", "currents.terminals", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -75,7 +75,7 @@ r_off = { typ = 1.0e9, unit = "Ω", note = "open contact insulation" }
 label = "G5LE-1 DC5, PCB THT SPDT"
 mpn = "G5LE-1 DC5"
 manufacturer = "Omron Electronics"
-package = "PCB-5"
+footprint = "Relay_THT:Relay_SPDT_Omron-G5LE-1"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -85,3 +85,11 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "G5LE-1"
 body = [0.0, 0.0, 96.0, 96.0]
+
+[[test]]
+name = "coil-energized-no-closed"
+kind = "tran"
+at = 0.02
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(no)", min = 4.8, max = 5.05, unit = "V" }
+note = "Omron G5LE-1 DC5: 5 V on coil closes NO contact within 10 ms operate time (checked at 20 ms)."

@@ -1,0 +1,74 @@
+format = 1
+
+[circuit]
+name = "L293DNE half-H smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "PSU2"
+part = "bench.psu"
+params = { volts = 9, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RL"
+part = "generic.resistor"
+params = { resistance = 100 }
+
+[[component]]
+ref = "RU1"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU2"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU3"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "U1"
+part = "ti.l293dne"
+
+[[net]]
+name = "vcc1"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC1", "U1.1,2EN", "U1.1A"]
+
+[[net]]
+name = "vcc2"
+kind = "power"
+pins = ["PSU2.+", "U1.VCC2"]
+
+[[net]]
+name = "y1"
+kind = "signal"
+pins = ["U1.1Y", "RL.1"]
+
+[[net]]
+name = "nc_1"
+kind = "signal"
+pins = ["U1.2Y", "RU1.1"]
+
+[[net]]
+name = "nc_2"
+kind = "signal"
+pins = ["U1.3Y", "RU2.1"]
+
+[[net]]
+name = "nc_3"
+kind = "signal"
+pins = ["U1.4Y", "RU3.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "PSU2.-", "U1.GND4", "U1.GND5", "U1.GND12", "U1.GND13", "U1.2A", "U1.3,4EN", "U1.3A", "U1.4A", "RL.2", "RU1.2", "RU2.2", "RU3.2"]

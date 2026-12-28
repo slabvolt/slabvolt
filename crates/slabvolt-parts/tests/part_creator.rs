@@ -20,14 +20,21 @@ fn temp(name: &str) -> PathBuf {
     d
 }
 
-fn copy_pack(rel: &str, dest: &Path) {
+fn copy_tree(src: &Path, dest: &Path) {
     std::fs::create_dir_all(dest).unwrap();
-    for e in std::fs::read_dir(parts().join(rel)).unwrap() {
+    for e in std::fs::read_dir(src).unwrap() {
         let e = e.unwrap();
-        if e.path().is_file() {
-            std::fs::copy(e.path(), dest.join(e.file_name())).unwrap();
+        let to = dest.join(e.file_name());
+        if e.path().is_dir() {
+            copy_tree(&e.path(), &to);
+        } else if e.path().is_file() {
+            std::fs::copy(e.path(), to).unwrap();
         }
     }
+}
+
+fn copy_pack(rel: &str, dest: &Path) {
+    copy_tree(&parts().join(rel), dest);
 }
 
 fn errors(r: &slabvolt_parts::creator::PackReport) -> Vec<String> {
@@ -251,8 +258,9 @@ fn unencrypted_subcircuit_imports_with_ports_in_subckt_order() {
     let r = check_pack(&d, Mode::Official);
     let e = errors(&r);
     assert!(
-        e.iter().all(|m| m.contains("variant")),
-        "only the missing variant is left: {e:?}"
+        e.iter()
+            .all(|m| m.contains("variant") || m.contains("datasheet") || m.contains("[[test]]")),
+        "only missing variant, datasheet, and smoke bench are left: {e:?}"
     );
     assert!(pack.part_toml.contains("[model_source]"));
     assert!(pack.part_toml.contains(&pack.sha256));

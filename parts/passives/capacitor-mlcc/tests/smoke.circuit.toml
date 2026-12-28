@@ -1,0 +1,39 @@
+format = 1
+
+[circuit]
+name = "MLCC 100nF RC step smoke"
+ground = "gnd"
+
+[sim]
+uic = true
+max_step = 0.00002
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "C1"
+part = "generic.capacitor-mlcc"
+params = { capacitance = 1e-7 }
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "R1.1"]
+
+[[net]]
+name = "cap"
+kind = "signal"
+pins = ["R1.2", "C1.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "C1.2"]

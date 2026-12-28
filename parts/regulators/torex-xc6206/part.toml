@@ -19,7 +19,7 @@ datasheet = "https://product.torexsemi.com/system/files/series/xc6206.pdf"
 model = "spice:xc6206.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -67,3 +67,18 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = ""
 body = [0.0, 0.0, 80.0, 40.0]
+
+[model_source]
+url = "https://product.torexsemi.com/system/files/series/xc6206.pdf"
+retrieved = "2026-12-28"
+sha256 = "1374b8a1d1518c66d81b533b1e8c676671332de2d1001445c43e08701e67e137"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from Torex ETR03005-008b)"
+
+[[test]]
+name = "vout-3v3"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(vout)", typ = 3.3, tol = 0.02, unit = "V" }
+note = "Torex XC6206P332MR (ETR03005-008b): regulated 3.3 V (+/-2%) from 5.0 V input into 1 kohm load."

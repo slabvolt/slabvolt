@@ -10,7 +10,7 @@ datasheet = "https://www.sdcard.org/downloads/pls/"
 model = "rust:sd_card"
 verification = "datasheet"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -44,6 +44,7 @@ vdd = { min = 2.7, typ = 3.3, max = 3.6, unit = "V", note = "SD Physical Layer S
 label = "MicroSD SPI Breakout (3.3 V)"
 mpn = "SD-SPI-3V3"
 manufacturer = "Generic"
+footprint = "Module:MicroSD_SPI_Breakout"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -53,3 +54,10 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "SD Card"
 body = [0.0, 0.0, 80.0, 90.0]
+
+[[test]]
+name = "miso-hiz-deselected"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(miso)", min = -0.05, max = 0.05, unit = "V" }
+note = "SD Physical Layer Spec (SPI mode): MISO is high-impedance when CS is high (pulled to 0 V by 10 kohm)."

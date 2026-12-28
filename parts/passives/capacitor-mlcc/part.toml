@@ -6,10 +6,11 @@ format = 1
 id = "generic.capacitor-mlcc"
 name = "Ceramic chip capacitor (X5R/X7R)"
 category = "passive/capacitor"
+datasheet = "https://product.samsungsem.com/mlcc/CL10B104KA8NNN.do"
 model = "rust:capacitor"
 verification = "community"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -82,3 +83,11 @@ kind = "segment"
 points = [[4.0, 10.0], [4.0, -10.0]]
 stroke = { role = "wire" }
 when = "horizontal"
+
+[[test]]
+name = "rc-step"
+kind = "tran"
+at = 0.001
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(cap)", typ = 2.086, tol = 0.06, unit = "V" }
+note = "Samsung CL10B104KA8NNNC: 100 nF * 10 kohm = 1 ms RC time constant."

@@ -14,10 +14,11 @@ format = 1
 id = "espressif.esp32-c3"
 name = "ESP32-C3"
 category = "ic/mcu"
+datasheet = "https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf"
 model = "rust:esp32c3"
 verification = "community"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -159,3 +160,10 @@ v_in_max_vdd_offset = { value = 0.3, unit = "V", source = { document = "Espressi
 
 [interface.limits]
 i_out_max = { value = 0.04, unit = "A", condition = "single GPIO pad, max drive strength", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+
+[[test]]
+name = "modem-sleep-supply-current"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "i(R1)", typ = 0.023, tol = 0.1, unit = "A" }
+note = "Espressif ESP32-C3 Datasheet v2.5 Table 5-8: 23 mA typical supply current at 3.3 V."

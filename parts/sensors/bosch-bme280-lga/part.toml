@@ -48,7 +48,7 @@ datasheet = "https://www.bosch-sensortec.com/media/boschsensortec/downloads/data
 model = "rust:bme280-lga"
 verification = "datasheet"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -98,6 +98,7 @@ i2c_addresses = [0x76, 0x77]
 label = "BME280, LGA-8"
 mpn = "BME280"
 manufacturer = "Bosch Sensortec"
+footprint = "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -120,3 +121,10 @@ min_capacitance = { value = 100e-9, unit = "F", source = { document = "Bosch BST
 
 [interface.i2c]
 pin_capacitance_pf = 10.0
+
+[[test]]
+name = "csb-internal-pullup"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(csb)", typ = 1.65, tol = 0.05, unit = "V" }
+note = "Bosch BME280 Datasheet Table 32: internal 120 kohm CSB pull-up to VDDIO divides 3.3 V with external 120 kohm."

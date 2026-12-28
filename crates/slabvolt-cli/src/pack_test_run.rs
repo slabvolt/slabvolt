@@ -1,9 +1,9 @@
-//! Pack [[test]] bench runner (E6, #50): slabvolt validate-parts <dir> --run.
+//! Pack [[test]] bench runner (E6, #50; #215): slabvolt validate-parts <dir> --run.
 //!
 //! Each [[test]] of each pack names a bench circuit beside the pack. The
 //! bench is built through the same circuit-file path as slabvolt run, with
 //! the test's params applied to every placement of the part under test, and
-//! expect.signal is read at the operating point (dc) or at at seconds
+//! expect.signal is read at the operating point (dc) or at `at` seconds
 //! (tran). The reading must sit inside every stated bound: min, max and
 //! typ +/- tol (relative to typ). Every failure names the part and the test.
 
@@ -13,11 +13,13 @@ use std::sync::Arc;
 
 use slabvolt_circuit::build::{build, corner};
 use slabvolt_circuit::fs::{FsResolver, load_parts_dirs};
+use slabvolt_circuit::library::PartsIndex;
 use slabvolt_circuit::{CircuitFile, ParamValue};
 use slabvolt_components::analog::{Env, Library};
 use slabvolt_core::{SimTime, Stop};
 use slabvolt_engine::Registry;
 use slabvolt_instruments::{Probeable, Signal};
+use slabvolt_parts::creator::Mode;
 use slabvolt_parts::{PackTest, load_dir};
 
 /// Outcome counts of a run.
@@ -25,6 +27,7 @@ use slabvolt_parts::{PackTest, load_dir};
 pub struct Summary {
     pub passed: usize,
     pub failed: usize,
+    pub missing: usize,
 }
 
 fn read_signal(b: &mut slabvolt_circuit::build::Built, name: &str) -> Result<f64, String> {
@@ -52,7 +55,13 @@ fn run_to(b: &mut slabvolt_circuit::build::Built, t: f64) -> Result<(), String> 
 }
 
 /// Runs one bench and returns the reading.
-fn simulate(pack_dir: &Path, parts_root: &Path, part_id: &str, t: &PackTest) -> Result<f64, String> {
+fn simulate(
+    pack_dir: &Path,
+    parts: &PartsIndex,
+    lib: &Arc<Library>,
+    part_id: &str,
+    t: &PackTest,
+) -> Result<f64, String> {
     let path = pack_dir.join(&t.circuit);
     let src = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut file: CircuitFile = slabvolt_circuit::parse(&src).map_err(|e| e.with_path(&path).to_string())?;
@@ -80,16 +89,14 @@ fn simulate(pack_dir: &Path, parts_root: &Path, part_id: &str, t: &PackTest) -> 
         ),
         _ => None,
     };
-    let parts = load_parts_dirs(&[parts_root]).map_err(|e| format!("parts library: {e}"))?;
-    let lib = Library::load_dirs(&[parts_root]).map_err(|e| format!("parts library: {e}"))?;
     let env = Env {
         temp_c: file.sim.temperature_c.unwrap_or(Env::default().temp_c),
         ..Env::default()
     };
     let mut reg = Registry::new();
-    slabvolt_soc_esp32c3::register_all(&mut reg, Arc::new(lib), corner(file.sim.corner), env);
+    slabvolt_soc_esp32c3::register_all(&mut reg, Arc::clone(lib), corner(file.sim.corner), env);
     let res = FsResolver::for_file(&path);
-    let mut b = build(&src, &file, &parts, &reg, &res).map_err(|e| e.with_path(&path).to_string())?;
+    let mut b = build(&src, &file, parts, &reg, &res).map_err(|e| e.with_path(&path).to_string())?;
     if let Some(at) = at {
         run_to(&mut b, at)?;
     }
@@ -124,14 +131,23 @@ fn outside(t: &PackTest, got: f64) -> Option<String> {
 }
 
 /// Runs every [[test]] of every pack under dir. Lines go to stdout for
-/// passes and stderr for failures.
-pub fn run_all(dir: &Path) -> Result<Summary, String> {
+/// passes and stderr for failures. In Mode::Official, any pack with no
+/// [[test]] bench is reported as a failure.
+pub fn run_all(dir: &Path, mode: Mode) -> Result<Summary, String> {
     let loaded = load_dir(dir).map_err(|e| e.to_string())?;
+    let parts = load_parts_dirs(&[dir]).map_err(|e| format!("parts library: {e}"))?;
+    let lib = Arc::new(Library::load_dirs(&[dir]).map_err(|e| format!("parts library: {e}"))?);
     let mut s = Summary::default();
     for (pack_dir, part) in &loaded {
+        let id = &part.part.id;
+        if part.tests.is_empty() && mode == Mode::Official {
+            eprintln!("FAIL {id}: missing [[test]] smoke bench");
+            s.missing += 1;
+            s.failed += 1;
+            continue;
+        }
         for t in &part.tests {
-            let id = &part.part.id;
-            match simulate(pack_dir, dir, id, t).and_then(|got| {
+            match simulate(pack_dir, &parts, &lib, id, t).and_then(|got| {
                 let unit = t.expect.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();
                 outside(t, got).map_or(Ok(format!("{got}{unit}")), Err)
             }) {

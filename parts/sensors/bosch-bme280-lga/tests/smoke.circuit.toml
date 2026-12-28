@@ -1,0 +1,54 @@
+format = 1
+
+[circuit]
+name = "BME280 LGA CSB pull-up smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 120000 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "R3"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "U1"
+part = "bosch.bme280-lga"
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["PSU1.+", "U1.VDD", "U1.VDDIO", "R2.1", "R3.1"]
+
+[[net]]
+name = "csb"
+kind = "signal"
+pins = ["U1.CSB", "R1.1"]
+
+[[net]]
+name = "sdi"
+kind = "signal"
+pins = ["U1.SDI", "R2.2"]
+
+[[net]]
+name = "sck"
+kind = "signal"
+pins = ["U1.SCK", "R3.2"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND_1", "U1.GND_7", "U1.SDO", "R1.2"]

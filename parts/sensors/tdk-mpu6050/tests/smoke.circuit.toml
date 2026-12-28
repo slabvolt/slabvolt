@@ -1,0 +1,48 @@
+format = 1
+
+[circuit]
+name = "MPU-6050 I2C pin capacitance smoke"
+ground = "gnd"
+
+[sim]
+uic = true
+max_step = 2e-8
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "U1"
+part = "tdk.mpu6050"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "R1.1", "R2.1"]
+
+[[net]]
+name = "sda"
+kind = "signal"
+pins = ["R1.2", "U1.SDA"]
+
+[[net]]
+name = "scl"
+kind = "signal"
+pins = ["R2.2", "U1.SCL"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND", "U1.AD0"]

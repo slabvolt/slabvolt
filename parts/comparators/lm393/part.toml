@@ -13,7 +13,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/lm393.pdf"
 model = "spice:lm393.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -87,3 +87,18 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "LM393"
 body = [0.0, 0.0, 80.0, 80.0]
+
+[model_source]
+url = "https://www.ti.com/lit/ds/symlink/lm393.pdf"
+retrieved = "2026-12-28"
+sha256 = "293c96768b930511339a115408a71bb3d68fab0ea6313070237602b87f48224a"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from TI SLCS005AE)"
+
+[[test]]
+name = "open-collector-low"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(out)", min = 0, max = 0.4, unit = "V" }
+note = "TI LM393 (SLCS005AE): IN1- > IN1+ drives open-collector OUT1 low (VOL <= 400 mV at 4 mA)."

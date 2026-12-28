@@ -1,0 +1,34 @@
+format = 1
+
+[circuit]
+name = "NTC 10k R25 smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RT1"
+part = "murata.ncp18xh103f03rb"
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["PSU1.+", "R1.1"]
+
+[[net]]
+name = "mid"
+kind = "signal"
+pins = ["R1.2", "RT1.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "RT1.2"]

@@ -14,7 +14,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/tl431.pdf"
 model = "spice:tl431.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 # Pin numbers are the TO-92 (LP) package, TI SLVS543S Table 5-1:
 # cathode 1, anode 2, reference 3. The DBZ SOT-23 pinout differs
@@ -62,3 +62,18 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "TL431"
 body = [0.0, 0.0, 60.0, 40.0]
+
+[model_source]
+url = "https://www.ti.com/lit/ds/symlink/tl431.pdf"
+retrieved = "2026-12-28"
+sha256 = "0493939cbef3daa9a17aabc42ecd61b6f2c7a8420b19c35a7697474eda089d0b"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from TI SLVS543Q)"
+
+[[test]]
+name = "vref-shunt"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(vk)", typ = 2.495, tol = 0.02, unit = "V" }
+note = "TI TL431 (SLVS543Q): REF tied to K regulates cathode to Vref = 2.495 V typ at ~11 mA."
