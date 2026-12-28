@@ -1,6 +1,6 @@
 # Official examples and file-based sharing
 
-Status: proposed (design only, no code). Nothing in this document is implemented yet except the bundled desktop demos described in section 1.
+Status: partly implemented. File-based project packs and the share-link form landed in #230 (#135), and the five official examples landed with Editor E7 in #228. The P4 web app's share-link handler is still to do.
 Date: 2026-11-25.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §8 (firmware loading), §9 (user interface), future ideas for cloud accounts in [`ROADMAP.md`](../ROADMAP.md); [`engine-components.md`](engine-components.md) (E4 circuit files); [`editor-integration.md`](editor-integration.md) (loading firmware from a file or an editor); [`first-schematic.md`](../src/guide/first-schematic.md); [`ecosystem-integrations.md`](ecosystem-integrations.md) (rebuild-and-buy packs, interactive HTML BOM, lessons).
 

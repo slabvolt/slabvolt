@@ -1,6 +1,6 @@
 # Compatibility and electrical-rule checks
 
-Status: proposed (design only, no code). This note is the user-facing and `part.toml` side of checks that [`ai-and-scenario-sweeps.md`](ai-and-scenario-sweeps.md) already plans as `slabvolt review` (AI4) and the datasheet limits table (D2).
+Status: first slice implemented (#229, closing #136): the cited `[interface]` schema in `part.toml` and the shared ERC engine used by the Checks panel and `slabvolt circuit check`. This note is the user-facing and `part.toml` side of checks that [`ai-and-scenario-sweeps.md`](ai-and-scenario-sweeps.md) already plans as `slabvolt review` (AI4) and the datasheet limits table (D2).
 Date: 2026-11-25.
 Related: [`ai-and-scenario-sweeps.md`](ai-and-scenario-sweeps.md) §6c and §7; [`component-stress-states.md`](component-stress-states.md); [`buses.md`](buses.md) (I2C rise-time checks); [`parts-availability.md`](parts-availability.md); [`COMPONENTS.md`](../COMPONENTS.md).
 

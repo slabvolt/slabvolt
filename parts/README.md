@@ -8,7 +8,7 @@ One folder per part: `parts/<category>/<manufacturer>-<part>/part.toml`, or
 [LICENSE.md](LICENSE.md) for licensing rules. Under the engine plan
 ([`docs/design/engine-components.md`](../docs/design/engine-components.md))
 each part becomes a component on the engine API, so list every pin,
-including supply and ground pins. Instrument profiles (multimeter, scope, PSU, logic analyser) live under `parts/instruments/` as `instrument.toml`. A planned part creator for authoring packs is specified in [`docs/design/part-creator.md`](../docs/design/part-creator.md).
+including supply and ground pins. Instrument profiles (multimeter, scope, PSU, logic analyser) live under `parts/instruments/` as `instrument.toml`. The part creator for authoring packs (`slabvolt part` and the `slabvolt-part-creator` window, C1 and C2) is on `main`; its design is specified in [`docs/design/part-creator.md`](../docs/design/part-creator.md).
 
 Every part is a **pack** (format 1): top-level `format = 1`, `[part] api` and `capabilities`, `bom = false` for bench equipment, and a `[symbol]` the schematic draws from shape data. The format is described in [`docs/design/component-packs.md`](../docs/design/component-packs.md). `slabvolt validate-parts parts/` checks every pack. Symbols that are not parts (the ground mark) live in `parts/symbols/<name>/symbol.toml`.
 
@@ -72,3 +72,9 @@ Current parts:
 | `sensors/ntc-10k` | `murata.ncp18xh103f03rb` | Murata 10 kΩ NTC thermistor (B3380) |
 | `displays/sitronix-st7735` | `sitronix.st7735` | ST7735 128×160 SPI TFT display (Rust model `rust:st7735`) |
 | `memory/sd-card-spi` | `generic.sd-card-spi` | SD/SDHC memory card, SPI mode (Rust model `rust:sd_card`) |
+| `discretes/bss84` | `onsemi.bss84` | BSS84 P-channel MOSFET, -50 V, SOT-23 |
+| `discretes/1n4733a` | `onsemi.1n4733a` | 1N4733A Zener diode, 5.1 V, 1 W |
+| `logic/sn74hc02` | `ti.sn74hc02n` | SN74HC02N quadruple 2-input NOR gate |
+| `logic/sn74hc08` | `ti.sn74hc08n` | SN74HC08N quadruple 2-input AND gate |
+| `logic/sn74hc32` | `ti.sn74hc32n` | SN74HC32N quadruple 2-input OR gate |
+| `logic/sn74hc86` | `ti.sn74hc86n` | SN74HC86N quadruple 2-input XOR gate |

@@ -16,7 +16,7 @@ These are release aims, not a promise that every checklist row below will be don
 
 The WASM SDK stays in P6. Official parts are the path to 50 in P3. Prefer a smaller set of well-cited, tested, orderable parts over a large set of unsourced symbols. When choosing the next official part, prefer a commonly stocked LCSC/JLC (or otherwise clearly orderable) MPN, and re-check stock at authoring time; the process is in [`design/ecosystem-integrations.md`](design/ecosystem-integrations.md) §2.6 and [`design/part-creator/sources.md`](design/part-creator/sources.md).
 
-Status: 26 December 2026 (Africa/Johannesburg), checked against the `parts/` tree on `main` (`43dc9c5`). Earlier status: 24 December 2026, then 26 November 2026, after the NE555 macromodel (#99). Earlier checkpoints: ADC, LEDC and potentiometer (#24); UART0 RX (#25, #30); the engine plan (#43); green and blue 0603 LEDs (#52); the PSU return and averaging fix (#54); E2/E3 (`bench.psu`, `espressif.esp32-c3`); E4 circuit files; E5 instruments. Checkboxes and "already in the library" notes were taken from the tree, not from plans. The part creator that should grow this list is specified in [`design/part-creator.md`](design/part-creator.md).
+Status: 27 December 2026 (Africa/Johannesburg), checked against the `parts/` tree on `main` (`086cc1c`). Earlier status: 26 December 2026, then 24 December 2026, then 26 November 2026, after the NE555 macromodel (#99). Earlier checkpoints: ADC, LEDC and potentiometer (#24); UART0 RX (#25, #30); the engine plan (#43); green and blue 0603 LEDs (#52); the PSU return and averaging fix (#54); E2/E3 (`bench.psu`, `espressif.esp32-c3`); E4 circuit files; E5 instruments. Checkboxes and "already in the library" notes were taken from the tree, not from plans. The part creator that should grow this list is specified in [`design/part-creator.md`](design/part-creator.md).
 
 ## How to read the list
 
@@ -32,7 +32,7 @@ Status: 26 December 2026 (Africa/Johannesburg), checked against the `parts/` tre
 
 ## Already in the library
 
-The tree has 56 `part.toml` files, plus four instrument profiles under `parts/instruments/`. The I²C parts (`rust:bme280`, `rust:bme280-lga`, `rust:24lc02b`) are Rust models in `slabvolt_components::i2c`.
+The tree has 62 `part.toml` files, plus four instrument profiles under `parts/instruments/`. The I²C parts (`rust:bme280`, `rust:bme280-lga`, `rust:24lc02b`) are Rust models in `slabvolt_components::i2c`.
 
 | Part id | Folder | What the model does |
 |---|---|---|
@@ -66,6 +66,12 @@ The tree has 56 `part.toml` files, plus four instrument profiles under `parts/in
 | `bourns.ptv09a-b103` | `parts/passives/bourns-ptv09a` | Bourns PTV09A 10 kΩ ±20 % linear potentiometer: two resistors split at the wiper (`position` 0 to 1), turned at run time |
 | `espressif.esp32-c3` | `parts/mcu/esp32-c3` | ESP32-C3 as an engine component (`rust:esp32c3`); GPIO, ADC, LEDC, UART0, I2C0, datasheet supply current, and pad ESD clamps with a warning outside -0.3 V to VDD + 0.3 V |
 | `bench.psu` | `parts/bench/psu` | Bench power supply (CV with a current limit); bench equipment, omitted from the BOM |
+| `onsemi.bss84` | `parts/discretes/bss84` | BSS84 P-channel MOSFET, -50 V, SOT-23 (Editor E6 starter part) |
+| `onsemi.1n4733a` | `parts/discretes/1n4733a` | 1N4733A 5.1 V 1 W Zener diode (Editor E6 starter part) |
+| `ti.sn74hc02n` | `parts/logic/sn74hc02` | SN74HC02N quad 2-input NOR gate (Editor E6 starter part) |
+| `ti.sn74hc08n` | `parts/logic/sn74hc08` | SN74HC08N quad 2-input AND gate (Editor E6 starter part) |
+| `ti.sn74hc32n` | `parts/logic/sn74hc32` | SN74HC32N quad 2-input OR gate (Editor E6 starter part) |
+| `ti.sn74hc86n` | `parts/logic/sn74hc86` | SN74HC86N quad 2-input XOR gate (Editor E6 starter part) |
 
 These parts are already used in the blinky co-simulation (resistor + red LED), the esp-hal button co-simulation (push button on GPIO9 with the internal pull-up, LED on GPIO8; `crates/slabvolt-soc-esp32c3/tests/esp_hal_button.rs`), the esp-hal ADC/PWM co-simulation (potentiometer wiper on GPIO2, PWM-dimmed LED on GPIO8; `tests/esp_hal_adc_pwm.rs`) and in the MVP analog board check (USB 5 V stimulus, AMS1117, both capacitors, NPN switch and LEDs).
 
@@ -88,9 +94,9 @@ Taken from `slabvolt-analog`, `slabvolt-components`, `slabvolt-soc-esp32c3` and 
 
 **Not modelled on the C3 (no register block in `slabvolt-soc-esp32c3` yet):** I2C, general-purpose SPI, RMT and TWAI/CAN (UART0 RX is modelled: #25, #30). The roadmap places I2C, SPI, RMT and DAC on phase P3. The ESP32-C3 has no DAC; a DAC model is for classic ESP32 / S3. 1-Wire is not a C3 peripheral; it would be bit-banged GPIO (or RMT) once inputs and timing are honest.
 
-**Other chips and the breadboard view.** `slabvolt-soc-esp32` is a placeholder. Classic ESP32 through a QEMU sidecar is phase P3; an owned Xtensa core is P4; ESP32-S3 and ESP32-C6 are P6. The breadboard view sits in P3 beside the schematic editor, which is itself still to do (the desktop app today is a demo picker for the blink, pot dimmer, LED fade and push-button).
+**Other chips and the breadboard view.** `slabvolt-soc-esp32` is a placeholder. Classic ESP32 through a QEMU sidecar is phase P3; an owned Xtensa core is P4; ESP32-S3 and ESP32-C6 are P6. The breadboard view is P3b. The schematic editor is on `main` (M0 and E1 to E7): the user places analog and logic parts, wires them, sets values, saves and loads circuit files, and runs the simulation.
 
-**Engine plan.** Under [`design/engine-components.md`](design/engine-components.md) every part here is a component on one engine API (E2 and E3 in P2, done; E4 done and E5 nearly done in P3; E6, #50, still open): its `part.toml` declares all pins, including supply and ground pins (no hidden connections to ground), names a registered model, and later gains a `[symbol]` and a `bom` flag. The bench supply (`bench.psu`, E2) and the ESP32-C3 (`espressif.esp32-c3`, E3) are on `main`; the bench supply is bench equipment and stays out of the BOM. Instrument profiles live under `parts/instruments/` (E5f, E5g).
+**Engine plan.** Under [`design/engine-components.md`](design/engine-components.md) every part here is a component on one engine API (E2 and E3 in P2, done; E4 to E6 in P3, done): its `part.toml` declares all pins, including supply and ground pins (no hidden connections to ground), names a registered model, and later gains a `[symbol]` and a `bom` flag. The bench supply (`bench.psu`, E2) and the ESP32-C3 (`espressif.esp32-c3`, E3) are on `main`; the bench supply is bench equipment and stays out of the BOM. Instrument profiles live under `parts/instruments/` (E5f, E5g).
 
 
 ## Passives
@@ -109,11 +115,11 @@ LEDs are listed under [Output](#output).
 - [x] **Small-signal diode** (1N4148 / SOD-123 class): Analog (Shockley diode); passive. P1. `onsemi.1n4148` (`parts/discretes/1n4148`, `rust:diode`), fitted to the typical forward curve in onsemi 1N914/D and used in the NE555 PWM dimmer demo. No new peripheral needed.
 - [x] **Rectifier diode** (1N400x class, `onsemi.1n4007`): Analog; passive. P2. Same `diode` kind, different ratings. No new peripheral needed. In the library: `parts/discretes/1n4007`.
 - [x] **Schottky diode** (SS14 / BAT54 class): Analog; passive. P2. Common on power inputs and reverse-protection. No new peripheral needed. In the library: `vishay.ss14` (`parts/discretes/ss14`) and `onsemi.1n5819` (`parts/discretes/1n5819`).
-- [x] **Zener diode** (3.3 V and 5.1 V class): Analog (diode with breakdown); passive. P2. The solver already models `BV`/`IBV`. No new peripheral needed. In the library: `nexperia.bzx84c3v3` and `nexperia.bzx84c5v1` (`parts/discretes/bzx84c3v3`, `parts/discretes/bzx84c5v1`).
+- [x] **Zener diode** (3.3 V and 5.1 V class): Analog (diode with breakdown); passive. P2. The solver already models `BV`/`IBV`. No new peripheral needed. In the library: `nexperia.bzx84c3v3` and `nexperia.bzx84c5v1` (`parts/discretes/bzx84c3v3`, `parts/discretes/bzx84c5v1`), and the 5.1 V 1 W `onsemi.1n4733a` (`parts/discretes/1n4733a`).
 - [x] **Small-signal NPN** (`generic.npn-small-signal`, MMBT3904 class): Analog (Gummel-Poon); GPIO to the base through a resistor. P1. Already used as an LED/relay switch on the MVP board. Firmware hook is GPIO output, which is modelled. Datasheet-fitted NPNs: `onsemi.2n3904`, `onsemi.p2n2222a` and `onsemi.bc547b` (hFE against current and temperature, VBE(on), saturation, fT, capacitances and storage time; `slabvolt-components/tests/bjt_datasheet.rs`).
 - [x] **Small-signal PNP** (MMBT3906 class): Analog; GPIO. P2. The bridge already has a `pnp` kind. No new SoC peripheral needed. In the library: `onsemi.2n3906` (`parts/discretes/2n3906`) and `onsemi.bc557b` (`parts/discretes/bc557b`).
 - [x] **N-channel MOSFET** (2N7002 / AO3400 class): Analog; GPIO. P1. `onsemi.2n7002` (`parts/discretes/2n7002`): the `nmos` bridge kind on the level 3 model with a body diode and a nonlinear gate-drain capacitance, fit to onsemi NDS7002A/D (Rds(on), threshold, output, transfer and capacitance curves) (`slabvolt-components/tests/n7002_datasheet.rs`). `aos.ao3400a` (`parts/discretes/ao3400a`) is in the library too.
-- [x] **P-channel MOSFET** (high-side load switch, AO3401 class, `aos.ao3401a`): Analog; GPIO. P2. The `pmos` bridge kind exists. In the library: `parts/discretes/ao3401a`.
+- [x] **P-channel MOSFET** (high-side load switch, AO3401 class, `aos.ao3401a`): Analog; GPIO. P2. The `pmos` bridge kind exists. In the library: `parts/discretes/ao3401a` and `parts/discretes/bss84`.
 - [x] **Power MOSFET** (logic-level, for motors and heavier loads, `infineon.irlz44n`): Analog; GPIO or PWM/LEDC. P2. The MOSFET parts kind exists (`nmos`). PWM drive can use LEDC. In the library: `parts/discretes/irlz44n`. Heat still needs the thermal model.
 
 ## Power
@@ -196,7 +202,7 @@ Electromechanical models (DC motor with back-EMF and inertia, servo) are listed 
 - [x] **Op-amp** (LM358 class): Analog macromodel or `subckt`; analog pins, sometimes ADC. P2. Named with AMS1117 and TL431 in the roadmap for phase P3. The `subckt` path already works (as the AMS1117 shows). Firmware can read the result through the ADC. In the library: `ti.lm358` (`parts/opamps/lm358`) and `microchip.mcp6002` (`parts/opamps/mcp6002`), #188.
 - [x] **Comparator** (LM393 class, `ti.lm393`): Analog macromodel; GPIO or analog. P2. Same `subckt` path. Its output can drive a C3 GPIO input. In the library: `parts/comparators/lm393` (#188).
 - [x] **Shunt reference, TL431** (`ti.tl431`): Analog macromodel or `subckt`; power / analog. P2. Also named in the phase P3 macromodel work. No SoC peripheral needed. In the library: `parts/regulators/tl431` (#188).
-- [x] **Logic gates** (74HC00 / 08 / 32 / 04 class): Digital (and analog I/O levels if a mixed model is used); GPIO. P3. In the library: `ti.sn74hc00n`, `ti.sn74hc04n` and `ti.sn74hc14n` (behavioural CMOS fits to the TI datasheets); 74HC08 and 74HC32 are still to do. `slabvolt-digital` is only a 4-state logic stub, so even a purely digital gate needs that kernel to grow. Electrical levels would use the analog solver.
+- [x] **Logic gates** (74HC00 / 08 / 32 / 04 class): Digital (and analog I/O levels if a mixed model is used); GPIO. P3. In the library: `ti.sn74hc00n`, `ti.sn74hc02n`, `ti.sn74hc04n`, `ti.sn74hc08n`, `ti.sn74hc14n`, `ti.sn74hc32n` and `ti.sn74hc86n` (behavioural CMOS fits to the TI datasheets). `slabvolt-digital` is only a 4-state logic stub, so even a purely digital gate needs that kernel to grow. Electrical levels would use the analog solver.
 - [x] **Shift register, 74HC595** (`ti.sn74hc595n`): Digital (serial-in, parallel-out); GPIO or SPI. P2. Can be bit-banged on GPIO outputs (modelled) once a digital model exists; a SPI-attached version needs general-purpose SPI. Cascade and output-enable are GPIO.
 - [ ] **Shift register, 74HC165**: Digital (parallel-in, serial-out); GPIO or SPI. P2. Blocked on a digital model (GPIO inputs exist).
 - [ ] **I2C GPIO expander** (PCF8574 or MCP23017 class): Digital protocol; I2C. P2. Blocked on I2C. The PCF8574 is also the usual HD44780 backpack.
@@ -226,7 +232,7 @@ Checklist tiers below are the P1/P2/P3 *component* priorities, not roadmap phase
 | Category | Items | In library | P1 | P2 | P3 |
 |---|---:|---:|---:|---:|---:|
 | Passives | 6 | 5 | 3 | 3 | 0 |
-| Semiconductors | 9 | 16 | 3 | 6 | 0 |
+| Semiconductors | 9 | 18 | 3 | 6 | 0 |
 | Power | 8 | 5 | 2 | 3 | 3 |
 | Switches and input devices | 6 | 2 | 2 | 2 | 2 |
 | Output | 8 | 6 | 1 | 7 | 0 |
@@ -234,11 +240,11 @@ Checklist tiers below are the P1/P2/P3 *component* priorities, not roadmap phase
 | Sensors | 13 | 5 | 0 | 12 | 1 |
 | Displays | 5 | 1 | 0 | 2 | 3 |
 | Communication modules | 5 | 1 | 1 | 2 | 2 |
-| ICs | 10 | 9 | 0 | 6 | 4 |
+| ICs | 10 | 13 | 0 | 6 | 4 |
 | Boards and interconnect | 10 | 1 | 5 | 3 | 2 |
-| **Total** | **86** | **56** | **17** | **49** | **20** |
+| **Total** | **86** | **62** | **17** | **49** | **20** |
 
-The 56 `part.toml` entries in `parts/` are: the chip resistor, MLCC and tantalum capacitors, potentiometer, red/green/blue 0603 LEDs, four small-signal NPNs (generic, 2N3904, P2N2222A, BC547B), 2N7002 MOSFET, 1N4148 diode, AMS1117-3.3 and XC6206 LDOs, NE555 timer, four 74HC logic parts (HC00, HC04, HC14, HC595), GY-BME280 breakout and bare BME280 LGA, 24LC02B EEPROM, BPW34 photodiode, tactile push button, FA-130RA DC motor, L293D and TB6612FNG drivers, `espressif.esp32-c3` and `bench.psu`, plus the parts added since 24 December 2026: the electrolytic capacitor, SRR1260 inductor, 1N4007, SS14 and 1N5819 diodes, BZX84-C3V3 and BZX84-C5V1 Zeners, 2N3906 and BC557B PNPs, AO3400A, AO3401A and IRLZ44N MOSFETs, yellow and white 0603 LEDs, AMS1117-5.0, TL431, LM358, MCP6002, LM393, the G5LE-1 relay, SG90 and ES9051 servos, MPU-6050, NTC thermistor, ST7735 and the SPI SD card. There are also instrument profiles for the Fluke 87V, Rigol DS1054Z, Rigol DP832 and Saleae Logic 8.
+The 62 `part.toml` entries in `parts/` are: the chip resistor, MLCC and tantalum capacitors, potentiometer, red/green/blue 0603 LEDs, four small-signal NPNs (generic, 2N3904, P2N2222A, BC547B), 2N7002 MOSFET, 1N4148 diode, AMS1117-3.3 and XC6206 LDOs, NE555 timer, four 74HC logic parts (HC00, HC04, HC14, HC595), GY-BME280 breakout and bare BME280 LGA, 24LC02B EEPROM, BPW34 photodiode, tactile push button, FA-130RA DC motor, L293D and TB6612FNG drivers, `espressif.esp32-c3` and `bench.psu`, plus the parts added since 24 December 2026: the electrolytic capacitor, SRR1260 inductor, 1N4007, SS14 and 1N5819 diodes, BZX84-C3V3 and BZX84-C5V1 Zeners, 2N3906 and BC557B PNPs, AO3400A, AO3401A and IRLZ44N MOSFETs, yellow and white 0603 LEDs, AMS1117-5.0, TL431, LM358, MCP6002, LM393, the G5LE-1 relay, SG90 and ES9051 servos, MPU-6050, NTC thermistor, ST7735 and the SPI SD card, plus the six Editor E6 starter parts from #223: the BSS84 P-channel MOSFET, the 1N4733A 5.1 V Zener, and the SN74HC02N, SN74HC08N, SN74HC32N and SN74HC86N gates (NOR, AND, OR, XOR). There are also instrument profiles for the Fluke 87V, Rigol DS1054Z, Rigol DP832 and Saleae Logic 8.
 
 ## Suggested order
 

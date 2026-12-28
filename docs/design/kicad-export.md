@@ -1,6 +1,6 @@
 # KiCad and fabrication export
 
-Status: proposed (design only, no code). The roadmap already has P3 "KiCad schematic/netlist export (`slabvolt-kicad`) and XLSX BOM export" and an item to explore Gerber, drill, BOM and pick-and-place via that export.
+Status: fabrication handoff implemented (#232, #162): `slabvolt fab` writes a KiCad s-expression netlist and an assembly BOM in the JLCPCB column layout. Gerber, drill and CPL files are left to KiCad after layout, by design. KiCad schematic export and XLSX BOM export are still open. The roadmap already has P3 "KiCad schematic/netlist export (`slabvolt-kicad`) and XLSX BOM export" and an item to explore Gerber, drill, BOM and pick-and-place via that export.
 Date: 2026-11-25.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9 and §11; [`wire-routing.md`](wire-routing.md); [`engine-components.md`](engine-components.md) E6; [`parts-availability.md`](parts-availability.md); [`interconnects.md`](interconnects.md) (copper weight in the PCB export); [`part-creator.md`](part-creator.md) (import and export of a *part* symbol, C3; this note remains the *circuit* export); [`ecosystem-integrations.md`](ecosystem-integrations.md) (pinned official KiCad libraries, KiBot CI, KiCanvas companion).
 
