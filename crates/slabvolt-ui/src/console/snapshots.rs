@@ -101,7 +101,12 @@ impl<T: Footprint> SnapshotRing<T> {
     /// Whether a periodic snapshot is due at app time `now` for an interval
     /// of `interval` s (always, when there is none yet).
     pub fn due(&self, now: f64, interval: f64) -> bool {
-        self.items.back().is_none_or(|last| now - last.at >= interval)
+        // Frame timestamps are sums of floating-point seconds; ignore rounding
+        // error so a frame exactly one interval later still takes a snapshot.
+        const ROUNDING: f64 = 1e-9;
+        self.items
+            .back()
+            .is_none_or(|last| now - last.at + ROUNDING >= interval)
     }
 
     /// Store a snapshot taken at app time `at` and simulated time `sim`.
