@@ -1,0 +1,44 @@
+format = 1
+
+[circuit]
+name = "P2N2222A NPN saturation smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RC"
+part = "generic.resistor"
+params = { resistance = 1000 }
+
+[[component]]
+ref = "RB"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "Q1"
+part = "onsemi.p2n2222a"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "RC.1", "RB.1"]
+
+[[net]]
+name = "col"
+kind = "signal"
+pins = ["RC.2", "Q1.C"]
+
+[[net]]
+name = "base"
+kind = "signal"
+pins = ["RB.2", "Q1.B"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "Q1.E"]

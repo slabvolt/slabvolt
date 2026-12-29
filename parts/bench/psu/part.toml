@@ -14,7 +14,7 @@ category = "instrument/power-supply"
 model = "rust:bench-psu"
 verification = "community"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 bom = false
 
 [[pin]]
@@ -118,3 +118,10 @@ size = 11.0
 align = "left-center"
 fill = { role = "muted" }
 when = "mirrored"
+
+[[test]]
+name = "regulated-5v"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(out)", typ = 5, tol = 0.01, unit = "V" }
+note = "5 V constant-voltage output with 0.1 ohm series resistance into 1 kohm load."

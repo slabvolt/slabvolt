@@ -50,7 +50,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/l293.pdf"
 model = "rust:half-h"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.driver", "symbol.schematic"]
+capabilities = ["analog.driver", "symbol.schematic", "tests.datasheet"]
 [[pin]]
 number = "1"
 name = "1,2EN"
@@ -165,7 +165,7 @@ clamp_rs = { typ = 0.998, unit = "Ω", note = "VOK 1.3 V at 0.6 A" }
 label = "L293DNE, PDIP-16"
 mpn = "L293DNE"
 manufacturer = "Texas Instruments"
-package = "PDIP-16"
+footprint = "Package_DIP:DIP-16_W7.62mm"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -176,3 +176,10 @@ class = "box"
 title = "L293D"
 body = [0.0, 0.0, 104.0, 208.0]
 # A box takes its pins (and their labels) from the placement.
+
+[[test]]
+name = "half-h-high"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(y1)", min = 6.5, max = 8.3, unit = "V" }
+note = "TI L293D (SLRS008D): VCC2 = 9 V, 1,2EN = 1A = 5 V drives 1Y to ~VCC2 - 1.4 V = 7.6 V."

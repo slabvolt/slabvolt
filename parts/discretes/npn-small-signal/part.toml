@@ -7,10 +7,11 @@ format = 1
 id = "generic.npn-small-signal"
 name = "Small-signal NPN transistor (MMBT3904 class)"
 category = "discrete/bjt"
+datasheet = "https://www.onsemi.com/pdf/datasheet/mmbt3904lt1-d.pdf"
 model = "rust:bjt"
 verification = "community"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -49,3 +50,10 @@ class = "box"
 title = "NPN"
 body = [0.0, 0.0, 40.0, 48.0]
 # A box takes its pins (and their labels) from the placement.
+
+[[test]]
+name = "saturated-switch"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(col)", min = 0.01, max = 0.35, unit = "V" }
+note = "MMBT3904 class: VCE(sat) <= 0.25 V at IC ~ 4.8 mA."

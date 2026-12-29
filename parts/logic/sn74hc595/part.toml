@@ -35,7 +35,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/sn74hc595.pdf"
 model = "rust:hc595"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.logic", "logic.sequential", "symbol.schematic"]
+capabilities = ["analog.logic", "logic.sequential", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -162,6 +162,7 @@ clamp_rs = { typ = 5.0, unit = "Ω", note = "assumed" }
 label = "SN74HC595N, PDIP-16"
 mpn = "SN74HC595N"
 manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-16_W7.62mm"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -184,3 +185,10 @@ v_in_max_vdd_offset = { value = 0.5, unit = "V", source = { document = "TI SN74H
 pin = "VCC"
 min_capacitance = { value = 100e-9, unit = "F", source = { document = "TI SN74HC595 SCLS041J", clause = "Power Supply Recommendations" } }
 note = "Place a 100 nF ceramic bypass capacitor close to VCC and GND."
+
+[[test]]
+name = "output-enabled-reset-low"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(qa)", min = -0.05, max = 0.25, unit = "V" }
+note = "TI SN74HC595N: cleared register with OE low drives QA low against 10 kohm pull-up."

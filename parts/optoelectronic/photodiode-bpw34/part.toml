@@ -37,7 +37,7 @@ datasheet = "https://www.vishay.com/docs/81521/bpw34.pdf"
 model = "rust:photodiode"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 # The Vishay drawing names the leads A and C (the cathode is marked) without
 # numbers; these follow KiCad's Sensor_Optical:BPW34 symbol and the Osram
@@ -144,3 +144,11 @@ stroke = { role = "wire" }
 kind = "line"
 points = [[1.0, 17.0], [6.0, 16.0], [5.0, 21.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "photocurrent-1mw-cm2"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+params = { irradiance = 10 }
+expect = { signal = "v(sense)", min = 0.35, max = 0.65, unit = "V" }
+note = "Vishay BPW34 (doc 81521): Ik ~ 47 uA at 1 mW/cm^2 (10 W/m^2, 950 nm) across 10 kohm sense resistor."

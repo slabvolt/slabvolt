@@ -12,7 +12,7 @@ datasheet = "https://www.aosmd.com/res/datasheets/AO3400A.pdf"
 model = "rust:mosfet"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.mosfet", "symbol.schematic"]
+capabilities = ["analog.mosfet", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -116,3 +116,10 @@ stroke = { role = "wire" }
 kind = "line"
 points = [[-2.5, 2.0], [0.0, -1.0], [2.5, 2.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "low-side-on"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(drain)", min = 0, max = 0.15, unit = "V" }
+note = "AOS AO3400A: VGS = 5 V, RDS(on) < 50 mohm into 100 ohm load."

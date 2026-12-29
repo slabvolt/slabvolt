@@ -11,7 +11,7 @@ datasheet = "https://www.onsemi.com/download/data-sheet/pdf/2n3906-d.pdf"
 model = "rust:bjt"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -99,3 +99,10 @@ kind = "polygon"
 points = [[11.0, 6.4], [6.4, 3.3], [10.2, 1.0]]
 stroke = { role = "wire" }
 fill = { role = "wire" }
+
+[[test]]
+name = "saturated-switch"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(col)", min = 4.65, max = 4.99, unit = "V" }
+note = "onsemi 2N3906: |VCE(sat)| <= 0.25 V at IC ~ 4.8 mA."

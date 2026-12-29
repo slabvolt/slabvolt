@@ -13,7 +13,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/sn74hc32.pdf"
 model = "rust:cmos-gate"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.logic", "symbol.schematic"]
+capabilities = ["analog.logic", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -136,3 +136,10 @@ v_in_max_vdd_offset = { value = 0.5, unit = "V", source = { document = "TI SN74H
 pin = "VCC"
 min_capacitance = { value = 100e-9, unit = "F", source = { document = "TI SN74HC32N SCLS194", clause = "Power Supply Recommendations" } }
 note = "Place a 100 nF ceramic bypass capacitor close to VCC and GND."
+
+[[test]]
+name = "gate-high"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(out)", min = 4.7, max = 5.05, unit = "V" }
+note = "TI SN74HC32N: OR(1, 0) = HIGH (VOH >= 4.7 V)."

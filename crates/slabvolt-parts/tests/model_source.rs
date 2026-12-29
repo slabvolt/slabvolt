@@ -14,6 +14,12 @@ fn model_source_validates_sha256_and_redistributable_rules() {
     std::fs::create_dir_all(&dir).unwrap();
     let lib_bytes = b".subckt tiny a b\nR1 a b 1k\n.ends\n";
     std::fs::write(dir.join("tiny.lib"), lib_bytes).unwrap();
+    std::fs::create_dir_all(dir.join("tests")).unwrap();
+    std::fs::write(
+        dir.join("tests/smoke.circuit.toml"),
+        "format = 1\n[circuit]\nname = \"smoke\"\nground = \"gnd\"\n",
+    )
+    .unwrap();
     let good_hash = sha256_hex(lib_bytes);
 
     let toml_ok = format!(
@@ -23,10 +29,11 @@ format = 1
 id = "vendor.tiny"
 name = "Tiny subckt"
 category = "passive/resistor"
+datasheet = "https://example.invalid/tiny.pdf"
 model = "spice:tiny.lib"
 verification = "community"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 [[pin]]
 number = "1"
 name = "A"
@@ -51,12 +58,18 @@ copyright = "Copyright Example Corp"
 label = "DIP"
 mpn = "TINY-1"
 manufacturer = "Example"
+footprint = "Resistor_SMD:R_0603_1608Metric"
 [license]
 data = "CC-BY-SA-4.0"
 artwork = "CC-BY-SA-4.0"
 [symbol]
 class = "box"
 body = [0.0, 0.0, 40.0, 24.0]
+[[test]]
+name = "smoke"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = {{ signal = "v(out)", typ = 1.0 }}
 "#
     );
 

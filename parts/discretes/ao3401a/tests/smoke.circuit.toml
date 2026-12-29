@@ -1,0 +1,34 @@
+format = 1
+
+[circuit]
+name = "AO3401A PMOS on-state smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RD"
+part = "generic.resistor"
+params = { resistance = 100 }
+
+[[component]]
+ref = "M1"
+part = "aos.ao3401a"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "M1.S"]
+
+[[net]]
+name = "drain"
+kind = "signal"
+pins = ["M1.D", "RD.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "M1.G", "RD.2"]

@@ -27,7 +27,7 @@ datasheet = "https://www.onsemi.com/download/data-sheet/pdf/nds7002a-d.pdf"
 model = "rust:mosfet"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.mosfet", "symbol.schematic"]
+capabilities = ["analog.mosfet", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -144,3 +144,10 @@ stroke = { role = "wire" }
 kind = "line"
 points = [[-2.5, 2.0], [0.0, -1.0], [2.5, 2.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "low-side-on"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(drain)", min = 0, max = 0.45, unit = "V" }
+note = "onsemi 2N7002: VGS = 5 V, RDS(on) ~ 1.5-5 ohm into 100 ohm load."

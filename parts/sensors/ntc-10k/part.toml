@@ -10,7 +10,7 @@ datasheet = "https://www.murata.com/en-global/products/productdata/8796741664798
 model = "rust:resistor"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -86,3 +86,10 @@ points = [
   [0.0, 0.0, 1, 0],
 ]
 stroke = { role = "wire" }
+
+[[test]]
+name = "r25-divider"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(mid)", typ = 1.65, tol = 0.02, unit = "V" }
+note = "Murata NCP18XH103F03RB: R25 = 10 kohm (+/-1%) at 25 C divides 3.3 V with 10 kohm reference."
