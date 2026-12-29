@@ -9,5 +9,13 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "slabvolt-qemu-loopback"
+path = "src/bin/slabvolt-qemu-loopback.rs"
+
+[dependencies]
+slabvolt-core.workspace = true
+thiserror.workspace = true
+
 [lints]
 workspace = true

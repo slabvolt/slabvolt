@@ -30,6 +30,7 @@ slabvolt-circuit = { path = "crates/slabvolt-circuit" }
 slabvolt-bom = { path = "crates/slabvolt-bom" }
 slabvolt-kicad = { path = "crates/slabvolt-kicad" }
 slabvolt-cpu-riscv = { path = "crates/slabvolt-cpu-riscv" }
+slabvolt-cpu-qemu-ipc = { path = "crates/slabvolt-cpu-qemu-ipc" }
 slabvolt-soc-esp32c3 = { path = "crates/slabvolt-soc-esp32c3" }
 slabvolt-firmware = { path = "crates/slabvolt-firmware" }
 slabvolt-instruments = { path = "crates/slabvolt-instruments" }
