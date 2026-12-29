@@ -14,7 +14,11 @@
 //! records no footprint is exported with an empty footprint and listed in
 //! [`FabReport::missing_footprints`]; nothing is invented.
 
+pub mod schematic;
+
 use std::collections::{BTreeMap, BTreeSet};
+
+pub use schematic::{export_schematic, html_schematic_for_circuit};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -136,6 +140,8 @@ impl FabReport {
 /// Files of a fabrication handoff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FabExport {
+    /// KiCad 8/9 s-expression schematic (`.kicad_sch`).
+    pub schematic: String,
     /// KiCad s-expression netlist.
     pub netlist: String,
     /// Assembly BOM CSV.
@@ -188,7 +194,7 @@ struct BoardPart<'a> {
     value: String,
 }
 
-fn placement(c: &ComponentEntry) -> BomPlacement {
+pub(crate) fn placement(c: &ComponentEntry) -> BomPlacement {
     c.params
         .iter()
         .filter_map(|(k, v)| Some((k, v.as_number()?)))
@@ -197,7 +203,7 @@ fn placement(c: &ComponentEntry) -> BomPlacement {
         })
 }
 
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -209,7 +215,7 @@ fn csv(s: &str) -> String {
     }
 }
 
-fn pin_number(part: &PartFile, pin: &str) -> Option<String> {
+pub(crate) fn pin_number(part: &PartFile, pin: &str) -> Option<String> {
     part.pins
         .iter()
         .find(|p| p.number == pin)
@@ -217,7 +223,7 @@ fn pin_number(part: &PartFile, pin: &str) -> Option<String> {
         .map(|p| p.number.clone())
 }
 
-fn value_of(c: &ComponentEntry, part: &PartFile, variant: Option<&Variant>) -> String {
+pub(crate) fn value_of(c: &ComponentEntry, part: &PartFile, variant: Option<&Variant>) -> String {
     let keys = part.value_params();
     if keys.len() == 1 {
         let key = keys[0];
@@ -275,7 +281,7 @@ fn footprint_exists(libs: &std::path::Path, footprint: &str) -> bool {
         .is_file()
 }
 
-fn lcsc_sku(variant: &Variant) -> Option<&str> {
+pub(crate) fn lcsc_sku(variant: &Variant) -> Option<&str> {
     variant
         .offers
         .iter()
@@ -464,7 +470,10 @@ pub fn export_fabrication(
         );
     }
 
+    let schematic = export_schematic(file, parts, options)?;
+
     Ok(FabExport {
+        schematic,
         netlist: nl,
         bom_csv: bom,
         report,

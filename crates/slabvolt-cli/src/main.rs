@@ -4,7 +4,7 @@
 //! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd]
 //! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
 //! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
-//! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out bom.csv] [--checklist FILE.md]
+//! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
 //! slabvolt fab <file.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
 //! slabvolt circuit check [--json] [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
@@ -68,7 +68,7 @@ const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw]
   slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
-  slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE.csv] [--checklist FILE.md]
+  slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
   slabvolt fab <FILE.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
   slabvolt circuit check [--json] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
@@ -394,16 +394,37 @@ fn bom_source(arg: &str) -> Result<PathBuf, String> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BomFormat {
+    Csv,
+    Xlsx,
+    Html,
+}
+
 fn bom_cmd(args: &[String]) -> Result<(), String> {
     let mut source = None;
     let mut parts_dirs: Vec<PathBuf> = Vec::new();
     let mut out: Option<PathBuf> = None;
+    let mut format: Option<BomFormat> = None;
+    let mut xlsx_out: Option<PathBuf> = None;
+    let mut html_out: Option<PathBuf> = None;
     let mut checklist: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--parts" => parts_dirs.push(it.next().ok_or("--parts needs a directory")?.into()),
             "--out" | "-o" => out = Some(it.next().ok_or("--out needs a file name")?.into()),
+            "--format" => {
+                let raw = it.next().ok_or("--format needs csv, xlsx, or html")?;
+                format = Some(match raw.as_str() {
+                    "csv" => BomFormat::Csv,
+                    "xlsx" => BomFormat::Xlsx,
+                    "html" => BomFormat::Html,
+                    _ => return Err(format!("unknown --format '{raw}' (expected csv, xlsx, or html)")),
+                });
+            }
+            "--xlsx" => xlsx_out = Some(it.next().ok_or("--xlsx needs a file name")?.into()),
+            "--html" => html_out = Some(it.next().ok_or("--html needs a file name")?.into()),
             "--checklist" => checklist = Some(it.next().ok_or("--checklist needs a file name")?.into()),
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
             s if source.is_none() => source = Some(s.to_owned()),
@@ -429,25 +450,74 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
             path.display()
         ));
     }
-    let csv = bom.to_csv();
-    match out {
-        Some(path) => {
-            std::fs::write(&path, &csv).map_err(|e| format!("{}: {e}", path.display()))?;
-            eprintln!(
-                "wrote {} ({} lines, total {})",
-                path.display(),
-                bom.lines.len(),
-                slabvolt_bom::Bom::format_zar(bom.total_zar_cents())
-            );
-        }
-        None => {
-            print!("{csv}");
+
+    let needs_html = html_out.is_some() || format == Some(BomFormat::Html);
+    let html_schematic = if needs_html {
+        let parts: std::collections::BTreeMap<String, slabvolt_parts::PartFile> =
+            lib.as_map().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        Some(slabvolt_kicad::html_schematic_for_circuit(&file, &parts))
+    } else {
+        None
+    };
+
+    let emit_primary = out.is_some() || format.is_some() || (xlsx_out.is_none() && html_out.is_none());
+    if emit_primary {
+        match format.unwrap_or(BomFormat::Csv) {
+            BomFormat::Csv => {
+                let csv = bom.to_csv();
+                match &out {
+                    Some(p) => {
+                        std::fs::write(p, &csv).map_err(|e| format!("{}: {e}", p.display()))?;
+                        eprintln!(
+                            "wrote {} ({} lines, total {})",
+                            p.display(),
+                            bom.lines.len(),
+                            slabvolt_bom::Bom::format_zar(bom.total_zar_cents())
+                        );
+                    }
+                    None => print!("{csv}"),
+                }
+            }
+            BomFormat::Xlsx => {
+                let Some(p) = &out else {
+                    return Err("--format xlsx writes binary data and requires --out FILE".to_owned());
+                };
+                let bytes = bom.to_xlsx();
+                std::fs::write(p, bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+                eprintln!(
+                    "wrote {} ({} lines, total {})",
+                    p.display(),
+                    bom.lines.len(),
+                    slabvolt_bom::Bom::format_zar(bom.total_zar_cents())
+                );
+            }
+            BomFormat::Html => {
+                let html = bom.to_html_with_schematic(html_schematic.as_ref());
+                match &out {
+                    Some(p) => {
+                        std::fs::write(p, &html).map_err(|e| format!("{}: {e}", p.display()))?;
+                        eprintln!("wrote interactive HTML BOM {}", p.display());
+                    }
+                    None => print!("{html}"),
+                }
+            }
         }
     }
-    if let Some(path) = checklist {
+
+    if let Some(p) = xlsx_out {
+        let bytes = bom.to_xlsx();
+        std::fs::write(&p, bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+        eprintln!("wrote XLSX BOM {}", p.display());
+    }
+    if let Some(p) = html_out {
+        let html = bom.to_html_with_schematic(html_schematic.as_ref());
+        std::fs::write(&p, html).map_err(|e| format!("{}: {e}", p.display()))?;
+        eprintln!("wrote interactive HTML BOM {}", p.display());
+    }
+    if let Some(p) = checklist {
         let md = bom.checklist();
-        std::fs::write(&path, md).map_err(|e| format!("{}: {e}", path.display()))?;
-        eprintln!("wrote checklist {}", path.display());
+        std::fs::write(&p, md).map_err(|e| format!("{}: {e}", p.display()))?;
+        eprintln!("wrote checklist {}", p.display());
     }
     Ok(())
 }
@@ -499,6 +569,7 @@ fn fab_cmd(args: &[String]) -> Result<(), String> {
         slabvolt_kicad::export_fabrication(&file, &parts, &options).map_err(|e| format!("{}: {e}", path.display()))?;
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     for (name, text) in [
+        (format!("{stem}.kicad_sch"), &export.schematic),
         (format!("{stem}.net"), &export.netlist),
         (format!("{stem}-bom.csv"), &export.bom_csv),
         (format!("{stem}-fab-report.txt"), &export.report.to_text()),
@@ -507,6 +578,10 @@ fn fab_cmd(args: &[String]) -> Result<(), String> {
         std::fs::write(&target, text).map_err(|e| format!("{}: {e}", target.display()))?;
         eprintln!("wrote {}", target.display());
     }
+    let (bom, _) = slabvolt_circuit::bom::bom_lenient(&file, &lib);
+    let xlsx_target = out.join(format!("{stem}-bom.xlsx"));
+    std::fs::write(&xlsx_target, bom.to_xlsx()).map_err(|e| format!("{}: {e}", xlsx_target.display()))?;
+    eprintln!("wrote {}", xlsx_target.display());
     let report = &export.report;
     for m in &report.missing_footprints {
         eprintln!(

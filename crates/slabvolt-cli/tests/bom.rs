@@ -128,3 +128,62 @@ fn parts_folders_merge_and_a_repeated_id_fails() {
     ]);
     assert!(a.status.success(), "{}", String::from_utf8_lossy(&a.stderr));
 }
+
+#[test]
+fn bom_xlsx_and_html_flags_and_format_option_work() {
+    let dir = temp_dir("xlsx-html");
+    let xlsx = dir.join("blink.xlsx");
+    let html = dir.join("blink.html");
+    let out = bom(&[
+        "blink",
+        "--xlsx",
+        xlsx.to_str().unwrap(),
+        "--html",
+        html.to_str().unwrap(),
+    ]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.stdout.is_empty(),
+        "should not dump CSV when only --xlsx/--html given"
+    );
+
+    let xlsx_bytes = std::fs::read(&xlsx).expect("read xlsx");
+    assert!(xlsx_bytes.starts_with(b"PK\x03\x04"), "xlsx must be a ZIP archive");
+
+    let html_text = std::fs::read_to_string(&html).expect("read html");
+    assert!(html_text.starts_with("<!DOCTYPE html>"));
+    assert!(html_text.contains("#060608") && html_text.contains("#ff5a14"));
+    assert!(html_text.contains("<svg"), "CLI html bom should embed schematic SVG");
+    assert!(!html_text.contains("http://") && !html_text.contains("https://"));
+
+    // --format xlsx --out FILE
+    let fmt_xlsx = dir.join("dimmer.xlsx");
+    let out2 = bom(&["dimmer", "--format", "xlsx", "--out", fmt_xlsx.to_str().unwrap()]);
+    assert!(out2.status.success(), "{}", String::from_utf8_lossy(&out2.stderr));
+    assert!(std::fs::read(&fmt_xlsx).unwrap().starts_with(b"PK\x03\x04"));
+
+    // --format xlsx without --out fails cleanly
+    let bad = bom(&["dimmer", "--format", "xlsx"]);
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("--out"));
+}
+
+#[test]
+fn every_official_demo_generates_offline_html_and_xlsx_bom() {
+    let dir = temp_dir("all-demos");
+    for demo in ["blink", "button", "button-irq", "dimmer", "fade"] {
+        let html = dir.join(format!("{demo}.html"));
+        let xlsx = dir.join(format!("{demo}.xlsx"));
+        let out = bom(&[demo, "--html", html.to_str().unwrap(), "--xlsx", xlsx.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "demo {demo} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let text = std::fs::read_to_string(&html).unwrap();
+        assert!(text.starts_with("<!DOCTYPE html>"), "{demo}");
+        assert!(text.contains("<svg"), "{demo}");
+        assert!(!text.contains("http://") && !text.contains("https://"), "{demo}");
+        assert!(std::fs::read(&xlsx).unwrap().starts_with(b"PK\x03\x04"), "{demo}");
+    }
+}
