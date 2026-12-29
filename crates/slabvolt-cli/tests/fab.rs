@@ -85,3 +85,16 @@ fn fab_without_a_source_prints_usage_error() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("fab needs"));
 }
+
+#[test]
+fn fab_writes_kicad_schematic_and_xlsx_bom_for_a_demo() {
+    let dir = temp_dir("blink-sch");
+    let out = fab(&["blink", "--out", dir.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let sch = std::fs::read_to_string(dir.join("blink.kicad_sch")).expect("read blink.kicad_sch");
+    assert!(sch.starts_with("(kicad_sch\n"), "{sch}");
+    assert!(sch.contains("(version 20231120)"));
+    assert!(sch.contains("(wire (pts (xy "));
+    let xlsx = std::fs::read(dir.join("blink-bom.xlsx")).expect("read blink-bom.xlsx");
+    assert!(xlsx.starts_with(b"PK\x03\x04"));
+}

@@ -15,7 +15,12 @@
 //! default). When none does, the placement is an error naming its
 //! reference: a BOM never falls back to a different part.
 
+pub mod html;
+pub mod xlsx;
+
 use std::collections::BTreeMap;
+
+pub use html::{HtmlPin, HtmlSchematic, HtmlSymbol, HtmlWire};
 
 use slabvolt_parts::{Offer, PartFile, Variant};
 
@@ -92,6 +97,12 @@ pub struct BomLine {
     pub mpn: String,
     /// Manufacturer.
     pub manufacturer: String,
+    /// Human-readable variant value or label (for example `10k`, `100nF`).
+    pub value: String,
+    /// KiCad footprint identifier, if the variant records one.
+    pub footprint: Option<String>,
+    /// LCSC part number, if any offer is from LCSC.
+    pub lcsc: Option<String>,
     /// Quantity.
     pub quantity: u32,
     /// Chosen supplier key, if any.
@@ -238,6 +249,25 @@ impl Bom {
         format!("R{}.{:02}", cents / 100, cents % 100)
     }
 
+    /// The bill of materials as a standards-compliant `.xlsx` workbook.
+    #[must_use]
+    pub fn to_xlsx(&self) -> Vec<u8> {
+        xlsx::encode_xlsx(self)
+    }
+
+    /// The bill of materials as a self-contained offline interactive HTML page.
+    #[must_use]
+    pub fn to_html(&self) -> String {
+        html::render_html(self, None)
+    }
+
+    /// The bill of materials as a self-contained offline interactive HTML page,
+    /// optionally embedding an interactive inline SVG schematic map.
+    #[must_use]
+    pub fn to_html_with_schematic(&self, schematic: Option<&HtmlSchematic>) -> String {
+        html::render_html(self, schematic)
+    }
+
     /// CSV export (RFC 4180 quoting) with supplier links and ZAR prices.
     pub fn to_csv(&self) -> String {
         let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
@@ -365,6 +395,9 @@ struct LineDraft {
     part_id: String,
     mpn: String,
     manufacturer: String,
+    value: String,
+    footprint: Option<String>,
+    lcsc: Option<String>,
     references: Vec<String>,
     quantity: u32,
     offer: Option<Offer>,
@@ -372,10 +405,18 @@ struct LineDraft {
 
 impl LineDraft {
     fn from_variant(part_id: &str, variant: &Variant) -> Self {
+        let lcsc = variant
+            .offers
+            .iter()
+            .find(|o| o.supplier.eq_ignore_ascii_case("lcsc"))
+            .map(|o| o.sku.clone());
         Self {
             part_id: part_id.to_owned(),
             mpn: variant.mpn.clone(),
             manufacturer: variant.manufacturer.clone(),
+            value: variant.label.clone(),
+            footprint: variant.footprint.clone(),
+            lcsc,
             references: Vec::new(),
             quantity: 0,
             offer: pick_offer(&variant.offers),
@@ -392,6 +433,9 @@ impl LineDraft {
             part_id: self.part_id,
             mpn: self.mpn,
             manufacturer: self.manufacturer,
+            value: self.value,
+            footprint: self.footprint,
+            lcsc: self.lcsc,
             quantity: self.quantity,
             supplier,
             sku,

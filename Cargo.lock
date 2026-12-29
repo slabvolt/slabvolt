@@ -2645,6 +2645,7 @@ dependencies = [
 name = "slabvolt-bom"
 version = "0.0.1"
 dependencies = [
+ "flate2",
  "slabvolt-parts",
  "thiserror 2.0.21",
 ]
