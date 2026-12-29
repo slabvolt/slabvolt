@@ -10,6 +10,7 @@
 - [Compatibility and wiring checks](guide/compatibility-checks.md)
 - [Wireless simulation](guide/wireless.md)
 - [Waveform export](guide/waveform-export.md)
+- [Machine-readable output and CI](guide/cli-ci.md)
 - [Authoring a part](guide/part-creator.md)
 - [From a circuit to a fabrication service](guide/fabrication.md)
 - [Contributing](contributing.md)

@@ -73,6 +73,8 @@ A file that cannot be opened shows an error in the status strip and the log cons
 
 `--parts DIR` can be repeated on the `run`, `bom` and `circuit` commands to add part directories.
 
+For JSON, JUnit XML and a GitHub Actions recipe, see [Machine-readable output and CI](docs/src/guide/cli-ci.md).
+
 Desktop preferences live in `config.toml` in the platform config directory (`%APPDATA%\Slabvolt` on Windows, `~/Library/Application Support/Slabvolt` on macOS, `~/.config/slabvolt` on Linux). On the first run after the rename, the app copies an existing Ohmforge folder there, so earlier settings carry over.
 
 ## What works today
