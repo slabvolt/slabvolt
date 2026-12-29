@@ -24,6 +24,7 @@ jobs:
       - run: python3 scripts/check-permissive-crates.py
   test:
     strategy:
+      fail-fast: false
       matrix: { os: [ubuntu-latest, windows-latest, macos-latest] }
     runs-on: ${{ matrix.os }}
     steps:

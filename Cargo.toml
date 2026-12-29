@@ -64,3 +64,20 @@ opt-level = 2   # keep dependencies fast in debug builds
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Optimize sparse linear algebra and simulation kernels in dev/test builds so
+# `cargo test --workspace` finishes in minutes instead of 30+ minutes on CI.
+[profile.dev.package.faer]
+opt-level = 3
+
+[profile.dev.package.slabvolt-analog]
+opt-level = 2
+
+[profile.dev.package.slabvolt-engine]
+opt-level = 2
+
+[profile.dev.package.slabvolt-components]
+opt-level = 2
+
+[profile.dev.package.slabvolt-cpu-riscv]
+opt-level = 2
