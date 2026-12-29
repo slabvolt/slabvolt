@@ -1,8 +1,8 @@
 //! `slabvolt` command-line runner.
 //!
 //! ```text
-//! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd]
-//! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
+//! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd] [--fst [waves.fst]]
+//! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
 //! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
 //! slabvolt fab <file.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
@@ -65,8 +65,8 @@ mod part;
 mod run_circuit;
 
 const USAGE: &str = "Usage:
-  slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw]
-  slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.raw] [--uart] [--ohms] [--parts DIR]...
+  slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
+  slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
   slabvolt fab <FILE.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
@@ -83,17 +83,40 @@ struct RunArgs {
     netlist: PathBuf,
     out: Option<PathBuf>,
     vcd: Option<PathBuf>,
+    fst: Option<PathBuf>,
     raw: Option<PathBuf>,
 }
 
 fn parse_run(args: &[String]) -> Result<RunArgs, String> {
     let mut r = RunArgs::default();
-    let mut it = args.iter();
+    let mut it = args.iter().peekable();
     let mut netlist = None;
+    let mut fst_default = false;
     while let Some(a) = it.next() {
         match a.as_str() {
             "--out" | "-o" => r.out = Some(it.next().ok_or("--out needs a file name")?.into()),
             "--vcd" => r.vcd = Some(it.next().ok_or("--vcd needs a file name")?.into()),
+            "--fst" => {
+                // Accept `--fst FILE.fst` or bare `--fst` (defaults to <netlist>.fst).
+                let take_value = match it.peek() {
+                    Some(next) if !next.starts_with('-') => {
+                        if netlist.is_some() {
+                            true
+                        } else {
+                            // If netlist hasn't been seen yet, only consume `next` as the FST
+                            // file when another positional argument follows for the netlist.
+                            it.clone().skip(1).any(|arg| !arg.starts_with('-'))
+                        }
+                    }
+                    _ => false,
+                };
+                if take_value {
+                    r.fst = Some(PathBuf::from(it.next().expect("peeked")));
+                    fst_default = false;
+                } else {
+                    fst_default = true;
+                }
+            }
             "--raw" => r.raw = Some(it.next().ok_or("--raw needs a file name")?.into()),
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
             s if netlist.is_none() => netlist = Some(PathBuf::from(s)),
@@ -101,6 +124,9 @@ fn parse_run(args: &[String]) -> Result<RunArgs, String> {
         }
     }
     r.netlist = netlist.ok_or("missing netlist file")?;
+    if fst_default && r.fst.is_none() {
+        r.fst = Some(r.netlist.with_extension("fst"));
+    }
     Ok(r)
 }
 
@@ -180,6 +206,9 @@ fn run(args: &RunArgs) -> Result<(), String> {
                 if args.vcd.is_some() {
                     eprintln!("note: no VCD output for .ac (frequency-domain data)");
                 }
+                if args.fst.is_some() {
+                    eprintln!("note: no FST output for .ac (frequency-domain data)");
+                }
                 if let Some(p) = &args.raw {
                     let p = numbered(p, written);
                     let mut f = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
@@ -216,6 +245,12 @@ fn run(args: &RunArgs) -> Result<(), String> {
             let p = numbered(p, written);
             let mut f = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
             waves.write_vcd(&mut f).and_then(|()| f.flush()).map_err(io)?;
+            eprintln!("wrote {}", p.display());
+        }
+        if let Some(p) = &args.fst {
+            let p = numbered(p, written);
+            let mut f = BufWriter::new(File::create(&p).map_err(|e| format!("{}: {e}", p.display()))?);
+            waves.write_fst(&mut f).and_then(|()| f.flush()).map_err(io)?;
             eprintln!("wrote {}", p.display());
         }
         if let Some(p) = &args.raw {
