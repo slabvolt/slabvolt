@@ -158,5 +158,5 @@ fn log_with_an_unknown_extension_names_raw_as_an_option() {
         .unwrap();
     assert!(!o.status.success());
     let e = String::from_utf8_lossy(&o.stderr);
-    assert!(e.contains(".csv, .vcd or .raw"), "{e}");
+    assert!(e.contains(".csv, .vcd, .fst or .raw"), "{e}");
 }

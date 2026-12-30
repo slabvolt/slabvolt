@@ -55,6 +55,7 @@ pub struct Args {
     pub step: f64,
     pub out: Option<PathBuf>,
     pub vcd: Option<PathBuf>,
+    pub fst: Option<PathBuf>,
     pub raw: Option<PathBuf>,
     pub log: Option<PathBuf>,
     pub uart: bool,
@@ -95,13 +96,14 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
         step: 10e-6,
         out: None,
         vcd: None,
+        fst: None,
         raw: None,
         log: None,
         uart: false,
         ohms: false,
         parts: Vec::new(),
     };
-    let mut it = rest.iter();
+    let mut it = rest.iter().peekable();
     while let Some(arg) = it.next() {
         let mut value = |what: &str| it.next().cloned().ok_or(format!("{arg} needs {what}"));
         match arg.as_str() {
@@ -109,9 +111,16 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
             "--step" => a.step = parse_time(&value("a time")?)?,
             "--out" | "-o" => a.out = Some(value("a file name")?.into()),
             "--vcd" => a.vcd = Some(value("a file name")?.into()),
+            "--fst" => {
+                let path = match it.peek() {
+                    Some(next) if !next.starts_with('-') => PathBuf::from(it.next().expect("peeked")),
+                    _ => default_fst_path(&a.file),
+                };
+                a.fst = Some(path);
+            }
             "--raw" => a.raw = Some(value("a file name")?.into()),
             "--log" => {
-                let path = PathBuf::from(value("a .csv, .vcd or .raw file name")?);
+                let path = PathBuf::from(value("a .csv, .vcd, .fst or .raw file name")?);
                 log_format(&path)?;
                 a.log = Some(path);
             }
@@ -159,11 +168,24 @@ fn signals(file: &slabvolt_circuit::CircuitFile) -> Vec<String> {
     out
 }
 
+fn default_fst_path(circuit_file: &Path) -> PathBuf {
+    let name = circuit_file
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    if let Some(stem) = name.strip_suffix(slabvolt_circuit::fs::SUFFIX) {
+        circuit_file.with_file_name(format!("{stem}.fst"))
+    } else {
+        circuit_file.with_extension("fst")
+    }
+}
+
 /// How `--log` writes a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LogFormat {
     Csv,
     Vcd,
+    Fst,
     Raw,
 }
 
@@ -175,9 +197,10 @@ fn log_format(path: &Path) -> Result<LogFormat, String> {
     {
         Some("csv") => Ok(LogFormat::Csv),
         Some("vcd") => Ok(LogFormat::Vcd),
+        Some("fst") => Ok(LogFormat::Fst),
         Some("raw") => Ok(LogFormat::Raw),
         _ => Err(format!(
-            "--log '{}' needs a .csv, .vcd or .raw file name",
+            "--log '{}' needs a .csv, .vcd, .fst or .raw file name",
             path.display()
         )),
     }
@@ -298,7 +321,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     let res = FsResolver::for_file(&a.file).with_rom("espressif.esp32-c3", C3_ROM);
     if a.ohms {
         run_ohms(&src, &file, &parts, &reg, &res)?;
-        if a.out.is_none() && a.vcd.is_none() && a.raw.is_none() && a.log.is_none() && !a.uart {
+        if a.out.is_none() && a.vcd.is_none() && a.fst.is_none() && a.raw.is_none() && a.log.is_none() && !a.uart {
             return Ok(());
         }
     }
@@ -395,6 +418,9 @@ pub fn run(a: &Args) -> Result<(), String> {
     if let Some(p) = &a.vcd {
         write(p, |w| waves.write_vcd(w))?;
     }
+    if let Some(p) = &a.fst {
+        write(p, |w| waves.write_fst(w))?;
+    }
     if let Some(p) = &a.raw {
         write(p, |w| waves.write_spice_raw(w, &b.file.circuit.name))?;
     }
@@ -404,6 +430,7 @@ pub fn run(a: &Args) -> Result<(), String> {
         match format {
             LogFormat::Csv => write(&path, |w| logged.write_csv(w))?,
             LogFormat::Vcd => write(&path, |w| logged.write_vcd_wires(w, &wires))?,
+            LogFormat::Fst => write(&path, |w| logged.write_fst_wires(w, &wires))?,
             LogFormat::Raw => write(&path, |w| logged.write_spice_raw(w, &b.file.circuit.name))?,
         }
     }

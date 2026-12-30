@@ -30,3 +30,6 @@ slabvolt-parts.workspace = true
 [[bin]]
 name = "slabvolt"
 path = "src/main.rs"
+
+[dev-dependencies]
+fst-reader = "0.17"
