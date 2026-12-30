@@ -162,6 +162,56 @@ impl LogicAnalyser {
         }
         Ok(())
     }
+
+    /// Return a copy of this analyser restricted to the time window
+    /// `[start_s, end_s]` (seconds). Each channel's initial state at `start_s`
+    /// is preserved from prior edges when samples existed before `start_s`.
+    #[must_use]
+    pub fn slice_window(&self, start_s: f64, end_s: f64) -> Self {
+        let channels = self
+            .channels
+            .iter()
+            .map(|ch| {
+                let Some((t_init, init_state)) = ch.initial else {
+                    return LogicChannel {
+                        signal: ch.signal.clone(),
+                        input: ch.input,
+                        initial: None,
+                        edges: Vec::new(),
+                    };
+                };
+                if t_init > end_s {
+                    return LogicChannel {
+                        signal: ch.signal.clone(),
+                        input: ch.input,
+                        initial: None,
+                        edges: Vec::new(),
+                    };
+                }
+                let (initial, edge_start) = if t_init >= start_s {
+                    (Some((t_init, init_state)), t_init)
+                } else {
+                    (ch.state_at(start_s).map(|s| (start_s, s)), start_s)
+                };
+                let edges = ch
+                    .edges
+                    .iter()
+                    .copied()
+                    .filter(|&(t, _)| t > edge_start && t <= end_s)
+                    .collect();
+                LogicChannel {
+                    signal: ch.signal.clone(),
+                    input: ch.input,
+                    initial,
+                    edges,
+                }
+            })
+            .collect();
+        Self {
+            period: self.period,
+            channels,
+        }
+    }
 }
 
 #[cfg(test)]

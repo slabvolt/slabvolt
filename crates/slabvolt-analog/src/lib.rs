@@ -30,6 +30,7 @@ pub mod analysis;
 pub mod circuit;
 pub mod devices;
 pub mod engine;
+pub mod fst;
 pub mod integrate;
 pub mod matrix;
 pub mod netlist;
