@@ -204,6 +204,11 @@ impl MeasurementService {
         self.clock.set_step(step, now);
     }
 
+    /// Spacing of the sample grid (seconds).
+    pub fn grid_step(&self) -> f64 {
+        self.clock.step()
+    }
+
     /// Time of the next grid sample (seconds), for run loops that step to it.
     pub fn next_due(&self) -> f64 {
         self.clock.next()

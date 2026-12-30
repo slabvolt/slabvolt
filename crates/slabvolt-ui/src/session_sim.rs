@@ -1282,6 +1282,20 @@ impl SessionSim {
         Ok(())
     }
 
+    /// Advance to the next scope sample-grid instant strictly after now
+    /// (#197 Step): one step of the grid the scope and meters record on
+    /// (50 µs by default, finer when the scope is zoomed in).
+    pub(crate) fn step_to_next_sample(&mut self) -> Result<(), String> {
+        let now = self.time();
+        let due = self.meas.next_due();
+        let target = if due > now + 1e-12 {
+            due
+        } else {
+            now + self.meas.grid_step()
+        };
+        self.advance(target)
+    }
+
     pub(crate) fn advance(&mut self, seconds: f64) -> Result<(), String> {
         match self.style {
             Loop::Blink | Loop::Analog => self.advance_grid(seconds),

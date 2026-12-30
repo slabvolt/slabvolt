@@ -83,3 +83,6 @@ pub use serial::SerialMonitorPanel;
 
 #[cfg(feature = "gui")]
 mod scope_export;
+
+#[cfg(feature = "gui")]
+mod transport;
