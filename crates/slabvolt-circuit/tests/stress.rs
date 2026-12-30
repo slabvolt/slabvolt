@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use slabvolt_circuit::build::build;
-use slabvolt_circuit::embedded::EmbeddedResolver;
 use slabvolt_circuit::library::PartsIndex;
 use slabvolt_circuit::parse;
 use slabvolt_circuit::stress::{StressMonitor, StressState};
