@@ -1675,6 +1675,8 @@ impl SlabvoltDemo {
                 psu_readout(ui, view_snap, view_band);
                 self.update_status(snap);
                 ui.add_space(4.0);
+                crate::status_sentence::show(ui, view_snap, crate::status_sentence::Run::of(snap));
+                ui.add_space(4.0);
                 self.status_strip(ui, view_snap);
 
                 self.bounce_controls(ui, snap, view_snap);
@@ -1777,12 +1779,13 @@ impl SlabvoltDemo {
             .rect;
         let bottom = egui::Panel::bottom(("dash-status", 0))
             .resizable(false)
-            .exact_size(crate::status::STRIP_HEIGHT + DASH_GAP + DASH_FOOTER_H)
+            .exact_size(crate::status::STRIP_HEIGHT + DASH_GAP + DASH_FOOTER_H + crate::status_sentence::ROW_HEIGHT)
             .frame(Frame::NONE.inner_margin(Margin {
                 top: gap,
                 ..Margin::ZERO
             }))
             .show(ui, |ui| {
+                crate::status_sentence::show(ui, view_snap, crate::status_sentence::Run::of(snap));
                 self.status_strip(ui, view_snap);
                 // Facts only: version, demo, run state and speed.
                 let state = if snap.booting {
