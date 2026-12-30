@@ -17,3 +17,7 @@ slabvolt-core.workspace = true
 slabvolt-netlist.workspace = true
 faer.workspace = true
 thiserror.workspace = true
+flate2.workspace = true
+
+[dev-dependencies]
+fst-reader = "0.17"
