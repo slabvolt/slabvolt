@@ -19,6 +19,8 @@ slabvolt-circuit = { workspace = true, features = ["fs", "bom"] }
 slabvolt-components.workspace = true
 slabvolt-core.workspace = true
 slabvolt-engine.workspace = true
+slabvolt-firmware.workspace = true
+slabvolt-gdb.workspace = true
 slabvolt-instruments.workspace = true
 slabvolt-kicad.workspace = true
 slabvolt-soc-esp32c3.workspace = true

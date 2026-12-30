@@ -131,7 +131,7 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-fn registry(parts: &[PathBuf], file: &slabvolt_circuit::CircuitFile) -> Result<Registry, String> {
+pub(crate) fn registry(parts: &[PathBuf], file: &slabvolt_circuit::CircuitFile) -> Result<Registry, String> {
     let lib = Library::load_dirs(parts).map_err(|e| format!("parts library: {e} (use --parts DIR)"))?;
     let env = Env {
         temp_c: file.sim.temperature_c.unwrap_or(Env::default().temp_c),

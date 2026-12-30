@@ -483,6 +483,12 @@ impl Session {
         self.kernel.engine_as::<T>(id)
     }
 
+    /// Shared reference to a component's engine, if it has one of type `T`.
+    pub fn engine_ref<T: Engine>(&self, refdes: &str) -> Option<&T> {
+        let id = self.engine_id(refdes)?;
+        self.kernel.engine_ref::<T>(id)
+    }
+
     /// The analog engine (meters until E5).
     pub fn analog(&mut self) -> &mut AnalogEngine {
         self.analog_mut()
