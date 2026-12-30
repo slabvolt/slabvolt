@@ -72,6 +72,90 @@ impl LogicAnalyser {
         Ok(())
     }
 
+    /// Export all captured channels as a GTKWave / Surfer FST binary
+    /// waveform file (1 ps timescale, matching [`Self::write_vcd`]).
+    ///
+    /// # Errors
+    /// Returns any I/O error from `w`.
+    pub fn write_fst(&self, w: &mut impl Write) -> io::Result<()> {
+        use slabvolt_analog::fst::{FstHeader, FstSignal, FstValue, FstVarKind, write_fst};
+
+        let names: Vec<String> = self
+            .channels
+            .iter()
+            .map(|ch| sanitize_channel_name(&ch.signal))
+            .collect();
+
+        let t_start = self
+            .channels
+            .iter()
+            .filter_map(|c| c.initial.map(|(t, _)| t))
+            .fold(f64::INFINITY, f64::min);
+        let has_samples = t_start.is_finite();
+        let t0_ps = if has_samples && t_start > 0.0 {
+            secs_to_ps(t_start)
+        } else {
+            0
+        };
+
+        let mut times: Vec<u64> = Vec::new();
+        if has_samples {
+            times.push(t0_ps);
+            for ch in &self.channels {
+                for &(t, _) in &ch.edges {
+                    let t_ps = secs_to_ps(t);
+                    if t_ps >= t0_ps {
+                        times.push(t_ps);
+                    }
+                }
+            }
+            times.sort_unstable();
+            times.dedup();
+        }
+
+        let mut signals: Vec<FstSignal<'_>> = Vec::with_capacity(self.channels.len());
+        for (ch, name) in self.channels.iter().zip(&names) {
+            let mut initial = match ch.initial {
+                Some((_, true)) => FstValue::Bit(b'1'),
+                Some((_, false)) => FstValue::Bit(b'0'),
+                None => FstValue::Bit(b'x'),
+            };
+            let mut changes: Vec<(usize, FstValue)> = Vec::new();
+            if has_samples {
+                for &(t, state) in &ch.edges {
+                    let t_ps = secs_to_ps(t);
+                    let Ok(ti) = times.binary_search(&t_ps) else {
+                        continue;
+                    };
+                    let val = FstValue::Bit(if state { b'1' } else { b'0' });
+                    if ti == 0 {
+                        initial = val;
+                    } else if let Some(last) = changes.last_mut()
+                        && last.0 == ti
+                    {
+                        last.1 = val;
+                    } else {
+                        changes.push((ti, val));
+                    }
+                }
+            }
+            signals.push(FstSignal {
+                name: name.as_str(),
+                kind: FstVarKind::Wire,
+                initial,
+                changes,
+            });
+        }
+
+        let header = FstHeader {
+            scope: "logic",
+            version: concat!("Slabvolt ", env!("CARGO_PKG_VERSION")),
+            date: "Slabvolt",
+            timescale_exponent: -12,
+        };
+        write_fst(w, &header, &times, &signals)
+    }
+
     /// Export all captured channels as a sigrok `.sr` session archive (version 2
     /// ZIP with `version`, `metadata`, and packed `logic-1-1` samples) sampled
     /// uniformly at `sample_rate_hz`.

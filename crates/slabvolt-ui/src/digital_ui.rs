@@ -72,6 +72,8 @@ pub(crate) fn show(ui: &mut Ui, consoles: &[ConsoleView], logic: &[(String, Logi
                     ui.painter().add(Shape::line(pts, stroke));
                 });
             }
+            ui.add_space(4.0);
+            crate::scope_export::logic_export_row(ui, title, la, Some((t0, now)));
         });
     }
 }

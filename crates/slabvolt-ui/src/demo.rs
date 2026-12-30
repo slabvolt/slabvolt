@@ -3955,7 +3955,7 @@ fn scope_contents(
             scale: 1e-3,
             points: trace_src.to_vec(),
         }];
-        crate::scope_export::export_row(ui, "scope", &channels);
+        crate::scope_export::export_row(ui, "scope", &channels, Some((start, end)));
     }
 }
 
@@ -4014,7 +4014,7 @@ fn file_instruments(ui: &mut Ui, snap: &Snapshot, time_div: &mut f64, session: &
             }
         }
         if !channels.is_empty() {
-            crate::scope_export::export_row(ui, "scope", &channels);
+            crate::scope_export::export_row(ui, "scope", &channels, Some((start, end)));
         }
     }
 }

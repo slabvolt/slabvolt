@@ -17,6 +17,7 @@ slabvolt-core.workspace = true
 slabvolt-component-api.workspace = true
 slabvolt-engine.workspace = true
 slabvolt-components.workspace = true
+slabvolt-analog.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 toml.workspace = true
@@ -24,3 +25,4 @@ toml.workspace = true
 [dev-dependencies]
 slabvolt-analog.workspace = true
 slabvolt-netlist.workspace = true
+fst-reader = "0.17"
