@@ -117,6 +117,15 @@ impl TraceLog {
             return TraceSeg::default();
         }
         self.rewind_if_needed(live);
+        // The archive only needs the current window. Older snapshots and
+        // pinned views keep their own Arcs to the chunks dropped here.
+        let t0 = live[0].0;
+        let stale = self
+            .chunks
+            .iter()
+            .take_while(|ch| ch.last().is_none_or(|&(t, _)| t + 1e-15 < t0))
+            .count();
+        self.chunks.drain(..stale);
         for &(t, v) in live {
             if self.last_t.is_some_and(|lt| t <= lt + 1e-15) {
                 continue;
@@ -295,6 +304,24 @@ mod tests {
             added < new_pts + 2 * CHUNK * size_of::<(f64, f64)>(),
             "added {added} bytes, expected about {new_pts} plus a chunk or two"
         );
+    }
+
+    #[test]
+    fn old_chunks_are_kept_only_by_the_snapshots_that_use_them() {
+        let mut log = TraceLog::default();
+        let first = window(0, CHUNK * 4, 50e-6);
+        let pinned = log.capture(&first);
+        for k in 1..=100 {
+            let live = window(k * CHUNK, CHUNK * 4, 50e-6);
+            let seg = log.capture(&live);
+            assert_eq!(seg.materialize(), live, "window {k}");
+            assert!(
+                log.chunks.len() <= 5,
+                "archive holds {} chunks at window {k}",
+                log.chunks.len()
+            );
+        }
+        assert_eq!(pinned.materialize(), first, "pinned view lost its trace");
     }
 
     #[test]

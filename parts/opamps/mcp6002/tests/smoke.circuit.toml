@@ -1,0 +1,59 @@
+format = 1
+
+[circuit]
+name = "MCP6002 unity-gain smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RL"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RL2"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "U1"
+part = "microchip.mcp6002"
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["PSU1.+", "U1.VDD", "R1.1"]
+
+[[net]]
+name = "inp"
+kind = "signal"
+pins = ["R1.2", "R2.1", "U1.IN1+"]
+
+[[net]]
+name = "out"
+kind = "signal"
+pins = ["U1.OUT1", "U1.IN1-", "RL.1"]
+
+[[net]]
+name = "out2"
+kind = "signal"
+pins = ["U1.OUT2", "U1.IN2-", "RL2.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.VSS", "U1.IN2+", "R2.2", "RL.2", "RL2.2"]

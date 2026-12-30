@@ -30,7 +30,7 @@ datasheet = "https://ww1.microchip.com/downloads/en/DeviceDoc/21709J.pdf"
 model = "rust:24lc02b"
 verification = "datasheet"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -81,6 +81,7 @@ i2c_addresses = [0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57]
 label = "24LC02B-I/P, PDIP-8"
 mpn = "24LC02B-I/P"
 manufacturer = "Microchip Technology"
+footprint = "Package_DIP:DIP-8_W7.62mm"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -103,3 +104,11 @@ min_capacitance = { value = 100e-9, unit = "F", source = { document = "Microchip
 
 [interface.i2c]
 pin_capacitance_pf = 10.0
+
+[[test]]
+name = "sda-pin-capacitance"
+kind = "tran"
+at = 0.000001
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(sda)", typ = 3.16, tol = 0.1, unit = "V" }
+note = "Microchip 24LC02B (DS21709 Table 1-2): 10 pF SDA pin capacitance charges through 100 kohm (tau = 1 us)."

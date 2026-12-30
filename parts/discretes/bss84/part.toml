@@ -12,7 +12,7 @@ datasheet = "https://www.onsemi.com/download/data-sheet/pdf/bss84-d.pdf"
 model = "rust:mosfet"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.mosfet", "symbol.schematic"]
+capabilities = ["analog.mosfet", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -117,3 +117,10 @@ stroke = { role = "wire" }
 kind = "line"
 points = [[-2.5, 3.0], [0.0, 6.0], [2.5, 3.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "high-side-on"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(drain)", min = 4.3, max = 5, unit = "V" }
+note = "onsemi BSS84: VGS = -5 V, RDS(on) ~ 6-10 ohm into 100 ohm load."

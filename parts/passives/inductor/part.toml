@@ -11,7 +11,7 @@ datasheet = "https://www.bourns.com/docs/Product-Datasheets/SRR1260.pdf"
 model = "rust:inductor"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -64,3 +64,11 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "L"
 body = [0.0, 0.0, 48.0, 24.0]
+
+[[test]]
+name = "rl-step"
+kind = "tran"
+at = 0.000001
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "i(R1)", typ = 0.316, tol = 0.1, unit = "A" }
+note = "Bourns SRR1260-100M (10 uH): RL step with 10 ohm gives tau = 1 us, i(tau) ~ 0.316 A."

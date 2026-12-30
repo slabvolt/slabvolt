@@ -1,0 +1,114 @@
+format = 1
+
+[circuit]
+name = "SN74HC595N smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RPU"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RU1"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU2"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU3"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU4"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU5"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU6"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU7"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU8"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "U1"
+part = "ti.sn74hc595n"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "U1.SRCLR", "RPU.1"]
+
+[[net]]
+name = "qa"
+kind = "signal"
+pins = ["U1.QA", "RPU.2"]
+
+[[net]]
+name = "nc_1"
+kind = "signal"
+pins = ["U1.QB", "RU1.1"]
+
+[[net]]
+name = "nc_2"
+kind = "signal"
+pins = ["U1.QC", "RU2.1"]
+
+[[net]]
+name = "nc_3"
+kind = "signal"
+pins = ["U1.QD", "RU3.1"]
+
+[[net]]
+name = "nc_4"
+kind = "signal"
+pins = ["U1.QE", "RU4.1"]
+
+[[net]]
+name = "nc_5"
+kind = "signal"
+pins = ["U1.QF", "RU5.1"]
+
+[[net]]
+name = "nc_6"
+kind = "signal"
+pins = ["U1.QG", "RU6.1"]
+
+[[net]]
+name = "nc_7"
+kind = "signal"
+pins = ["U1.QH", "RU7.1"]
+
+[[net]]
+name = "nc_8"
+kind = "signal"
+pins = ["U1.QH'", "RU8.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND", "U1.OE", "U1.SER", "U1.SRCLK", "U1.RCLK", "RU1.2", "RU2.2", "RU3.2", "RU4.2", "RU5.2", "RU6.2", "RU7.2", "RU8.2"]

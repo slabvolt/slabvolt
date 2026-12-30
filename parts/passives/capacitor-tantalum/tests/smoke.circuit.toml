@@ -1,0 +1,39 @@
+format = 1
+
+[circuit]
+name = "Tantalum 22uF RC step smoke"
+ground = "gnd"
+
+[sim]
+uic = true
+max_step = 0.00043999999999999996
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 1000 }
+
+[[component]]
+ref = "C1"
+part = "generic.capacitor-tantalum"
+params = { capacitance = 0.000022 }
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "R1.1"]
+
+[[net]]
+name = "cap"
+kind = "signal"
+pins = ["R1.2", "C1.+"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "C1.-"]

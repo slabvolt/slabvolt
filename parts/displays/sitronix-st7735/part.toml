@@ -10,7 +10,7 @@ datasheet = "https://www.displayfuture.com/Display/datasheet/controller/ST7735.p
 model = "rust:st7735"
 verification = "datasheet"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -48,6 +48,7 @@ vdd = { min = 2.5, typ = 3.3, max = 3.6, unit = "V", note = "ST7735S V1.4 §7.1"
 label = "ST7735S 1.8\" 128x160 SPI TFT"
 mpn = "ST7735S"
 manufacturer = "Sitronix"
+footprint = "Module:ST7735_1.8in_SPI_TFT"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -57,3 +58,11 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "ST7735"
 body = [0.0, 0.0, 90.0, 100.0]
+
+[[test]]
+name = "sck-input-cap"
+kind = "tran"
+at = 0.000001
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(sck)", min = 1, max = 3.25, unit = "V" }
+note = "Sitronix ST7735S: SCK input capacitance charges through 100 kohm pull-up from 0 V."

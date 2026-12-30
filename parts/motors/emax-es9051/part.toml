@@ -16,7 +16,7 @@ datasheet = "https://emaxmodel.com/products/emax-es9051-digital-micro-servo"
 model = "rust:servo"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.servo", "symbol.schematic", "currents.terminals"]
+capabilities = ["analog.servo", "symbol.schematic", "currents.terminals", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -62,7 +62,7 @@ signal_timeout = { typ = 0.10, unit = "s", note = "relax to idle after 100 ms wi
 label = "Emax ES9051, 3-pin JR lead"
 mpn = "ES9051"
 manufacturer = "Emax"
-package = "Micro-4.3g"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -72,3 +72,11 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "ES9051"
 body = [0.0, 0.0, 80.0, 64.0]
+
+[[test]]
+name = "idle-supply-current"
+kind = "tran"
+at = 0.005
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "i(R1)", typ = 0.005, tol = 0.15, unit = "A" }
+note = "Emax ES9051: idle quiescent supply current at 5 V with SIG held low."

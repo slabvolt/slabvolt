@@ -11,7 +11,7 @@ datasheet = "https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Data
 model = "rust:mpu6050"
 verification = "datasheet"
 api = 1
-capabilities = ["rust.model", "symbol.schematic"]
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -42,6 +42,7 @@ i2c_addresses = [0x68, 0x69]
 label = "MPU-6050 (GY-521 breakout)"
 mpn = "MPU-6050"
 manufacturer = "TDK InvenSense"
+footprint = "Module:GY-521_MPU-6050"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -63,3 +64,11 @@ min_capacitance = { value = 100e-9, unit = "F", source = { document = "TDK Inven
 
 [interface.i2c]
 pin_capacitance_pf = 10.0
+
+[[test]]
+name = "sda-pin-capacitance"
+kind = "tran"
+at = 0.000001
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(sda)", typ = 2.086, tol = 0.1, unit = "V" }
+note = "TDK MPU-6050: 10 pF SDA pin capacitance charges through 100 kohm pull-up from 0 V (tau = 1 us)."

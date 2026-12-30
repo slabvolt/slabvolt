@@ -1,0 +1,54 @@
+format = 1
+
+[circuit]
+name = "NE555 divider smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RL"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RDIS"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "RVM"
+part = "generic.resistor"
+params = { resistance = 10000000 }
+
+[[component]]
+ref = "U1"
+part = "ti.ne555"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "U1.RESET", "RDIS.1"]
+
+[[net]]
+name = "cont"
+kind = "signal"
+pins = ["U1.CONT", "RVM.1"]
+
+[[net]]
+name = "disch"
+kind = "signal"
+pins = ["U1.DISCH", "RDIS.2"]
+
+[[net]]
+name = "out"
+kind = "signal"
+pins = ["U1.OUT", "RL.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND", "U1.TRIG", "U1.THRES", "RL.2", "RVM.2"]

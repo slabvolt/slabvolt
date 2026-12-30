@@ -1,0 +1,74 @@
+format = 1
+
+[circuit]
+name = "TB6612FNG smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "PSU2"
+part = "bench.psu"
+params = { volts = 6, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RL"
+part = "generic.resistor"
+params = { resistance = 100 }
+
+[[component]]
+ref = "RU1"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU2"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "RU3"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "U1"
+part = "toshiba.tb6612fng"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "U1.STBY", "U1.PWMA", "U1.AIN1"]
+
+[[net]]
+name = "vm"
+kind = "power"
+pins = ["PSU2.+", "U1.VM1", "U1.VM2", "U1.VM3"]
+
+[[net]]
+name = "ao1"
+kind = "signal"
+pins = ["U1.AO1_1", "U1.AO1_2", "RL.1"]
+
+[[net]]
+name = "ao2"
+kind = "signal"
+pins = ["U1.AO2_5", "U1.AO2_6", "RU1.1"]
+
+[[net]]
+name = "bo1"
+kind = "signal"
+pins = ["U1.BO1_11", "U1.BO1_12", "RU2.1"]
+
+[[net]]
+name = "bo2"
+kind = "signal"
+pins = ["U1.BO2_7", "U1.BO2_8", "RU3.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "PSU2.-", "U1.GND", "U1.PGND1_3", "U1.PGND1_4", "U1.PGND2_9", "U1.PGND2_10", "U1.AIN2", "U1.BIN1", "U1.BIN2", "U1.PWMB", "RL.2", "RU1.2", "RU2.2", "RU3.2"]

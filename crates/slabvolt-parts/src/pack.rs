@@ -545,8 +545,34 @@ impl PartFile {
                 self.license.artwork
             ));
         }
-        if self.in_bom() && self.variants.is_empty() {
-            out.push("on the BOM but has no orderable [[variant]] (or set `bom = false`)".into());
+        if self.in_bom() {
+            if self.variants.is_empty() {
+                out.push("on the BOM but has no orderable [[variant]] (or set `bom = false`)".into());
+            }
+            for v in &self.variants {
+                if v.footprint.as_deref().is_none_or(|f| f.trim().is_empty()) {
+                    out.push(format!(
+                        "variant {} ({}) is on the BOM but has no `footprint`",
+                        v.mpn, v.label
+                    ));
+                }
+            }
+            if self.part.datasheet.as_deref().is_none_or(|d| d.trim().is_empty()) {
+                out.push(
+                    "missing provenance: [part] datasheet is missing (official packs must cite a datasheet or source reference)"
+                        .into(),
+                );
+            }
+        }
+        if let Some(file) = self.analog.as_ref().and_then(|a| a.file.as_deref())
+            && self.model_source.is_none()
+        {
+            out.push(format!(
+                "missing provenance: [analog] file '{file}' has no [model_source] record"
+            ));
+        }
+        if self.tests.is_empty() {
+            out.push("missing [[test]] smoke bench: official packs must include at least one [[test]] bench".into());
         }
         if let (Some(ms), Some(file)) = (&self.model_source, self.analog.as_ref().and_then(|a| a.file.as_deref())) {
             let path = dir.join(file);

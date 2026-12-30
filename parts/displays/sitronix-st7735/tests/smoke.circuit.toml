@@ -1,0 +1,38 @@
+format = 1
+
+[circuit]
+name = "ST7735 SPI input capacitance smoke"
+ground = "gnd"
+
+[sim]
+uic = true
+max_step = 2e-8
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 100000 }
+
+[[component]]
+ref = "U1"
+part = "sitronix.st7735"
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "U1.VCC", "U1.CS", "U1.DC", "U1.RST", "U1.MOSI", "R1.1"]
+
+[[net]]
+name = "sck"
+kind = "signal"
+pins = ["R1.2", "U1.SCK"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND"]

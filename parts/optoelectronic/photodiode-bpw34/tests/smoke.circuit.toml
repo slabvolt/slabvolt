@@ -1,0 +1,35 @@
+format = 1
+
+[circuit]
+name = "BPW34 photocurrent smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 5, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RS"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "D1"
+part = "vishay.bpw34"
+params = { irradiance = 10.0 }
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = ["PSU1.+", "D1.K"]
+
+[[net]]
+name = "sense"
+kind = "signal"
+pins = ["D1.A", "RS.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "RS.2"]

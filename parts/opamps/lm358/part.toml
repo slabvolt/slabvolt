@@ -13,7 +13,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/lm358.pdf"
 model = "spice:lm358.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -88,3 +88,18 @@ artwork = "CC-BY-SA-4.0"
 class = "box"
 title = "LM358"
 body = [0.0, 0.0, 80.0, 80.0]
+
+[model_source]
+url = "https://www.ti.com/lit/ds/symlink/lm358.pdf"
+retrieved = "2026-12-28"
+sha256 = "3579b7000458ab872c6feaa6ac570a01443673a26f3bfa776163be2d3394cd9f"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from TI SLOS068AA)"
+
+[[test]]
+name = "unity-follower"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(out)", typ = 2, tol = 0.02, unit = "V" }
+note = "TI LM358 (SLOS068AA): unity-gain follower tracks 2.0 V input within 2%."
