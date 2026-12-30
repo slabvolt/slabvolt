@@ -678,6 +678,10 @@ fn build_session_from_doc(
     let built = if let Some(dir) = base_dir {
         let res = FsResolver::for_file(dir).with_rom("espressif.esp32-c3", C3_ROM);
         build(src, &work, index, &reg, &res)
+    } else if crate::firmware_picker::has_absolute_firmware(&work) {
+        // Unsaved editor circuit (#171): firmware picked by absolute path.
+        let res = FsResolver::new("").with_rom("espressif.esp32-c3", C3_ROM);
+        build(src, &work, index, &reg, &res)
     } else if has_mcu && kind != DemoKind::Open {
         let res = demos::resolver().with_booted(move |_, _, _| booted(kind));
         build(src, &work, index, &reg, &res)
