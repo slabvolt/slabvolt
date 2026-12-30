@@ -4337,47 +4337,63 @@ mod render_tests {
         );
     }
 
-    /// Shared trace storage should stretch the 64 MB budget from about
-    /// a minute (full copies) to several minutes on the 555 astable.
-    #[test]
-    fn snapshot_budget_holds_several_minutes_on_the_555_astable() {
+    /// Record 40 snapshots through the demo's normal time-travel path,
+    /// advancing a synchronous 555 simulation by a fixed amount each time.
+    /// Returns the memory used with sharing and the memory full copies need.
+    fn record_555_snapshot_history(speed: f64) -> (SlabvoltDemo, usize, usize, f64) {
+        use crate::session_sim::{SessionSim, StartOptions};
+
         let mut app = SlabvoltDemo::new();
-        let ctx = Context::default();
-        let mut t = 0.0;
-        let mut frame = |app: &mut SlabvoltDemo| {
-            t += 0.1;
-            let raw = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(2184.0, 1261.0))),
-                time: Some(t),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(raw, |ui| {
-                egui::CentralPanel::default().show(ui, |ui| app.ui(ui));
-            });
-            out.textures_delta.clear();
-        };
-        let started = std::time::Instant::now();
-        app.select(DemoKind::Ne555Astable);
-        loop {
-            frame(&mut app);
-            let s = app.session.snapshot();
-            if s.kind == DemoKind::Ne555Astable && !s.booting && s.time > 0.05 {
-                break;
-            }
-            assert!(started.elapsed().as_secs() < 30, "555 astable did not start");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        app.session.send(Command::SetPlaying(false));
+        app.kind = DemoKind::Ne555Astable;
+        app.snapshots.clear();
+        app.traces.clear();
         // 8 MB is the smallest setting; scale the measured span to 64 MB.
         let mut settings = app.console.log.settings();
         settings.snapshot_budget_mb = 8;
         app.console.log.set_settings(settings);
+        let interval = f64::from(app.console.log.settings().snapshot_interval_ms) / 1e3;
 
-        let target = 40usize;
-        while app.snapshots.len() < target {
-            frame(&mut app);
-            assert!(started.elapsed().as_secs() < 60, "not enough snapshots taken");
-            std::thread::sleep(Duration::from_millis(5));
+        let mut sim = SessionSim::start(DemoKind::Ne555Astable, StartOptions::default()).expect("555 astable starts");
+        // Fill the scope window before taking the first snapshot.
+        const START: f64 = 0.15;
+        sim.advance(START).expect("555 astable advances");
+        let layout = sim.layout();
+        const TARGET: usize = 40;
+        let mut expected = Vec::with_capacity(TARGET);
+        for i in 0..TARGET {
+            if i > 0 {
+                sim.advance(START + i as f64 * interval * speed)
+                    .expect("555 astable advances");
+            }
+            let mut snap = Snapshot::empty(DemoKind::Ne555Astable, app.supply);
+            snap.booting = false;
+            snap.time = sim.time();
+            snap.speed = speed;
+            snap.led_trace = sim.trace();
+            snap.file_scopes = sim.file_scope_traces();
+            snap.layout = layout.clone();
+            snap.circuit = sim.circuit_state(&layout);
+            assert!(
+                !snap.led_trace.is_empty() && !snap.file_scopes.is_empty(),
+                "555 astable snapshot {i} has no scope traces"
+            );
+            expected.push((snap.led_trace.clone(), snap.file_scopes.clone()));
+            app.now = i as f64 * interval;
+            app.time_travel(&snap, None);
+            assert_eq!(
+                app.snapshots.len(),
+                i + 1,
+                "expected one snapshot at app time {}",
+                app.now
+            );
         }
+        for (s, (led, scopes)) in app.snapshots.iter().zip(&expected) {
+            let d = s.value.display_snap();
+            assert_eq!(&d.led_trace, led, "LED trace changed at sim time {}", s.sim);
+            assert_eq!(&d.file_scopes, scopes, "scope traces changed at sim time {}", s.sim);
+        }
+
         let first = app.snapshots.iter().next().expect("some");
         let last = app.snapshots.latest().expect("some");
         let span = last.at - first.at;
@@ -4388,7 +4404,7 @@ mod render_tests {
             .map(|s| {
                 let d = s.value.display_snap();
                 let pts = |n: usize| n * size_of::<(f64, f64)>();
-                crate::console::snapshots::Footprint::footprint(&s.value)
+                snapshots::Footprint::footprint(&s.value)
                     + pts(d.led_trace.len())
                     + d.file_scopes
                         .iter()
@@ -4397,6 +4413,16 @@ mod render_tests {
             })
             .sum::<usize>()
             .max(1);
+        (app, compact, naive, span)
+    }
+
+    /// Shared trace storage should stretch the 64 MB budget from about
+    /// a minute (full copies) to several minutes on the 555 astable.
+    #[test]
+    fn snapshot_budget_holds_several_minutes_on_the_555_astable() {
+        // Each scope keeps 120 ms. At 0.2x, the default 100 ms snapshot
+        // interval advances 20 ms, so consecutive windows overlap by 100 ms.
+        let (app, compact, naive, span) = record_555_snapshot_history(0.2);
         let minutes_at = |bytes: usize| (64.0 * 1024.0 * 1024.0 / bytes as f64) * span / 60.0;
         let before = minutes_at(naive);
         let after = minutes_at(compact);
@@ -4413,6 +4439,18 @@ mod render_tests {
         assert!(
             compact < naive,
             "compact {compact} should be less than naive full copies {naive}"
+        );
+    }
+
+    /// At 1x, snapshots 100 ms apart keep only 20 ms of common scope data.
+    /// Sharing must still store no more than one copy of the new samples
+    /// plus the partial chunks, and every snapshot must round-trip.
+    #[test]
+    fn snapshot_traces_stay_shared_on_the_555_astable_at_realtime_speed() {
+        let (_, compact, naive, _) = record_555_snapshot_history(1.0);
+        assert!(
+            compact < naive,
+            "compact {compact} should be less than naive full copies {naive} at 1x"
         );
     }
 
