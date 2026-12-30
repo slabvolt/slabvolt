@@ -22,9 +22,9 @@ pub const FADE_DURATION: Duration = Duration::from_millis(300);
 ///
 /// The desktop binary also honours `--no-splash`.
 pub fn blocked_by_env() -> bool {
-    match std::env::var("OF_NO_SPLASH") {
-        Ok(value) => matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"),
-        Err(_) => false,
+    match slabvolt_core::env::env_var("NO_SPLASH").map(|v| v.to_string_lossy().into_owned()) {
+        Some(value) => matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"),
+        None => false,
     }
 }
 

@@ -18,7 +18,7 @@ set -euo pipefail
 RELEASE=20260528
 SHA256=caa463d3cbef2430a5a35847c1d9f2f152403b17a802050927ff60c8da54fe46
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${OF_ESP_ROM_DIR:-${RUNNER_TEMP:-$ROOT/.cache}/esp-rom-elfs/$RELEASE}"
+OUT="${SLABVOLT_ESP_ROM_DIR:-${OF_ESP_ROM_DIR:-${RUNNER_TEMP:-$ROOT/.cache}/esp-rom-elfs/$RELEASE}}}"
 TARBALL="esp-rom-elfs-$RELEASE.tar.gz"
 URL="https://github.com/espressif/esp-rom-elfs/releases/download/$RELEASE/$TARBALL"
 # Keep in step with slabvolt_soc_esp32c3::bootloader::{ESPFLASH_RELEASE, C3_BOOTLOADER_FILE, C3_BOOTLOADER_SHA256}.

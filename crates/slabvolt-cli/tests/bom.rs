@@ -187,3 +187,23 @@ fn every_official_demo_generates_offline_html_and_xlsx_bom() {
         assert!(std::fs::read(&xlsx).unwrap().starts_with(b"PK\x03\x04"), "{demo}");
     }
 }
+
+#[test]
+fn every_bundled_demo_file_has_a_complete_bom() {
+    let mut demos: Vec<PathBuf> = std::fs::read_dir(repo().join("circuits/demos"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().ends_with(".circuit.toml"))
+        .collect();
+    demos.sort();
+    assert_eq!(demos.len(), 9, "bundled demos: {demos:?}");
+    for demo in &demos {
+        let out = bom(&[demo.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "{} failed: {}",
+            demo.display(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

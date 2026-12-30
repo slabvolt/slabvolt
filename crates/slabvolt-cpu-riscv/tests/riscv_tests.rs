@@ -124,7 +124,7 @@ fn run_one(path: &Path, misaligned: MisalignedPolicy) -> Result<Verdict, String>
 }
 
 fn tests_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("OF_RISCV_TESTS_DIR") {
+    if let Some(dir) = slabvolt_core::env::env_var("RISCV_TESTS_DIR") {
         return dir.into();
     }
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/riscv-tests")
