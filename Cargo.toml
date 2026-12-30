@@ -35,6 +35,7 @@ slabvolt-soc-esp32c3 = { path = "crates/slabvolt-soc-esp32c3" }
 slabvolt-firmware = { path = "crates/slabvolt-firmware" }
 slabvolt-instruments = { path = "crates/slabvolt-instruments" }
 slabvolt-ui = { path = "crates/slabvolt-ui" }
+slabvolt-sweep = { path = "crates/slabvolt-sweep" }
 
 # Third-party (permissive licences, all AGPL-compatible; checked by deny.toml)
 serde = { version = "1", features = ["derive"] }

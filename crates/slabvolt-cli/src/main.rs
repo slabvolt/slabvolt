@@ -63,6 +63,7 @@ mod pack;
 mod pack_test_run;
 mod part;
 mod run_circuit;
+mod sweep;
 
 const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
@@ -76,6 +77,7 @@ const USAGE: &str = "Usage:
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
   slabvolt pack <PROJECT_DIR|FILE.circuit.toml> [--out FILE.slabvolt] [--parts DIR] [--name TITLE] [--share-url HTTPS_URL]
   slabvolt unpack [--list] [--force] <ARCHIVE.slabvolt|ARCHIVE.zip|DIR|file://...> [DEST_DIR]
+  slabvolt sweep [run] <FILE.sweep.toml> [--jobs N] [--parts DIR]... [--format text|csv|json|junit] [--out FILE] [--csv FILE.csv]
   slabvolt --version";
 
 #[derive(Debug, Default)]
@@ -299,6 +301,7 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("sweep") => sweep::run(&args[1..]),
         Some("run") => match parse_run(&args[1..]).and_then(|a| run(&a)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

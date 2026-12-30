@@ -2718,6 +2718,7 @@ dependencies = [
  "slabvolt-netlist",
  "slabvolt-parts",
  "slabvolt-soc-esp32c3",
+ "slabvolt-sweep",
 ]
 
 [[package]]
@@ -2873,6 +2874,22 @@ dependencies = [
  "slabvolt-instruments",
  "slabvolt-parts",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "slabvolt-sweep"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "slabvolt-circuit",
+ "slabvolt-components",
+ "slabvolt-core",
+ "slabvolt-engine",
+ "slabvolt-instruments",
+ "slabvolt-parts",
+ "slabvolt-soc-esp32c3",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
