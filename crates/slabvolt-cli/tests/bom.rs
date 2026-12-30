@@ -70,14 +70,14 @@ fn a_10k_resistor_buys_the_10k_variant() {
 
 #[test]
 fn a_value_with_no_variant_fails_naming_the_reference() {
-    let dir = temp_dir("4k7");
-    let file = blink_with_r1(&dir, "4700");
+    let dir = temp_dir("470k");
+    let file = blink_with_r1(&dir, "470000");
     let out = bom(&[file.to_str().unwrap()]);
     assert!(!out.status.success());
     assert!(out.stdout.is_empty(), "no partial CSV on stdout");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("R1: no generic.resistor variant has resistance = 4.7k"),
+        err.contains("R1: no generic.resistor variant has resistance = 470k"),
         "{err}"
     );
 }
