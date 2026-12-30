@@ -22,12 +22,14 @@
 //! with the state held between them, of a logic analyser with a real-world
 //! profile that lists the signal (E5g: `saleae.logic8`, VIL 0.6 V / VIH 1.2 V).
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slabvolt_analog::Waveforms;
+use slabvolt_circuit::Health;
 use slabvolt_circuit::build::{Built, build, corner};
 use slabvolt_circuit::fs::{FsResolver, RomSource, load_parts_dirs, read_circuit};
 use slabvolt_circuit::resistance::{ResistanceReading, measure_resistance};
@@ -287,7 +289,7 @@ fn resistor_current(b: &mut Built, signal: &str) -> Option<f64> {
     Some((v(&n1)? - v(&n2)?) / r)
 }
 
-fn run_to(b: &mut Built, t: f64) -> Result<(), String> {
+fn run_to(b: &mut Built, t: f64, warned: &mut BTreeSet<(String, bool)>) -> Result<(), String> {
     let target = SimTime::from_secs_f64(t);
     while b.session.now() < target {
         match b.session.run_until(target).map_err(|e| e.to_string())? {
@@ -300,7 +302,22 @@ fn run_to(b: &mut Built, t: f64) -> Result<(), String> {
             }
         }
     }
-    b.session.commit().map_err(|e| e.to_string())?;
+    let healths = b.session.commit().map_err(|e| e.to_string())?;
+    for (refdes, health) in healths {
+        match health {
+            Health::Ok => {}
+            Health::Warning(msg) => {
+                if warned.insert((refdes, false)) {
+                    eprintln!("warning: {msg}");
+                }
+            }
+            Health::Damaged(msg) => {
+                if warned.insert((refdes, true)) {
+                    eprintln!("warning (over-limit): {msg}");
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -345,20 +362,21 @@ pub fn run(a: &Args) -> Result<(), String> {
     let mut columns = vec![Vec::new(); names.len()];
     let mut missing = vec![false; names.len()];
     let steps = (a.until / a.step).round().max(1.0) as u64;
+    let mut warned: BTreeSet<(String, bool)> = BTreeSet::new();
     let mut uarts = if a.uart { uart_consoles(&b.file)? } else { Vec::new() };
     let uart_dt = uarts.iter().map(|u| u.tick).fold(f64::INFINITY, f64::min);
     for k in 0..=steps {
         let t = (k as f64 * a.step).min(a.until);
         if k > 0 {
             if uarts.is_empty() {
-                run_to(&mut b, t)?;
+                run_to(&mut b, t, &mut warned)?;
             } else {
                 // Step at an eighth of the fastest bit time so every bit
                 // centre is seen, as the console's receiver samples it.
                 let mut tt = b.session.now().as_secs_f64();
                 while tt < t {
                     tt = (tt + uart_dt).min(t);
-                    run_to(&mut b, tt)?;
+                    run_to(&mut b, tt, &mut warned)?;
                     let now = b.session.now().as_secs_f64();
                     for u in &mut uarts {
                         u.sample(&mut b.session, now)?;

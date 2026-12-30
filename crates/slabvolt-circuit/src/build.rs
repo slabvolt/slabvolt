@@ -12,14 +12,18 @@
 
 use std::collections::BTreeMap;
 
-use slabvolt_component_api::ParamValue as ApiParam;
+use slabvolt_component_api::{Component as _, ParamValue as ApiParam};
 use slabvolt_core::SimTime;
 use slabvolt_engine::{BuiltEngine, ComponentSpec, EngineBuilder, Firmware, Method, Registry, Session, SessionConfig};
 use toml::Spanned;
 
+use crate::interconnect::{ConductorComponent, split_net_node};
 use crate::library::{PartsIndex, Resolver, check_firmware, check_parts, pin_named};
 use crate::validate::{RefTarget, ref_table, split_pin};
-use crate::{BootKind, CircuitError, CircuitFile, ComponentEntry, FirmwareRef, ParamValue, SimCorner, SimMethod};
+use crate::{
+    BootKind, CircuitError, CircuitFile, ComponentEntry, FirmwareRef, InterconnectModel, ParamValue, SimCorner,
+    SimMethod,
+};
 
 /// Resolved simulation fidelity level for a `[[bus]]` entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,13 +312,182 @@ fn build_engine_with_buses(
         }
     }
     let buses = resolve_buses(src, file, &pins)?;
-    for (c, pins) in file.components.iter().zip(pins) {
-        add_component(src, file, c, &pins, &buses, parts, reg, res, &mut eng)?;
+    let split = apply_interconnects(file, &pins, &refs, parts, &mut eng);
+    for ((c, logical_c_pins), solver_c_pins) in file.components.iter().zip(pins.iter()).zip(split.solver_pins) {
+        add_component(
+            src,
+            file,
+            c,
+            logical_c_pins,
+            &solver_c_pins,
+            &buses,
+            parts,
+            reg,
+            res,
+            &mut eng,
+        )?;
+    }
+    for placed in split.conductors {
+        let name = placed.component.info().refdes.clone();
+        eng.add(
+            Box::new(placed.component),
+            &[("from", placed.from_node.as_str()), ("to", placed.to_node.as_str())],
+            &[],
+            file.sim.seed,
+        )
+        .map_err(|e| CircuitError::general(format!("{name}: {e}")))?;
     }
     let built = eng
         .elaborate()
         .map_err(|e| CircuitError::general(format!("the circuit does not elaborate: {e}")))?;
     Ok((built, buses))
+}
+
+/// Split nets that declare `[[wire]]` or `[[trace]]` entries into per-pin
+/// solver nodes and construct the corresponding [`ConductorComponent`]s.
+///
+/// When the effective interconnect model is `Ideal` or no wires/traces exist,
+/// returns `pins` unchanged and an empty conductor list (zero overhead,
+/// byte-identical simulation).
+struct PlacedConductor {
+    component: ConductorComponent,
+    from_node: String,
+    to_node: String,
+}
+
+struct SplitInterconnects {
+    solver_pins: Vec<Vec<(String, String)>>,
+    conductors: Vec<PlacedConductor>,
+}
+
+fn apply_interconnects(
+    file: &CircuitFile,
+    pins: &[Vec<(String, String)>],
+    refs: &BTreeMap<String, (RefTarget, &str)>,
+    parts: &PartsIndex,
+    eng: &mut EngineBuilder,
+) -> SplitInterconnects {
+    let model = file.effective_interconnect_model();
+    if model == InterconnectModel::Ideal || (file.wires.is_empty() && file.traces.is_empty()) {
+        return SplitInterconnects {
+            solver_pins: pins.to_vec(),
+            conductors: Vec::new(),
+        };
+    }
+
+    let canon_pin = |raw: &str| -> Option<(usize, String, String)> {
+        let (r, p) = split_pin(raw)?;
+        let &(RefTarget::Component(idx), _) = refs.get(&r.to_ascii_lowercase())? else {
+            return None;
+        };
+        let comp = &file.components[idx];
+        let part = parts.get(comp.part_id())?;
+        let pname = pin_named(part, p).unwrap_or(p).to_owned();
+        Some((idx, comp.reference().to_owned(), pname))
+    };
+
+    let mut anchor: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    let mut split_map: BTreeMap<(String, usize, String), String> = BTreeMap::new();
+
+    let mut register_endpoint = |net_name: &str, raw_pin: &str, is_from: bool, eng: &mut EngineBuilder| -> String {
+        let net_lc = net_name.to_ascii_lowercase();
+        let Some((idx, refdes, pname)) = canon_pin(raw_pin) else {
+            return net_name.to_owned();
+        };
+        let pin_lc = pname.to_ascii_lowercase();
+        if is_from {
+            anchor.entry(net_lc.clone()).or_insert((idx, pin_lc.clone()));
+        }
+        if anchor.get(&net_lc).is_some_and(|(ai, ap)| *ai == idx && *ap == pin_lc) {
+            return net_name.to_owned();
+        }
+        let key = (net_lc, idx, pin_lc);
+        if let Some(existing) = split_map.get(&key) {
+            return existing.clone();
+        }
+        let node = split_net_node(net_name, &refdes, &pname);
+        eng.net(&node);
+        split_map.insert(key, node.clone());
+        node
+    };
+
+    let mut rail_volts: BTreeMap<String, f64> = BTreeMap::new();
+    for (c, c_pins) in file.components.iter().zip(pins.iter()) {
+        let Some(part) = parts.get(c.part_id()) else { continue };
+        if part.part.model != "rust:bench-psu" {
+            continue;
+        }
+        let volts = c.params.get("volts").and_then(|v| v.as_number()).unwrap_or(3.3);
+        if let Some((_, net_name)) = c_pins.iter().find(|(p, _)| p == "+") {
+            rail_volts.insert(net_name.to_ascii_lowercase(), volts);
+        }
+    }
+
+    let ambient_c = file.effective_ambient_c();
+    let mut conductors = Vec::with_capacity(file.wires.len() + file.traces.len());
+
+    for (idx, w) in file.wires.iter().enumerate() {
+        let net_name = w.net.get_ref();
+        let from_node = register_endpoint(net_name, w.from.get_ref(), true, eng);
+        let to_node = register_endpoint(net_name, w.to.get_ref(), false, eng);
+        let drop_warn_v = rail_volts
+            .get(&net_name.to_ascii_lowercase())
+            .map(|v| v * file.interconnect.drop_warn);
+        let cond = ConductorComponent::from_wire(
+            idx,
+            w,
+            &file.interconnect,
+            ambient_c,
+            model,
+            from_node.clone(),
+            to_node.clone(),
+            drop_warn_v,
+        );
+        conductors.push(PlacedConductor {
+            component: cond,
+            from_node,
+            to_node,
+        });
+    }
+
+    for (idx, t) in file.traces.iter().enumerate() {
+        let net_name = t.net.get_ref();
+        let from_node = register_endpoint(net_name, t.from.get_ref(), true, eng);
+        let to_node = register_endpoint(net_name, t.to.get_ref(), false, eng);
+        let drop_warn_v = rail_volts
+            .get(&net_name.to_ascii_lowercase())
+            .map(|v| v * file.interconnect.drop_warn);
+        let cond = ConductorComponent::from_trace(
+            idx,
+            t,
+            &file.interconnect,
+            ambient_c,
+            model,
+            from_node.clone(),
+            to_node.clone(),
+            drop_warn_v,
+        );
+        conductors.push(PlacedConductor {
+            component: cond,
+            from_node,
+            to_node,
+        });
+    }
+
+    let mut solver_pins = pins.to_vec();
+    for (idx, c_pins) in solver_pins.iter_mut().enumerate() {
+        for (pname, net_name) in c_pins.iter_mut() {
+            let key = (net_name.to_ascii_lowercase(), idx, pname.to_ascii_lowercase());
+            if let Some(split_node) = split_map.get(&key) {
+                *net_name = split_node.clone();
+            }
+        }
+    }
+
+    SplitInterconnects {
+        solver_pins,
+        conductors,
+    }
 }
 
 /// The solver node of no-connect pin `pin` of `reference`.
@@ -327,6 +500,7 @@ fn add_component(
     src: &str,
     file: &CircuitFile,
     c: &ComponentEntry,
+    logical_pins: &[(String, String)],
     pins: &[(String, String)],
     buses: &[ResolvedBus],
     parts: &PartsIndex,
@@ -385,7 +559,7 @@ fn add_component(
         }
         // A supply warns outside the range every part on its + rail is
         // rated for (their `[electrical]` `vdd`/`vcc` min and max).
-        if let Some((lo, hi)) = rail_rating(file, c, pins, parts) {
+        if let Some((lo, hi)) = rail_rating(file, c, logical_pins, parts) {
             params
                 .entry("rated_min".into())
                 .or_insert_with(|| api_param(&ParamValue::Number(lo)));

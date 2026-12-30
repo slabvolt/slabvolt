@@ -482,6 +482,9 @@ impl CircuitDocument {
             probes: Vec::new(),
             instruments: Vec::new(),
             buses: Vec::new(),
+            interconnect: slabvolt_circuit::InterconnectSettings::default(),
+            wires: Vec::new(),
+            traces: Vec::new(),
         };
         Self::from_file(file, None)
     }
