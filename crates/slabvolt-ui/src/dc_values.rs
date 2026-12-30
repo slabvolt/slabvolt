@@ -654,7 +654,28 @@ mod tests {
 
     /// A snapshot of `kind` after `seconds` of simulation.
     fn snapshot(kind: DemoKind, seconds: f64, playing: bool) -> Snapshot {
-        let mut sim = SessionSim::start(kind, StartOptions::default()).expect("demo starts");
+        let sim = SessionSim::start(kind, StartOptions::default()).expect("demo starts");
+        snapshot_from(kind, sim, seconds, playing)
+    }
+
+    /// Like `snapshot`, skipping only ROM-dependent demos when the ROM is absent.
+    fn available_snapshot(kind: DemoKind, seconds: f64, playing: bool) -> Option<Snapshot> {
+        match SessionSim::start(kind, StartOptions::default()) {
+            Ok(sim) => Some(snapshot_from(kind, sim, seconds, playing)),
+            Err(e) if kind.needs_rom() && crate::parity::skip_without_rom(&e) => None,
+            Err(e) => panic!("{kind:?}: demo starts: {e}"),
+        }
+    }
+
+    const SELF_CONTAINED: [DemoKind; 5] = [
+        DemoKind::Blink,
+        DemoKind::Ne555Astable,
+        DemoKind::Ne555Monostable,
+        DemoKind::Ne555Pwm,
+        DemoKind::Clock555,
+    ];
+
+    fn snapshot_from(kind: DemoKind, mut sim: SessionSim, seconds: f64, playing: bool) -> Snapshot {
         sim.advance(seconds).unwrap();
         let mut snap = Snapshot::empty(kind, crate::session_sim::file_supply(kind));
         snap.time = sim.time();
@@ -683,8 +704,11 @@ mod tests {
     /// snapshot matches what `slabvolt run` prints at the same instant.
     #[test]
     fn net_voltages_match_the_solver_and_slabvolt_run() {
+        let mut tested = Vec::new();
         for &kind in crate::kind::PICKER.iter() {
-            let snap = snapshot(kind, 125e-6, false);
+            let Some(snap) = available_snapshot(kind, 125e-6, false) else {
+                continue;
+            };
             let o = overlay(kind, &snap);
             for (net, v) in &snap.circuit.nodes {
                 let shown = o
@@ -694,6 +718,13 @@ mod tests {
                     .map(|(_, v)| *v);
                 assert_eq!(shown, Some(Some(*v)), "{kind:?}: net {net}");
             }
+            tested.push(kind);
+        }
+        for required in SELF_CONTAINED {
+            assert!(
+                tested.contains(&required),
+                "{required:?}: self-contained demo was not tested"
+            );
         }
         // `slabvolt run` on the blink board: compare its CSV row at 125 us.
         let exe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/slabvolt");
@@ -850,8 +881,11 @@ mod tests {
 
     #[test]
     fn off_draws_the_classic_frame_on_every_demo() {
+        let mut tested = Vec::new();
         for &kind in crate::kind::PICKER.iter() {
-            let snap = snapshot(kind, 125e-6, false);
+            let Some(snap) = available_snapshot(kind, 125e-6, false) else {
+                continue;
+            };
             let ctx = egui::Context::default();
             let mut baseline = String::new();
             for t in [0.0, 0.1] {
@@ -868,13 +902,23 @@ mod tests {
             // Off again restores the same frame.
             let again = frame(&ctx, kind, &snap, None, None, 0.5);
             assert_eq!(baseline, again, "{kind:?}: turning the overlay off changed the frame");
+            tested.push(kind);
+        }
+        for required in SELF_CONTAINED {
+            assert!(
+                tested.contains(&required),
+                "{required:?}: self-contained demo was not tested"
+            );
         }
     }
 
     #[test]
     fn labels_do_not_overlap_on_the_built_in_demos() {
+        let mut tested = Vec::new();
         for &kind in crate::kind::PICKER.iter() {
-            let snap = snapshot(kind, 125e-6, false);
+            let Some(snap) = available_snapshot(kind, 125e-6, false) else {
+                continue;
+            };
             let o = overlay(kind, &snap);
             let wires = crate::wire_flow::Overlay::from_file(crate::session_sim::parsed(kind).unwrap(), &snap, true);
             for flow in [None, Some(&wires)] {
@@ -904,6 +948,13 @@ mod tests {
                 let moved = labels.iter().filter(|l| l.leader.is_some()).count();
                 eprintln!("{kind:?} flow={} labels={} moved={moved}", flow.is_some(), labels.len());
             }
+            tested.push(kind);
+        }
+        for required in SELF_CONTAINED {
+            assert!(
+                tested.contains(&required),
+                "{required:?}: self-contained demo was not tested"
+            );
         }
     }
 }
