@@ -47,6 +47,9 @@ pub(crate) enum Command {
     SetKind(DemoKind),
     SetSpeed(f64),
     SetPlaying(bool),
+    /// Advance a paused simulation to the next scope sample-grid instant
+    /// (#197). Ignored while playing.
+    Step,
     Reset,
     SetPot(f64),
     SetButton(bool),
@@ -681,6 +684,18 @@ fn handle(w: &mut Worker, cmd: Command, shared: &Arc<Mutex<Snapshot>>) -> bool {
                 w.boot(w.kind);
                 publish(shared, w.snapshot());
                 w.finish_boot();
+                publish(shared, w.snapshot());
+            }
+        }
+        Command::Step => {
+            // One step is the next scope sample-grid instant (#197). While
+            // playing the run already advances, so Step does nothing.
+            if !w.playing && !w.booting && w.sim.is_ok() {
+                if let Ok(sim) = &mut w.sim
+                    && let Err(e) = sim.step_to_next_sample()
+                {
+                    w.sim = Err(e);
+                }
                 publish(shared, w.snapshot());
             }
         }
@@ -1425,5 +1440,51 @@ pins = ["PSU.-", "R_DIV2.2", "U1.GND", "R1.2", "U2.GND", "U2.IN2-"]
             .map_or(0.0, |(_, v)| *v);
         assert!((vout - 3.0).abs() < 0.15, "expected LM358 vout ~3.0 V, got {vout:.3} V");
         assert!(cmp1 > 4.5, "expected LM393 open-collector high ~5.0 V, got {cmp1:.3} V");
+    }
+
+    /// #197: while paused, each Step moves the simulation to the next scope
+    /// sample-grid instant (50 µs on the default grid) and publishes it;
+    /// while playing, Step does nothing.
+    #[test]
+    fn step_advances_one_sample_grid_step_while_paused_and_nothing_while_playing() {
+        use super::Command;
+
+        let live = super::LiveSession::start(DemoKind::Blink);
+        live.send(Command::SetPlaying(true));
+        wait_for(&live, |s| !s.booting && s.time > 1e-3);
+        live.send(Command::SetPlaying(false));
+        let paused = wait_for(&live, |s| !s.playing);
+        assert!(!paused.playing && paused.error.is_none());
+
+        let grid = 50e-6;
+        let mut before = paused.time;
+        for n in 0..3 {
+            live.send(Command::Step);
+            let after = wait_for(&live, |s| s.time > before);
+            assert!(after.time > before, "step {n} did not advance from {before}");
+            let on_grid = (after.time / grid - (after.time / grid).round()).abs() < 1e-6;
+            assert!(on_grid, "step {n} ended at {} s, off the 50 µs grid", after.time);
+            assert!(
+                after.time - before <= grid + 1e-9,
+                "step {n} advanced {} s, more than one grid step",
+                after.time - before
+            );
+            assert!(!after.playing, "step must leave the simulation paused");
+            before = after.time;
+        }
+
+        live.send(Command::SetSpeed(MIN_SPEED));
+        live.send(Command::SetPlaying(true));
+        let playing = wait_for(&live, |s| s.playing);
+        let t0 = playing.time;
+        live.send(Command::Step);
+        std::thread::sleep(Duration::from_millis(100));
+        let end = live.snapshot();
+        assert!(end.playing, "Step must not pause a playing simulation");
+        assert!(
+            end.time - t0 < grid / 2.0,
+            "Step while playing advanced {} s",
+            end.time - t0
+        );
     }
 }

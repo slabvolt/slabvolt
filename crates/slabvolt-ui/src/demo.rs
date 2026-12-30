@@ -1375,6 +1375,7 @@ impl SlabvoltDemo {
             self.inspect.close();
         }
         self.handle_document_shortcuts(&ctx);
+        self.handle_transport_shortcuts(&ctx);
         self.handle_close_guard(&ctx);
         self.sync_window_title(&ctx);
         let mut snap = self.session.snapshot();
@@ -2141,6 +2142,68 @@ impl SlabvoltDemo {
         }
     }
 
+    /// Transport shortcuts (#197): `Space` plays or pauses, `.` steps a
+    /// paused simulation by one scope sample-grid step. Ignored while a
+    /// text field has focus. The keys are consumed so a focused button does
+    /// not also take `Space` as a click.
+    fn handle_transport_shortcuts(&mut self, ctx: &egui::Context) {
+        use crate::transport::{KeyPress, TransportAction, transport_action};
+
+        let typing = ctx.egui_wants_keyboard_input();
+        let action = ctx.input_mut(|i| {
+            let mut action = None;
+            for e in &i.events {
+                if let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat,
+                    modifiers,
+                    ..
+                } = e
+                {
+                    let press = KeyPress {
+                        key: *key,
+                        modifiers: *modifiers,
+                        repeat: *repeat,
+                    };
+                    if let Some(a) = transport_action(press, typing) {
+                        action = Some((a, *key, *modifiers));
+                        break;
+                    }
+                }
+            }
+            // Consume the press so a focused button does not also take
+            // `Space` as a click.
+            action.map(|(a, key, modifiers)| {
+                i.consume_key(modifiers, key);
+                a
+            })
+        });
+        let snap = self.session.snapshot();
+        match action {
+            Some(TransportAction::TogglePlay) if snap.error.is_none() && !snap.booting => {
+                self.toggle_play(&snap);
+            }
+            Some(TransportAction::Step) => self.step_once(&snap),
+            _ => {}
+        }
+    }
+
+    /// Step (#197): while paused, advance the simulation to the next scope
+    /// sample-grid instant and show that instant (a pinned log entry is
+    /// released so the views follow). While playing, Step does nothing.
+    fn step_once(&mut self, snap: &Snapshot) {
+        if snap.playing || snap.booting || snap.error.is_some() {
+            return;
+        }
+        if self.pin.is_some() {
+            self.console.clear_selection();
+            self.pin = None;
+        }
+        self.session.send(Command::Step);
+        self.log(Level::Info, Source::Ui, "Step", Some(snap.time));
+    }
+
     /// Guard window close when the active document has unsaved changes.
     fn handle_close_guard(&mut self, ctx: &egui::Context) {
         let close_requested = ctx.input(|i| i.viewport().close_requested());
@@ -2407,10 +2470,29 @@ impl SlabvoltDemo {
                 .fill(accent)
                 .min_size(vec2(86.0, 32.0));
             let can_play = snap.error.is_none() && !snap.booting;
-            if ui.add_enabled(can_play, play).clicked() {
+            if ui
+                .add_enabled(can_play, play)
+                .on_hover_text("Play or pause the simulation (Space)")
+                .clicked()
+            {
                 self.toggle_play(snap);
             }
-            if ui.add(egui::Button::new("Reset").min_size(vec2(64.0, 32.0))).clicked() {
+            let can_step = can_play && !snap.playing;
+            if ui
+                .add_enabled(can_step, egui::Button::new("Step").min_size(vec2(64.0, 32.0)))
+                .on_hover_text(
+                    "Advance one step while paused: the next scope sample-grid instant, 50 µs on the default grid (.). Does nothing while playing.",
+                )
+                .on_disabled_hover_text("Step works while paused (.)")
+                .clicked()
+            {
+                self.step_once(snap);
+            }
+            if ui
+                .add(egui::Button::new("Reset").min_size(vec2(64.0, 32.0)))
+                .on_hover_text("Restart the simulation from t = 0")
+                .clicked()
+            {
                 self.restart();
                 self.log(Level::Info, Source::Ui, "Reset", Some(snap.time));
             }
@@ -5238,6 +5320,106 @@ mod render_tests {
         }
         let text = dash_frame(&ctx, &mut app, &mut t, size);
         assert!(text.iter().any(|s| s == "second.circuit.toml"));
+    }
+
+    fn key_release(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn key_event(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// #197: Space toggles Play/Pause and the period key steps a paused
+    /// simulation by one 50 µs sample-grid step; neither fires while a text
+    /// field has focus.
+    #[test]
+    fn transport_shortcuts_toggle_play_and_step_unless_a_text_field_has_focus() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        let mut t = 0.0;
+        let mut frame = |app: &mut SlabvoltDemo, events: Vec<egui::Event>, text_field: bool| {
+            t += 0.05;
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(2184.0, 1261.0))),
+                time: Some(t),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                if text_field {
+                    let mut buf = String::new();
+                    let r = ui.add(egui::TextEdit::singleline(&mut buf));
+                    r.request_focus();
+                }
+                egui::CentralPanel::default().show(ui, |ui| app.ui(ui));
+            });
+            out.textures_delta.clear();
+        };
+        let wait = |app: &mut SlabvoltDemo,
+                    frame: &mut dyn FnMut(&mut SlabvoltDemo, Vec<egui::Event>, bool),
+                    want: &dyn Fn(&Snapshot) -> bool| {
+            let t0 = std::time::Instant::now();
+            loop {
+                frame(app, Vec::new(), false);
+                let s = app.session.snapshot();
+                if want(&s) {
+                    return s;
+                }
+                assert!(
+                    t0.elapsed().as_secs() < 30,
+                    "timed out: playing {} time {}",
+                    s.playing,
+                    s.time
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        wait(&mut app, &mut frame, &|s| !s.booting);
+        // Start from playing, then Space pauses, resumes, then pauses again.
+        let s = app.session.snapshot();
+        if !s.playing {
+            app.toggle_play(&s);
+        }
+        wait(&mut app, &mut frame, &|s| s.playing);
+        for want_playing in [false, true, false] {
+            frame(&mut app, vec![key_event(egui::Key::Space)], false);
+            frame(&mut app, vec![key_release(egui::Key::Space)], false);
+            wait(&mut app, &mut frame, &|s| s.playing == want_playing);
+        }
+
+        // Period steps to the next 50 µs grid instant.
+        let before = app.session.snapshot().time;
+        frame(&mut app, vec![key_event(egui::Key::Period)], false);
+        let stepped = wait(&mut app, &mut frame, &|s| s.time > before);
+        assert!(!stepped.playing);
+        assert!(
+            stepped.time - before <= 50e-6 + 1e-9,
+            "step advanced {} s",
+            stepped.time - before
+        );
+
+        // Typing in a text field: Space and period do nothing.
+        frame(&mut app, Vec::new(), true);
+        frame(&mut app, vec![key_event(egui::Key::Space)], true);
+        frame(&mut app, vec![key_event(egui::Key::Period)], true);
+        std::thread::sleep(Duration::from_millis(100));
+        frame(&mut app, Vec::new(), true);
+        let after = app.session.snapshot();
+        assert!(!after.playing, "Space toggled play while typing");
+        assert!((after.time - stepped.time).abs() < 1e-12, "Step ran while typing");
     }
 }
 
