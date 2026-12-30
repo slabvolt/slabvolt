@@ -7,10 +7,11 @@ format = 1
 id = "generic.led-green-0603"
 name = "LED, green, 0603"
 category = "optoelectronic/led"
+datasheet = "https://www.kingbrightusa.com/images/catalog/SPEC/APT1608SGC.pdf"
 model = "rust:led"
 verification = "community"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -118,3 +119,10 @@ v_rev_max = { value = 5.0, unit = "V", source = { document = "Kingbright APT1608
 positive = "A"
 negative = "K"
 kind = "led"
+
+[[test]]
+name = "forward-drop"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(anode)", min = 1.9, max = 2.5, unit = "V" }
+note = "Kingbright APT1608SGC: Vf ~ 2.2 V typ at ~18 mA."

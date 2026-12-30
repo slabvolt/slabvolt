@@ -10,7 +10,7 @@ datasheet = "https://www.nichicon.co.jp/english/products/pdfs/e-uvr.pdf"
 model = "rust:capacitor"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -106,3 +106,11 @@ when = "horizontal"
 positive = "1"
 negative = "2"
 kind = "polarized_capacitor"
+
+[[test]]
+name = "rc-step"
+kind = "tran"
+at = 0.01
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(cap)", typ = 3.161, tol = 0.06, unit = "V" }
+note = "Nichicon UVR1E101MDD: 100 uF * 100 ohm = 10 ms RC time constant."

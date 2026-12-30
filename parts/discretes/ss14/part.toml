@@ -10,7 +10,7 @@ datasheet = "https://www.vishay.com/docs/88746/ss12.pdf"
 model = "rust:diode"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -74,3 +74,10 @@ stroke = { role = "wire" }
 kind = "segment"
 points = [[7.0, -8.0], [7.0, 8.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "forward-drop"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(anode)", min = 0.15, max = 0.5, unit = "V" }
+note = "Vishay SS14: Schottky forward drop ~0.25-0.40 V at ~45 mA."

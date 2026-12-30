@@ -1,0 +1,34 @@
+format = 1
+
+[circuit]
+name = "AMS1117-5.0 smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 7, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "RL"
+part = "generic.resistor"
+params = { resistance = 100 }
+
+[[component]]
+ref = "U1"
+part = "ams.ams1117-5.0"
+
+[[net]]
+name = "vin"
+kind = "power"
+pins = ["PSU1.+", "U1.VIN"]
+
+[[net]]
+name = "vout"
+kind = "power"
+pins = ["U1.VOUT", "RL.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND", "RL.2"]

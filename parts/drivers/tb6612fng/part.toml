@@ -46,7 +46,7 @@ datasheet = "https://toshiba.semicon-storage.com/info/docget.jsp?did=10660&prodN
 model = "rust:tb6612"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.driver", "logic.sequential", "symbol.schematic"]
+capabilities = ["analog.driver", "logic.sequential", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -189,7 +189,7 @@ on_delay_lh = { typ = 2.757e-07, unit = "s", note = "upper turn-on after the low
 label = "TB6612FNG, SSOP24"
 mpn = "TB6612FNG"
 manufacturer = "Toshiba"
-package = "SSOP24"
+footprint = "Package_SO:SSOP-24_5.3x8.2mm_P0.65mm"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -200,3 +200,11 @@ class = "box"
 title = "TB6612FNG"
 body = [0.0, 0.0, 120.0, 264.0]
 # A box takes its pins (and their labels) from the placement.
+
+[[test]]
+name = "channel-a-forward"
+kind = "tran"
+at = 0.001
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(ao1)", min = 5.4, max = 6.05, unit = "V" }
+note = "Toshiba TB6612FNG: VM = 6 V, STBY = PWMA = AIN1 = 3.3 V, AIN2 = GND drives AO1 high."

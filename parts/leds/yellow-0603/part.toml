@@ -11,7 +11,7 @@ datasheet = "https://www.kingbrightusa.com/images/catalog/SPEC/APT1608SYCK.pdf"
 model = "rust:led"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -122,3 +122,10 @@ v_rev_max = { value = 5.0, unit = "V", source = { document = "0603 Yellow LED Da
 positive = "A"
 negative = "K"
 kind = "led"
+
+[[test]]
+name = "forward-drop"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(anode)", min = 1.7, max = 2.3, unit = "V" }
+note = "Kingbright APT1608SYCK: Vf ~ 2.0 V typ at ~20 mA."

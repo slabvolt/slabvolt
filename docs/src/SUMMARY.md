@@ -46,6 +46,7 @@
 - [Interconnects](design/interconnects.md)
 - [Integration methods](design/integration-methods.md)
 - [Buses](design/buses.md)
+- [Classic ESP32 QEMU sidecar](design/qemu-sidecar.md)
 - [Arduino and ESP-IDF MVP demos](design/arduino-idf-mvp-demos.md)
 - [Component stress states](design/component-stress-states.md)
 - [Schematic themes](design/schematic-themes.md)

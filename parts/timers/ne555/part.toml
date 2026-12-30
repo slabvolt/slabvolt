@@ -19,7 +19,7 @@ datasheet = "https://www.ti.com/lit/ds/symlink/ne555.pdf"
 model = "spice:ne555.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -104,3 +104,18 @@ body = [0.0, 0.0, 104.0, 160.0]
 
 [interface.limits]
 i_out_max = { value = 0.20, unit = "A", source = { document = "TI xx555 Precision Timers SLFS022K", clause = "Section 5.3 Recommended Operating Conditions" } }
+
+[model_source]
+url = "https://www.ti.com/lit/ds/symlink/ne555.pdf"
+retrieved = "2026-12-28"
+sha256 = "58366922802c868ba16b2e61bf3c18ded6b9d70d6d2d8dcbf704a93f6829c5d1"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from TI SLFS022K)"
+
+[[test]]
+name = "control-divider-two-thirds-vcc"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(cont)", typ = 3.333, tol = 0.02, unit = "V" }
+note = "TI NE555 (SLFS022K): internal 3x5 kohm divider sets CONT to 2/3 VCC = 3.333 V at VCC = 5 V."

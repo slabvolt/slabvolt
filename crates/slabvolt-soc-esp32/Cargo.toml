@@ -1,6 +1,6 @@
 [package]
 name = "slabvolt-soc-esp32"
-description = "Classic ESP32 SoC: memory map and peripherals."
+description = "Classic ESP32 (Xtensa LX6) SoC adapter over the out-of-process QEMU sidecar."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,19 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[[bin]]
+name = "slabvolt-esp32-loopback"
+path = "src/bin/slabvolt-esp32-loopback.rs"
+
+[dependencies]
+slabvolt-core.workspace = true
+slabvolt-cpu-qemu-ipc.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+slabvolt-analog.workspace = true
+slabvolt-components.workspace = true
 
 [lints]
 workspace = true

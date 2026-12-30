@@ -47,7 +47,7 @@ datasheet = "https://www.bosch-sensortec.com/products/environmental-sensors/humi
 model = "rust:bme280"
 verification = "datasheet"      # datasheet | bench-measured | community
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 # Header pins of the GY-BME280 breakout (silkscreen VIN GND SCL SDA).
 [[pin]]
@@ -100,3 +100,10 @@ body = [0.0, 0.0, 60.0, 60.0]
 [interface.i2c]
 internal_pullup_ohms = 10000.0
 pin_capacitance_pf = 10.0
+
+[[test]]
+name = "onboard-scl-pullup"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(scl)", typ = 2.5, tol = 0.05, unit = "V" }
+note = "GY-BME280 breakout: on-board 10 kohm SCL pull-up to VDD divides 5.0 V with external 10 kohm load."

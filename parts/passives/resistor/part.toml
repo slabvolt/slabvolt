@@ -7,10 +7,11 @@ format = 1
 id = "generic.resistor"
 name = "Chip resistor"
 category = "passive/resistor"
+datasheet = "https://www.yageo.com/upload/media/product/productsearch/datasheet/rchip/PYu-RC_Group_51_RoHS_L_12.pdf"
 model = "rust:resistor"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -92,3 +93,10 @@ points = [
   [0.0, 0.0, 1, 0],
 ]
 stroke = { role = "wire" }
+
+[[test]]
+name = "divider-mid"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(mid)", typ = 1.65, tol = 0.01, unit = "V" }
+note = "Yageo RC0603: equal 10 kohm divider gives 1.65 V from 3.3 V."

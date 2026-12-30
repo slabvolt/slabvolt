@@ -10,7 +10,7 @@ datasheet = "https://assets.nexperia.com/documents/data-sheet/BZX84_SER.pdf"
 model = "rust:diode"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -73,3 +73,10 @@ stroke = { role = "wire" }
 kind = "segment"
 points = [[7.0, -8.0], [7.0, 8.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "zener-clamp"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(vz)", typ = 5.1, tol = 0.08, unit = "V" }
+note = "Nexperia BZX84-C5V1: 5.1 V nominal Zener breakdown at ~6.9 mA."

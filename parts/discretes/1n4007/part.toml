@@ -10,7 +10,7 @@ datasheet = "https://www.onsemi.com/download/data-sheet/pdf/1n4001-d.pdf"
 model = "rust:diode"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -75,3 +75,10 @@ stroke = { role = "wire" }
 kind = "segment"
 points = [[7.0, -8.0], [7.0, 8.0]]
 stroke = { role = "wire" }
+
+[[test]]
+name = "forward-drop"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(anode)", min = 0.55, max = 0.95, unit = "V" }
+note = "onsemi 1N4007: silicon rectifier Vf ~ 0.7-0.8 V at ~13 mA."

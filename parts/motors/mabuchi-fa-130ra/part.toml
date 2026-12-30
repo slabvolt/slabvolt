@@ -33,7 +33,7 @@ datasheet = "https://product.mabuchi-motor.com/detail.html?id=9"
 model = "rust:dc-motor"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.motor", "symbol.schematic"]
+capabilities = ["analog.motor", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -71,6 +71,7 @@ l = { typ = 2.0e-4, unit = "H", note = "estimate, not on the datasheet" }
 label = "FA-130RA-2270, solder tabs"
 mpn = "FA-130RA-2270"
 manufacturer = "Mabuchi Motor"
+footprint = "Motor:Mabuchi_FA-130RA"
 
 [license]
 data = "CC-BY-SA-4.0"
@@ -118,3 +119,10 @@ stroke = { role = "wire", width = 1.2 }
 kind = "segment"
 points = [[-20.0, 8.0], [-14.0, 8.0]]
 stroke = { role = "wire", width = 1.2 }
+
+[[test]]
+name = "no-load-current-1v5"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "i(R1)", typ = 0.2, tol = 0.05, unit = "A" }
+note = "Mabuchi FA-130RA-2270 datasheet: 0.20 A typ no-load current at 1.5 V."

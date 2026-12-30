@@ -141,15 +141,24 @@ pub fn copy_to_personal(src: &Path, dest: &Path) -> Result<(), String> {
     if dest.join("part.toml").exists() {
         return Err(format!("{} already has a part.toml", dest.display()));
     }
+    copy_pack_tree(&src, dest)
+}
+
+/// Copies every file under `src` into `dest`, including subdirectories
+/// such as `tests/`, and skips `*.autosave` files.
+fn copy_pack_tree(src: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-    for entry in std::fs::read_dir(&src).map_err(|e| format!("{}: {e}", src.display()))? {
+    for entry in std::fs::read_dir(src).map_err(|e| format!("{}: {e}", src.display()))? {
         let entry = entry.map_err(|e| e.to_string())?;
-        if entry.path().is_file() {
-            let name = entry.file_name();
-            if name.to_string_lossy().ends_with(".autosave") {
-                continue;
-            }
-            std::fs::copy(entry.path(), dest.join(&name)).map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if name.to_string_lossy().ends_with(".autosave") {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            copy_pack_tree(&path, &dest.join(&name))?;
+        } else if path.is_file() {
+            std::fs::copy(&path, dest.join(&name)).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
@@ -236,6 +245,31 @@ mod tests {
             s.save().unwrap_or_else(|e| panic!("{rel}: {e:?}"));
             assert_eq!(std::fs::read(d.join("part.toml")).unwrap(), original, "{rel}");
         }
+    }
+
+    #[test]
+    fn copy_to_personal_carries_bench_subdirectories_and_skips_autosaves() {
+        let src = temp("copy-src");
+        std::fs::create_dir_all(src.join("tests")).unwrap();
+        std::fs::write(src.join("part.toml"), "id = \"x\"\n").unwrap();
+        std::fs::write(src.join("part.toml.autosave"), "stale").unwrap();
+        std::fs::write(src.join("tests/smoke.circuit.toml"), "name = \"smoke\"\n").unwrap();
+        std::fs::write(src.join("tests/smoke.circuit.toml.autosave"), "stale").unwrap();
+        let d = temp("copy-dest");
+        copy_to_personal(&src, &d).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(d.join("tests/smoke.circuit.toml")).unwrap(),
+            "name = \"smoke\"\n"
+        );
+        assert!(!d.join("part.toml.autosave").exists());
+        assert!(!d.join("tests/smoke.circuit.toml.autosave").exists());
+
+        let ne555 = temp("copy-ne555");
+        copy_to_personal(&official("timers/ne555"), &ne555).unwrap();
+        assert_eq!(
+            std::fs::read(ne555.join("tests/smoke.circuit.toml")).unwrap(),
+            std::fs::read(official("timers/ne555").join("tests/smoke.circuit.toml")).unwrap()
+        );
     }
 
     #[test]

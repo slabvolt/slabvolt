@@ -2749,6 +2749,10 @@ version = "0.0.1"
 [[package]]
 name = "slabvolt-cpu-qemu-ipc"
 version = "0.0.1"
+dependencies = [
+ "slabvolt-core",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "slabvolt-cpu-riscv"
@@ -2847,6 +2851,13 @@ version = "0.0.1"
 [[package]]
 name = "slabvolt-soc-esp32"
 version = "0.0.1"
+dependencies = [
+ "slabvolt-analog",
+ "slabvolt-components",
+ "slabvolt-core",
+ "slabvolt-cpu-qemu-ipc",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "slabvolt-soc-esp32c3"

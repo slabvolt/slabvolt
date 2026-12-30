@@ -1,0 +1,39 @@
+format = 1
+
+[circuit]
+name = "ESP32-C3 supply smoke"
+ground = "gnd"
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 1 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+
+[component.firmware]
+app = "../../../../firmware/esp32c3-clock-counter/clock.elf"
+app_sha256 = "0fd6f469fbe19ad8650844171b52d4ab2e6a277a9c7a074cacce67737b7457b1"
+boot = "direct"
+
+[[net]]
+name = "vin"
+kind = "power"
+pins = ["PSU1.+", "R1.1"]
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["R1.2", "U1.3V3"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND"]

@@ -114,6 +114,32 @@ impl LibraryReport {
         self.failed() == 0 && !self.findings.iter().any(|f| f.severity == Severity::Error)
     }
 
+    /// Ids of packs in this report that lack a `[[test]]` smoke bench.
+    pub fn missing_benches(&self) -> Vec<&str> {
+        self.packs
+            .iter()
+            .filter(|p| {
+                p.findings
+                    .iter()
+                    .any(|f| f.severity == Severity::Error && f.message.contains("missing [[test]]"))
+            })
+            .map(|p| p.id.as_str())
+            .collect()
+    }
+
+    /// Ids of packs in this report that lack required provenance.
+    pub fn missing_provenance(&self) -> Vec<&str> {
+        self.packs
+            .iter()
+            .filter(|p| {
+                p.findings
+                    .iter()
+                    .any(|f| f.severity == Severity::Error && f.message.contains("missing provenance"))
+            })
+            .map(|p| p.id.as_str())
+            .collect()
+    }
+
     /// The whole report as text, first line naming the mode.
     pub fn render(&self) -> String {
         let mut out = format!("validation mode: {}\n", self.mode.name());
@@ -122,6 +148,24 @@ impl LibraryReport {
         }
         for p in &self.packs {
             out.push_str(&p.render());
+        }
+        let no_bench = self.missing_benches();
+        if !no_bench.is_empty() {
+            let _ = writeln!(
+                out,
+                "packs missing [[test]] smoke bench ({}): {}",
+                no_bench.len(),
+                no_bench.join(", ")
+            );
+        }
+        let no_prov = self.missing_provenance();
+        if !no_prov.is_empty() {
+            let _ = writeln!(
+                out,
+                "packs missing provenance ({}): {}",
+                no_prov.len(),
+                no_prov.join(", ")
+            );
         }
         out
     }

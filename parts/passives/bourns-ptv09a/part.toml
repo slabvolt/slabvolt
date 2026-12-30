@@ -15,7 +15,7 @@ model = "rust:potentiometer"
 datasheet = "https://www.bourns.com/docs/Product-Datasheets/PTV09.pdf"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.primitive", "symbol.schematic"]
+capabilities = ["analog.primitive", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -90,3 +90,10 @@ points = [[0.0, 0.0, -1], [0.0, 0.0, 1]]
 radius = 2.0
 outside = true
 stroke = { role = "wire" }
+
+[[test]]
+name = "midscale-wiper"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(wiper)", typ = 2.5, tol = 0.01, unit = "V" }
+note = "Bourns PTV09A linear taper: position = 0.5 divides 5.0 V to 2.5 V."

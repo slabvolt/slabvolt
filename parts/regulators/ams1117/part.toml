@@ -10,7 +10,7 @@ datasheet = "http://www.advanced-monolithic.com/pdf/ds1117.pdf"
 model = "spice:ams1117.lib"
 verification = "datasheet"
 api = 1
-capabilities = ["analog.subckt", "symbol.schematic"]
+capabilities = ["analog.subckt", "symbol.schematic", "tests.datasheet"]
 
 [[pin]]
 number = "1"
@@ -69,3 +69,18 @@ note = "AMS1117 requires an output capacitor (22 uF tantalum or equivalent ESR) 
 
 [interface.limits]
 i_out_max = { value = 1.0, unit = "A", source = { document = "Advanced Monolithic Systems DS1117", clause = "Features / Electrical Characteristics" } }
+
+[model_source]
+url = "https://www.advanced-monolithic.com/pdf/ds1117.pdf"
+retrieved = "2026-12-28"
+sha256 = "7f5706edc1a09b7a6da86ce5ccb09a1862fc32a741b44e9372110237d7d7892d"
+license = "CC-BY-SA-4.0"
+redistributable = true
+copyright = "Slabvolt contributors (original macromodel derived from AMS1117 datasheet)"
+
+[[test]]
+name = "vout-3v3"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(vout)", typ = 3.3, tol = 0.02, unit = "V" }
+note = "AMS1117-3.3: regulated 3.3 V output (+/-1.5%) from 5.0 V input into 100 ohm load."

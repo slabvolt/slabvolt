@@ -17,11 +17,14 @@ jobs:
       # Circuit files (RFC 0003) stay canonical, and their parts, pins and firmware hashes check.
       - run: cargo run -q -p slabvolt-cli -- circuit fmt --check circuits
       - run: cargo run -q -p slabvolt-cli -- circuit check circuits
+      # Official part packs must pass integrity, provenance and smoke-bench checks (#215).
+      - run: cargo run -q -p slabvolt-cli -- validate-parts parts --official --run
       - uses: EmbarkStudios/cargo-deny-action@v2   # licences, advisories, bans
       # Interop crates must stay MIT OR Apache-2.0 with no AGPL workspace deps.
       - run: python3 scripts/check-permissive-crates.py
   test:
     strategy:
+      fail-fast: false
       matrix: { os: [ubuntu-latest, windows-latest, macos-latest] }
     runs-on: ${{ matrix.os }}
     steps:
