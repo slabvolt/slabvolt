@@ -846,6 +846,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "fst-reader"
+version = "0.17.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9875223756618df05c8e7aae5e6a704fab17940337eb5b2fb962ed03853b4ce"
+dependencies = [
+ "lz4_flex",
+ "miniz_oxide 0.9.1",
+ "num_enum",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1448,6 +1460,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lz4_flex"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a027efd2ad3c4dbb4123b5c018e3efbe7f6236da7c7612f122dad030f5d2de5"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1479,6 +1500,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
+ "serde",
  "simd-adler32",
 ]
 
@@ -2627,6 +2649,8 @@ name = "slabvolt-analog"
 version = "0.0.1"
 dependencies = [
  "faer",
+ "flate2",
+ "fst-reader",
  "slabvolt-core",
  "slabvolt-netlist",
  "thiserror 2.0.21",
@@ -2682,6 +2706,7 @@ dependencies = [
 name = "slabvolt-cli"
 version = "0.0.1"
 dependencies = [
+ "fst-reader",
  "slabvolt-analog",
  "slabvolt-bom",
  "slabvolt-circuit",
@@ -2771,6 +2796,7 @@ version = "0.0.1"
 name = "slabvolt-instruments"
 version = "0.0.1"
 dependencies = [
+ "fst-reader",
  "serde",
  "slabvolt-analog",
  "slabvolt-component-api",
@@ -2854,6 +2880,7 @@ name = "slabvolt-ui"
 version = "0.0.1"
 dependencies = [
  "egui",
+ "fst-reader",
  "image",
  "rfd",
  "serde",
@@ -3153,6 +3180,12 @@ dependencies = [
  "nom",
  "petgraph",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "type-map"

@@ -279,11 +279,7 @@ impl Waveforms {
         let ids: Vec<String> = (0..self.names.len()).map(vcd_id).collect();
         let is_wire = |j: usize| wire.get(j).copied().unwrap_or(false);
         for (j, (n, id)) in self.names.iter().zip(&ids).enumerate() {
-            let clean: String = n
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
-                .collect();
-            let clean = clean.trim_end_matches('_');
+            let clean = vcd_signal_name(n);
             if is_wire(j) {
                 writeln!(w, "$var wire 1 {id} {clean} $end")?;
             } else {
@@ -295,7 +291,7 @@ impl Waveforms {
         let mut last_t = None;
         for (k, x) in self.x.iter().enumerate() {
             let t = (x * 1e15).round() as u64;
-            if last_t == Some(t) {
+            if last_t.is_some_and(|prev| t <= prev) {
                 continue;
             }
             last_t = Some(t);
@@ -315,6 +311,95 @@ impl Waveforms {
         }
         Ok(())
     }
+
+    /// Write a GTKWave / Surfer FST binary waveform file with `real`
+    /// variables (time in fs), matching [`Self::write_vcd`].
+    ///
+    /// # Errors
+    /// Returns any I/O error from `w`.
+    pub fn write_fst(&self, w: &mut dyn Write) -> io::Result<()> {
+        self.write_fst_wires(w, &[])
+    }
+
+    /// [`Self::write_fst`] with column `k` a 1-bit `wire` when `wire[k]` is
+    /// true (values 0 and 1; anything else, such as NaN, is `x`), matching
+    /// [`Self::write_vcd_wires`].
+    ///
+    /// # Errors
+    /// Returns any I/O error from `w`.
+    pub fn write_fst_wires(&self, w: &mut dyn Write, wire: &[bool]) -> io::Result<()> {
+        use crate::fst::{FstHeader, FstSignal, FstValue, FstVarKind, real_to_bit, write_fst};
+
+        let is_wire = |j: usize| wire.get(j).copied().unwrap_or(false);
+        let clean_names: Vec<String> = self.names.iter().map(|n| vcd_signal_name(n)).collect();
+
+        // Deduplicate timestamps identically to write_vcd_wires (1 fs resolution).
+        let mut times: Vec<u64> = Vec::with_capacity(self.x.len());
+        let mut row_indices: Vec<usize> = Vec::with_capacity(self.x.len());
+        let mut last_t: Option<u64> = None;
+        for (k, x) in self.x.iter().enumerate() {
+            let t = (x * 1e15).round() as u64;
+            if last_t == Some(t) {
+                continue;
+            }
+            last_t = Some(t);
+            times.push(t);
+            row_indices.push(k);
+        }
+
+        let mut signals: Vec<FstSignal<'_>> = Vec::with_capacity(self.names.len());
+        for (j, name) in clean_names.iter().enumerate() {
+            let col = &self.columns[j];
+            let kind = if is_wire(j) { FstVarKind::Wire } else { FstVarKind::Real };
+            let sample_at = |row: usize| match kind {
+                FstVarKind::Real => FstValue::Real(col[row]),
+                FstVarKind::Wire => FstValue::Bit(real_to_bit(col[row])),
+            };
+            let initial = row_indices.first().map_or(
+                match kind {
+                    FstVarKind::Real => FstValue::Real(0.0),
+                    FstVarKind::Wire => FstValue::Bit(b'x'),
+                },
+                |&r| sample_at(r),
+            );
+            let mut changes = Vec::new();
+            let mut prev = initial;
+            for (ti, &row) in row_indices.iter().enumerate().skip(1) {
+                let val = sample_at(row);
+                let changed = match (prev, val) {
+                    (FstValue::Real(a), FstValue::Real(b)) => a.to_bits() != b.to_bits(),
+                    (FstValue::Bit(a), FstValue::Bit(b)) => a != b,
+                    _ => true,
+                };
+                if changed {
+                    changes.push((ti, val));
+                    prev = val;
+                }
+            }
+            signals.push(FstSignal {
+                name: name.as_str(),
+                kind,
+                initial,
+                changes,
+            });
+        }
+
+        let header = FstHeader {
+            scope: "circuit",
+            version: concat!("Slabvolt ", env!("CARGO_PKG_VERSION")),
+            date: "Slabvolt",
+            timescale_exponent: -15,
+        };
+        write_fst(w, &header, &times, &signals)
+    }
+}
+
+fn vcd_signal_name(n: &str) -> String {
+    let clean: String = n
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect();
+    clean.trim_end_matches('_').to_owned()
 }
 
 fn vcd_id(mut i: usize) -> String {
