@@ -54,6 +54,8 @@ pub struct SlabvoltDemo {
     kind: DemoKind,
     session: LiveSession,
     monitor: SerialMonitor,
+    /// Stress state changes already written to the log console (#143).
+    stress_logged: usize,
     serial_panel: SerialMonitorPanel,
     uart_cursor: usize,
     pot: f64,
@@ -207,6 +209,7 @@ impl SlabvoltDemo {
             kind: DemoKind::Blink,
             session: LiveSession::start_with(DemoKind::Blink, prefs.scope.event_headroom()),
             monitor,
+            stress_logged: 0,
             serial_panel: SerialMonitorPanel::default(),
             uart_cursor: 0,
             pot: 0.5,
@@ -1384,6 +1387,7 @@ impl SlabvoltDemo {
         };
         if snap.generation != self.generation {
             self.generation = snap.generation;
+            self.stress_logged = 0;
             self.reset_monitor();
         }
         if snap.kind == self.kind && !snap.booting {
@@ -1751,6 +1755,9 @@ impl SlabvoltDemo {
                     }
                 };
                 self.log_scope_changes(prev, snap);
+                if !self.is_editor_active() {
+                    crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
+                }
                 self.apply_hit(hit, snap, view_snap);
                 ui.add_space(12.0);
                 self.serial_and_logic(ui, snap, view_snap);
@@ -1961,6 +1968,9 @@ impl SlabvoltDemo {
                                 schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
                             }
                         };
+                        if !self.is_editor_active() {
+                            crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
+                        }
                         self.apply_hit(hit, snap, view_snap);
                         ui.add_space(12.0);
                         self.serial_and_logic(ui, snap, view_snap);
@@ -2637,6 +2647,15 @@ impl SlabvoltDemo {
             for m in changes.cleared {
                 self.log(Level::Debug, m.source, format!("Cleared: {}", m.text), Some(snap.time));
             }
+            // A rebuilt run starts its event list again.
+            if snap.stress_events.len() < self.stress_logged {
+                self.stress_logged = 0;
+            }
+            for e in snap.stress_events.iter().skip(self.stress_logged) {
+                let (level, source, text) = crate::stress::log_entry(e);
+                self.log(level, source, text, Some(e.time));
+            }
+            self.stress_logged = snap.stress_events.len();
         }
     }
 

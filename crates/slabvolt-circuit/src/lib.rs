@@ -43,5 +43,7 @@ pub mod loads;
 pub mod pack;
 #[cfg(feature = "engine")]
 pub mod resistance;
+#[cfg(feature = "engine")]
+pub mod stress;
 
 pub use slabvolt_circuit_format::*;

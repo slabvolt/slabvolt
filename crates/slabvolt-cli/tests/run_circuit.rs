@@ -655,3 +655,12 @@ signal = "v(no)"
     assert!(last[no_col] > 4.9, "relay NO should be closed at 5 V DC: {last:?}");
     assert!(last[nc_col] < 0.1, "relay NC should be open at 5 V DC: {last:?}");
 }
+
+#[test]
+fn run_prints_a_component_stress_summary() {
+    let o = run(&["circuits/demos/blink.circuit.toml", "--until", "3ms"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(err.contains("stress summary:"), "{err}");
+    assert!(err.contains("D1") && err.contains("normal"), "{err}");
+}

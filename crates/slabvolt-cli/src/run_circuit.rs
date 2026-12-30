@@ -287,7 +287,7 @@ fn resistor_current(b: &mut Built, signal: &str) -> Option<f64> {
     Some((v(&n1)? - v(&n2)?) / r)
 }
 
-fn run_to(b: &mut Built, t: f64) -> Result<(), String> {
+fn run_to(b: &mut Built, t: f64, stress: &mut slabvolt_circuit::stress::StressMonitor) -> Result<(), String> {
     let target = SimTime::from_secs_f64(t);
     while b.session.now() < target {
         match b.session.run_until(target).map_err(|e| e.to_string())? {
@@ -300,7 +300,7 @@ fn run_to(b: &mut Built, t: f64) -> Result<(), String> {
             }
         }
     }
-    b.session.commit().map_err(|e| e.to_string())?;
+    stress.observe(&mut b.session, &[]);
     Ok(())
 }
 
@@ -326,6 +326,9 @@ pub fn run(a: &Args) -> Result<(), String> {
         }
     }
     let mut b = build(&src, &file, &parts, &reg, &res).map_err(|e| e.with_path(&a.file).to_string())?;
+    // Component stress (#143): observed at the start and after every step.
+    let mut stress = slabvolt_circuit::stress::StressMonitor::new(&b.file, &parts);
+    stress.observe(&mut b.session, &[]);
 
     let names = signals(&b.file);
     let log = match &a.log {
@@ -351,14 +354,14 @@ pub fn run(a: &Args) -> Result<(), String> {
         let t = (k as f64 * a.step).min(a.until);
         if k > 0 {
             if uarts.is_empty() {
-                run_to(&mut b, t)?;
+                run_to(&mut b, t, &mut stress)?;
             } else {
                 // Step at an eighth of the fastest bit time so every bit
                 // centre is seen, as the console's receiver samples it.
                 let mut tt = b.session.now().as_secs_f64();
                 while tt < t {
                     tt = (tt + uart_dt).min(t);
-                    run_to(&mut b, tt)?;
+                    run_to(&mut b, tt, &mut stress)?;
                     let now = b.session.now().as_secs_f64();
                     for u in &mut uarts {
                         u.sample(&mut b.session, now)?;
@@ -409,6 +412,10 @@ pub fn run(a: &Args) -> Result<(), String> {
         x.len(),
         b.session.now().as_secs_f64()
     );
+    eprint!("{}", stress.summary());
+    for e in stress.events() {
+        eprintln!("stress: {}", e.message);
+    }
     let waves = Waveforms::from_columns("time", x, names, columns);
     match &a.out {
         Some(p) => write(p, |w| waves.write_csv(w))?,

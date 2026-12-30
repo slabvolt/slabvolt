@@ -41,6 +41,11 @@ pub struct FitRecord {
     pub drawn: Rect,
     pub frame: Rect,
     pub clip: Rect,
+    /// Drawing-space origin: design point `d` is drawn at `origin + d`.
+    pub origin: Pos2,
+    /// Screen translation and scale applied by `finish`.
+    pub translation: egui::Vec2,
+    pub scale: f32,
 }
 
 fn generation_id() -> Id {
@@ -52,6 +57,14 @@ fn generation_id() -> Id {
 fn content_id(ctx: &Context, name: &str) -> Id {
     let generation = ctx.data(|d| d.get_temp::<u64>(generation_id())).unwrap_or(0);
     Id::NULL.with(("fit-content", generation, name))
+}
+
+impl FitRecord {
+    /// Where design point (`x`, `y`) of the recorded schematic landed on screen.
+    pub fn map(&self, x: f32, y: f32) -> Pos2 {
+        let raw = self.origin + egui::vec2(x, y);
+        (raw.to_vec2() * self.scale + self.translation).to_pos2()
+    }
 }
 
 /// Forget every measured schematic extent (on a demo switch): the next
@@ -190,6 +203,9 @@ impl Fit {
             drawn: t.mul_rect(painted),
             frame: self.frame,
             clip,
+            origin: self.origin,
+            translation: self.translation,
+            scale: self.scale,
         };
         ctx.data_mut(|d| {
             d.insert_temp(self.key, content);

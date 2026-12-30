@@ -63,6 +63,8 @@ mod stats;
 #[cfg(feature = "gui")]
 mod status;
 #[cfg(feature = "gui")]
+mod stress;
+#[cfg(feature = "gui")]
 mod supply;
 #[cfg(feature = "gui")]
 pub mod theme;

@@ -749,6 +749,10 @@ pub(crate) struct SessionSim {
     file_meters: Vec<FileMeter>,
     /// Every LED's own current on `bench` (the file boards), for its glow.
     led_glow: Vec<(String, ChannelId)>,
+    /// Component stress states (#143), observed after every recorded commit.
+    stress: Option<slabvolt_circuit::stress::StressMonitor>,
+    /// Stress state changes so far.
+    stress_events: Vec<slabvolt_circuit::stress::StressEvent>,
 }
 
 /// The 555 demos' duty and frequency readout window (s): about 20 periods
@@ -997,6 +1001,10 @@ impl SessionSim {
             file_scopes,
             file_meters,
             led_glow,
+            stress: parts_of(kind)
+                .ok()
+                .map(|(index, _)| slabvolt_circuit::stress::StressMonitor::new(file, index)),
+            stress_events: Vec::new(),
         };
         d.record_sample()
             .map_err(|e| crate::editor::format_solver_error(&e, file))?;
@@ -1069,6 +1077,11 @@ impl SessionSim {
             file_scopes,
             file_meters,
             led_glow,
+            stress: match (parsed(kind), parts_of(kind)) {
+                (Ok(file), Ok((index, _))) => Some(slabvolt_circuit::stress::StressMonitor::new(file, index)),
+                _ => None,
+            },
+            stress_events: Vec::new(),
         };
         if edge_log && kind.has_mcu() {
             d.cpu().start_edge_log();
@@ -1276,7 +1289,11 @@ impl SessionSim {
         if self.kind.has_mcu() {
             self.cpu().recycle_consumed_edges();
         }
-        self.s.commit().map_err(|e| e.to_string())?;
+        let health = self.s.commit().map_err(|e| e.to_string())?;
+        if let Some(stress) = &mut self.stress {
+            stress.observe(&mut self.s, &health);
+            self.stress_events = stress.events().to_vec();
+        }
         self.settled.record(&mut self.s).map_err(|e| e.to_string())?;
         self.supply_status = self.psu.status(&mut self.s, self.supply);
         Ok(())
@@ -1610,6 +1627,19 @@ impl SessionSim {
     }
 
     // Meters (E5c).
+
+    /// Latest component stress (#143), in reference order.
+    pub(crate) fn stress(&self) -> Vec<slabvolt_circuit::stress::ComponentStress> {
+        self.stress
+            .as_ref()
+            .map(|m| m.components().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Every stress state change so far, oldest first.
+    pub(crate) fn stress_events(&self) -> Vec<slabvolt_circuit::stress::StressEvent> {
+        self.stress_events.clone()
+    }
 
     /// Every part's pins and their nets in pin order, for
     /// [`slabvolt_instruments::candidates`] (an unconnected pin has net `""`).
