@@ -112,6 +112,8 @@ pub struct SlabvoltDemo {
     fits_stale: bool,
     /// Moving-current wires on the schematic (COD-13; off by default).
     show_current_flow: bool,
+    /// DC values written on the schematic (#213; off by default).
+    show_dc_values: bool,
     /// The look (saved; Classic by default) and the theme last applied to
     /// the egui context.
     theme: ThemeKind,
@@ -248,6 +250,7 @@ impl SlabvoltDemo {
             fits_stale: true,
             show_startup_animation: prefs.show_startup_animation,
             show_current_flow: prefs.show_current_flow,
+            show_dc_values: prefs.show_dc_values,
             theme: appearance.theme(),
             layout: appearance.layout(),
             applied_theme: None,
@@ -675,6 +678,42 @@ impl SlabvoltDemo {
         };
         self.log(Level::Info, Source::Ui, text, Some(sim));
         self.save_prefs(|p| p.show_current_flow = on);
+    }
+
+    /// The DC values overlay for the snapshot being drawn, when it is on.
+    fn dc_overlay(&self, view_snap: &Snapshot) -> Option<crate::dc_values::DcOverlay> {
+        if !self.show_dc_values {
+            return None;
+        }
+        let pinned = self.pin.is_some();
+        if self.is_editor_active() {
+            Some(crate::dc_values::DcOverlay::from_file(
+                &self.doc.file,
+                view_snap,
+                pinned,
+            ))
+        } else {
+            crate::dc_values::DcOverlay::new(self.kind, view_snap, pinned)
+        }
+    }
+
+    /// The header's "DC values" box: saved, and logged on a change.
+    fn dc_values_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut on = self.show_dc_values;
+        let r = ui.checkbox(&mut on, "DC values").on_hover_text(
+            "Write each net's voltage, each pin's current and each part's power on the schematic; a current the model does not give reads 'not modelled'",
+        );
+        if !r.changed() {
+            return;
+        }
+        self.show_dc_values = on;
+        let text = if on {
+            "DC values overlay on"
+        } else {
+            "DC values overlay off"
+        };
+        self.log(Level::Info, Source::Ui, text, Some(sim));
+        self.save_prefs(|p| p.show_dc_values = on);
     }
 
     /// The wires draw the same snapshot as the rest of the view.
@@ -1649,6 +1688,7 @@ impl SlabvoltDemo {
                     self.appearance_controls(ui);
                     ui.add_space(12.0);
                     self.current_flow_toggle(ui, snap.time);
+                    self.dc_values_toggle(ui, snap.time);
                     self.about_button(ui);
                     ui.add_space(12.0);
                 });
@@ -1695,6 +1735,7 @@ impl SlabvoltDemo {
                 let prev = (self.time_div, self.scope_hold);
                 let hit = {
                     let wires = self.wire_overlay(view_snap);
+                    let dc = self.dc_overlay(view_snap);
                     let view = MeterView {
                         arm: self.arm,
                         pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
@@ -1702,6 +1743,7 @@ impl SlabvoltDemo {
                         readings: &view_snap.meter_readings,
                         bench: self.bench,
                         wires: wires.as_ref(),
+                        dc: dc.as_ref(),
                     };
                     let editor_active = self.is_editor_active();
                     // While pinned, don't feed or update the live Hold
@@ -1720,6 +1762,7 @@ impl SlabvoltDemo {
                             view_snap.supply_status,
                             &self.erc_cache.3,
                             wires.as_ref(),
+                            dc.as_ref(),
                             &mut self.editor_error,
                         );
                         ui.add_space(12.0);
@@ -1934,6 +1977,7 @@ impl SlabvoltDemo {
                         let pos = self.kind.has_pot().then_some(view_snap.pot);
                         let hit = {
                             let wires = self.wire_overlay(view_snap);
+                            let dc = self.dc_overlay(view_snap);
                             let view = MeterView {
                                 arm: self.arm,
                                 pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
@@ -1941,6 +1985,7 @@ impl SlabvoltDemo {
                                 readings: &view_snap.meter_readings,
                                 bench: self.bench,
                                 wires: wires.as_ref(),
+                                dc: dc.as_ref(),
                             };
                             if self.is_editor_active() {
                                 crate::editor::ui::show_editor_canvas(
@@ -1950,6 +1995,7 @@ impl SlabvoltDemo {
                                     view_snap.supply_status,
                                     &self.erc_cache.3,
                                     wires.as_ref(),
+                                    dc.as_ref(),
                                     &mut self.editor_error,
                                 );
                                 SchematicHit {
@@ -2028,6 +2074,8 @@ impl SlabvoltDemo {
                 self.startup_checkbox(ui, Some(snap.time));
                 ui.add_space(8.0);
                 self.current_flow_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.dc_values_toggle(ui, snap.time);
             });
         });
     }
@@ -4540,6 +4588,7 @@ mod render_tests {
                 readings: &[],
                 bench: BenchProfiles::default(),
                 wires: None,
+                dc: None,
             };
             for width in [980.0, 470.0, 320.0] {
                 let ctx = Context::default();
