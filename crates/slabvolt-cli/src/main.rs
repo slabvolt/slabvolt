@@ -58,6 +58,7 @@ use std::process::ExitCode;
 use slabvolt_analog::{analysis, netlist};
 use slabvolt_netlist::spice::{self, Analysis};
 
+mod availability;
 mod circuit;
 mod pack;
 mod pack_test_run;
@@ -69,6 +70,10 @@ const USAGE: &str = "Usage:
   slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
+  slabvolt bom check <FILE.circuit.toml|demo> [--qty N] [--offline] [--max-age 24h] [--cache FILE] [--bom-toml FILE] [--fx-file FILE] [--currency ZAR] [--out FILE.csv] [--fail-on-warn]
+  slabvolt bom set <REF> --price R12.50 --supplier ID [--sku SKU] [--url URL] [--note TEXT] [--bom-toml FILE]
+  slabvolt bom import <FILE.csv> [--bom-toml FILE]
+  slabvolt parts <import|import-fx|export-cache> ...
   slabvolt fab <FILE.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
   slabvolt circuit check [--json] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
@@ -365,6 +370,9 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("bom") if matches!(args.get(1).map(String::as_str), Some("check" | "set" | "import")) => {
+            availability::run_bom_subcmd(&args[1..])
+        }
         Some("bom") => match bom_cmd(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -372,6 +380,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Some("parts") => availability::run_parts_cmd(&args[1..]),
         Some("fab") => match fab_cmd(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

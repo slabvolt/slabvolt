@@ -15,6 +15,7 @@
 //! default). When none does, the placement is an error naming its
 //! reference: a BOM never falls back to a different part.
 
+pub mod availability;
 pub mod html;
 pub mod xlsx;
 
