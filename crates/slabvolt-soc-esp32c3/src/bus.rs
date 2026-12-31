@@ -385,6 +385,31 @@ impl SocBus {
         Some(&self.mem(m)[off..off + len])
     }
 
+    /// Raw slice of internal SRAM (400 KiB), for side-effect-free inspection and sampled heat.
+    #[must_use]
+    pub fn sram_bytes(&self) -> &[u8] {
+        &self.sram
+    }
+
+    /// Raw slice of RTC fast memory (8 KiB), for side-effect-free inspection and sampled heat.
+    #[must_use]
+    pub fn rtc_bytes(&self) -> &[u8] {
+        &self.rtc
+    }
+
+    /// Debugger poke of a single byte into writable memory (SRAM or RTC fast) while paused.
+    ///
+    /// # Errors
+    /// Returns [`BusError`] if `addr` is outside writable RAM (ROM, flash windows, and peripherals are rejected).
+    pub fn poke_memory(&mut self, addr: u32, byte: u8) -> Result<(), BusError> {
+        let (m, off) = self.locate(addr, 1).ok_or(BusError { addr })?;
+        if !matches!(m, Mem::Sram | Mem::Rtc) {
+            return Err(BusError { addr });
+        }
+        self.mem_mut(m)[off] = byte;
+        Ok(())
+    }
+
     /// A read through a cache window, as the hart sees it.
     fn window_read(&self, addr: u32, size: Size, bus: CacheBus) -> Result<u32, CacheFault> {
         let mut bytes = [0u8; 4];

@@ -409,6 +409,7 @@ mod tests {
             bench: Default::default(),
             wires: None,
             dc: None,
+            signal_flow: None,
         };
         let mut shapes = Vec::new();
         for _ in 0..4 {

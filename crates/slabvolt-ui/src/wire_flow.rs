@@ -610,6 +610,7 @@ mod tests {
             readings: &[],
             bench: Default::default(),
             wires,
+            signal_flow: None,
         };
         let raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(980.0, 1200.0))),
@@ -843,6 +844,7 @@ mod tests {
             bench: Default::default(),
             wires: Some(&o),
             dc: None,
+            signal_flow: None,
         };
         let raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(980.0, 1200.0))),
