@@ -275,12 +275,18 @@ fn draw(
     let pt = |p: Point| fit.raw(p.x, p.y + 4.0);
     let xy = |x: f32, y: f32| fit.raw(x, y + 4.0);
     let mut switches: Vec<(&str, egui::Rect)> = Vec::new();
-    let text = ui.visuals().text_color();
-    let muted = ui.visuals().weak_text_color();
+    let text = crate::canvas_theme::label(ui.ctx(), ui.visuals().text_color());
+    let muted = crate::canvas_theme::muted(ui.ctx(), ui.visuals().weak_text_color());
     let pal = crate::theme::current(ui.ctx());
-    let wire = Stroke::new(1.7, pal.wire.unwrap_or(muted));
+    let wire = Stroke::new(
+        crate::canvas_theme::wire_width(ui.ctx(), 1.7),
+        crate::canvas_theme::wire(ui.ctx(), pal.wire.unwrap_or(muted)),
+    );
     let on = brightness > 0.02;
-    let lit = Stroke::new(2.0, pal.data);
+    let lit = Stroke::new(
+        crate::canvas_theme::live_width(ui.ctx(), 2.0),
+        crate::canvas_theme::live(ui.ctx(), pal.data),
+    );
     let style = pack_symbol::Style { wire, lit, muted, text };
 
     // Nets: the supply rail teal, the output path teal while the LED is lit.
@@ -303,9 +309,9 @@ fn draw(
                 pt(*j),
                 3.0,
                 if stroke == lit {
-                    pal.data
+                    crate::canvas_theme::live(ui.ctx(), pal.data)
                 } else {
-                    pal.wire.unwrap_or(muted)
+                    crate::canvas_theme::wire(ui.ctx(), pal.wire.unwrap_or(muted))
                 },
             );
         }

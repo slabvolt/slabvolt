@@ -1,0 +1,24 @@
+# Blueprint. Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "blueprint"
+name = "Blueprint"
+base = "dark"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#0b3a6f"
+grid = { colour = "#1d4f8a" }
+
+[net]
+signal_live = "#ffffff"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#d6ecff"
+led_on = "#ffd166"
+
+[text]
+label = "#ffffff"
+muted = "#cfe6ff"

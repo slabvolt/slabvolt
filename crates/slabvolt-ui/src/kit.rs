@@ -7,7 +7,10 @@
 //! Widgets never animate on their own (no easing, no marquee) and keep a
 //! fixed size for a given input, so live data cannot shift the layout.
 
-use egui::{Align2, Color32, FontId, InnerResponse, Painter, Rect, Response, RichText, Sense, Shape, Stroke, Ui, vec2};
+use egui::{
+    Align2, Color32, FontId, InnerResponse, Painter, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, Ui, Vec2,
+    pos2, vec2,
+};
 
 use crate::theme::{self, Theme};
 
@@ -416,6 +419,188 @@ pub(crate) fn scanlines(painter: &Painter, rect: Rect, theme: &Theme) {
     }
 }
 
+/// Width (points) of the Dashboard's left nav rail.
+pub(crate) const NAV_RAIL_W: f32 = 76.0;
+
+/// A left nav rail (#144): a vertical strip of entries in a bracketed frame.
+/// The selected entry is an inverted block with a 2 px data-coloured marker
+/// on its left edge. Returns the entry clicked this frame, if any. Every
+/// entry keeps its size whether selected or not.
+pub(crate) fn nav_rail(ui: &mut Ui, entries: &[&str], selected: usize) -> Option<usize> {
+    let t = theme::current(ui.ctx());
+    let mut clicked = None;
+    framed(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for (i, entry) in entries.iter().enumerate() {
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+            let on = i == selected;
+            let visuals = ui.style().interact(&resp);
+            let (fill, ink) = if on {
+                (ui.visuals().selection.bg_fill, ui.visuals().selection.stroke.color)
+            } else if resp.hovered() {
+                (visuals.bg_fill, visuals.fg_stroke.color)
+            } else {
+                (Color32::TRANSPARENT, ui.visuals().text_color())
+            };
+            let painter = ui.painter();
+            painter.rect_filled(rect, f32::from(t.radius.min(2)), fill);
+            if on {
+                let mark = Rect::from_min_max(rect.left_top(), pos2(rect.left() + 2.0, rect.bottom()));
+                painter.rect_filled(mark, 0.0, t.data);
+            }
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                t.caps(entry),
+                egui::FontId::monospace(11.0),
+                ink,
+            );
+            let resp = resp.on_hover_text(*entry);
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *entry));
+            if resp.clicked() {
+                clicked = Some(i);
+            }
+        }
+    });
+    clicked
+}
+
+/// A sparkline (#144): `values` as a polyline in `colour`, scaled to their
+/// own range, in a fixed `size`. Fewer than two values draws the frame only.
+pub(crate) fn sparkline(ui: &mut Ui, values: &[f64], colour: Color32, size: Vec2) -> Response {
+    let t = theme::current(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_stroke(rect, f32::from(t.radius.min(2)), t.rule, egui::StrokeKind::Inside);
+    let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.len() >= 2 {
+        let (lo, hi) = finite
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+        let span = (hi - lo).max(1e-12);
+        let inner = rect.shrink(3.0);
+        let n = (finite.len() - 1) as f32;
+        let pts: Vec<Pos2> = finite
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| {
+                pos2(
+                    inner.left() + inner.width() * i as f32 / n,
+                    inner.bottom() - inner.height() * ((v - lo) / span) as f32,
+                )
+            })
+            .collect();
+        painter.add(Shape::line(pts, Stroke::new(1.5, colour)));
+    }
+    resp
+}
+
+/// A hex view (#144): 16 bytes per row, with offset, hex bytes and ASCII.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn hex_view(ui: &mut Ui, bytes: &[u8]) {
+    for (row, chunk) in bytes.chunks(16).enumerate() {
+        let hex: Vec<String> = chunk.iter().map(|b| format!("{b:02X}")).collect();
+        let ascii: String = chunk
+            .iter()
+            .map(|&b| {
+                if b.is_ascii_graphic() || b == b' ' {
+                    b as char
+                } else {
+                    '.'
+                }
+            })
+            .collect();
+        ui.monospace(format!("{:08X}  {:<47}  {ascii}", row * 16, hex.join(" ")));
+    }
+}
+
+/// A code view with a line-number gutter (#144). Read-only.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn code_view(ui: &mut Ui, lines: &[&str]) {
+    let width = lines.len().max(1).to_string().len();
+    egui::Grid::new(ui.scope_id().with("code-view"))
+        .num_columns(2)
+        .spacing(vec2(12.0, 1.0))
+        .show(ui, |ui| {
+            for (i, line) in lines.iter().enumerate() {
+                ui.monospace(RichText::new(format!("{:>width$}", i + 1)).weak());
+                ui.monospace(*line);
+                ui.end_row();
+            }
+        });
+}
+
+/// One block of a [`block_diagram`].
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct Block<'a> {
+    /// Label inside the block.
+    pub label: &'a str,
+    /// Column in the diagram grid.
+    pub col: usize,
+    /// Row in the diagram grid.
+    pub row: usize,
+}
+
+/// A block diagram (#144): labelled boxes on a grid, with arrows between
+/// linked blocks (index pairs into `blocks`).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn block_diagram(ui: &mut Ui, blocks: &[Block<'_>], links: &[(usize, usize)], size: Vec2) -> Response {
+    let t = theme::current(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let painter = ui.painter_at(rect);
+    let cols = blocks.iter().map(|b| b.col).max().map_or(1, |c| c + 1) as f32;
+    let rows = blocks.iter().map(|b| b.row).max().map_or(1, |r| r + 1) as f32;
+    let cell = vec2(rect.width() / cols, rect.height() / rows);
+    let box_of = |b: &Block<'_>| {
+        let c = rect.min + vec2((b.col as f32 + 0.5) * cell.x, (b.row as f32 + 0.5) * cell.y);
+        Rect::from_center_size(c, vec2(cell.x * 0.76, cell.y * 0.6))
+    };
+    let stroke = if t.rule == Stroke::NONE {
+        Stroke::new(1.0, ui.visuals().text_color())
+    } else {
+        t.rule
+    };
+    for &(a, b) in links {
+        let (Some(a), Some(b)) = (blocks.get(a), blocks.get(b)) else {
+            continue;
+        };
+        let (ra, rb) = (box_of(a), box_of(b));
+        let (from, to) = if a.col == b.col {
+            if rb.center().y >= ra.center().y {
+                (ra.center_bottom(), rb.center_top())
+            } else {
+                (ra.center_top(), rb.center_bottom())
+            }
+        } else if rb.center().x >= ra.center().x {
+            (ra.right_center(), rb.left_center())
+        } else {
+            (ra.left_center(), rb.right_center())
+        };
+        painter.line_segment([from, to], Stroke::new(1.0, t.data));
+        let dir = (to - from).normalized();
+        let n = vec2(-dir.y, dir.x);
+        painter.add(Shape::convex_polygon(
+            vec![to, to - dir * 6.0 + n * 3.0, to - dir * 6.0 - n * 3.0],
+            t.data,
+            Stroke::NONE,
+        ));
+    }
+    for b in blocks {
+        let r = box_of(b);
+        painter.rect_filled(r, f32::from(t.radius.min(2)), t.panel_fill);
+        painter.rect_stroke(r, f32::from(t.radius.min(2)), stroke, egui::StrokeKind::Inside);
+        painter.text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            t.caps(b.label),
+            egui::FontId::monospace(11.0),
+            ui.visuals().text_color(),
+        );
+    }
+    resp
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -467,6 +652,48 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(!clicked, "no click without input");
+    }
+
+    /// The #144 kit widgets paint without panicking in Classic and Cyber-brutalist.
+    #[test]
+    fn the_new_kit_widgets_paint_in_both_themes() {
+        use crate::prefs::ThemeKind;
+        for kind in ThemeKind::ALL {
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx, kind);
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                assert!(nav_rail(ui, &["Parts", "Scope"], 1).is_none());
+                sparkline(
+                    ui,
+                    &[0.0, 1.0, 0.5, f64::NAN, 0.2],
+                    crate::theme::CYAN,
+                    vec2(80.0, 20.0),
+                );
+                sparkline(ui, &[], crate::theme::CYAN, vec2(80.0, 20.0));
+                hex_view(ui, b"Slabvolt\x00\xff theme");
+                code_view(ui, &["fn main() {}", ""]);
+                let blocks = [
+                    Block {
+                        label: "MCU",
+                        col: 0,
+                        row: 0,
+                    },
+                    Block {
+                        label: "R1",
+                        col: 1,
+                        row: 0,
+                    },
+                    Block {
+                        label: "LED",
+                        col: 1,
+                        row: 1,
+                    },
+                ];
+                block_diagram(ui, &blocks, &[(0, 1), (1, 2), (5, 0)], vec2(240.0, 120.0));
+            });
+            out.textures_delta.clear();
+            assert!(out.shapes.len() > 10, "{kind:?} painted too little");
+        }
     }
 
     /// Widgets keep their size whatever the value, so live data cannot

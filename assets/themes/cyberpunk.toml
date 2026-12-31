@@ -1,0 +1,24 @@
+# Cyberpunk / Hacker. Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "cyberpunk"
+name = "Cyberpunk / Hacker"
+base = "dark"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#07070d"
+grid = { colour = "#1a1a2e" }
+
+[net]
+signal_live = "#00f0ff"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#8a96a8"
+led_on = "#ff3864"
+
+[text]
+label = "#e0e6f0"
+muted = "#8a96a8"
