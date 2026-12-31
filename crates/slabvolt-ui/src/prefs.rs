@@ -23,6 +23,10 @@ pub struct AppPrefs {
     /// DC values written on the schematic (#213); off by default.
     #[serde(default)]
     pub show_dc_values: bool,
+    /// Hide part references, values and net labels on the schematic (#201);
+    /// off by default.
+    #[serde(default)]
+    pub hide_labels: bool,
     /// The `~` log console.
     #[serde(default)]
     pub console: ConsolePrefs,
@@ -272,6 +276,7 @@ impl Default for AppPrefs {
             show_startup_animation: true,
             show_current_flow: false,
             show_dc_values: false,
+            hide_labels: false,
             console: ConsolePrefs::default(),
             appearance: AppearancePrefs::default(),
             scope: ScopePrefs::default(),
@@ -825,5 +830,29 @@ mod tests {
         assert!(splash_allowed(true, false));
         assert!(!splash_allowed(true, true), "reduce motion skips the startup animation");
         assert!(!splash_allowed(false, false));
+    }
+
+    #[test]
+    fn hide_labels_is_off_by_default_and_saved_with_the_view_preferences() {
+        assert!(!AppPrefs::default().hide_labels);
+        let dir = std::env::temp_dir().join(format!("slabvolt-label-prefs-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        std::fs::create_dir_all(&dir).unwrap();
+        // An older file without the key keeps the labels shown.
+        std::fs::write(&path, "show_dc_values = true\n").unwrap();
+        let old = load_from(&path);
+        assert!(!old.hide_labels && old.show_dc_values);
+        save_to(
+            &path,
+            &AppPrefs {
+                hide_labels: true,
+                ..AppPrefs::default()
+            },
+        )
+        .unwrap();
+        let back = load_from(&path);
+        assert!(back.hide_labels);
+        assert!(!back.show_dc_values);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

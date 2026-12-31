@@ -216,6 +216,7 @@ fn draw(
     let _ = (plus, minus_pt);
 
     // Scale the drawing into place; hit targets and meters use screen points.
+    crate::labels::arrange(&fit, &painter, board);
     fit.finish(&painter);
     let painter = fit.painter();
     let point = |x, y| fit.screen(x, y);
