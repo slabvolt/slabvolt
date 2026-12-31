@@ -1,12 +1,12 @@
 //! `slabvolt` command-line runner.
 //!
 //! ```text
-//! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd] [--fst [waves.fst]]
-//! slabvolt run <file.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
+//! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd] [--fst [waves.fst]] [--format text|json] [--junit FILE.xml]
+//! slabvolt run <file.circuit.toml> [--format text|json] [--junit FILE.xml] [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
 //! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
-//! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
+//! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html|json] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
 //! slabvolt fab <file.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
-//! slabvolt circuit check [--json] [--parts DIR]... <file|dir>...
+//! slabvolt circuit check [--json | --format text|json] [--junit FILE.xml] [--parts DIR]... <file|dir>...
 //! slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <file|dir>...
 //! slabvolt circuit diff [--json] <a.circuit.toml> <b.circuit.toml>
 //! ```
@@ -63,19 +63,20 @@ mod circuit;
 mod pack;
 mod pack_test_run;
 mod part;
+mod report;
 mod run_circuit;
 
 const USAGE: &str = "Usage:
-  slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
-  slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
+  slabvolt run <netlist.cir> [--format text|json] [--junit FILE.xml] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
+  slabvolt run <FILE.circuit.toml> [--format text|json] [--junit FILE.xml] [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
-  slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
+  slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html|json] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
   slabvolt bom check <FILE.circuit.toml|demo> [--qty N] [--offline] [--max-age 24h] [--cache FILE] [--bom-toml FILE] [--fx-file FILE] [--currency ZAR] [--out FILE.csv] [--fail-on-warn]
   slabvolt bom set <REF> --price R12.50 --supplier ID [--sku SKU] [--url URL] [--note TEXT] [--bom-toml FILE]
   slabvolt bom import <FILE.csv> [--bom-toml FILE]
   slabvolt parts <import|import-fx|export-cache> ...
   slabvolt fab <FILE.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
-  slabvolt circuit check [--json] [--parts DIR]... <FILE.circuit.toml|DIR>...
+  slabvolt circuit check [--json | --format text|json] [--junit FILE.xml] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
@@ -90,6 +91,8 @@ struct RunArgs {
     vcd: Option<PathBuf>,
     fst: Option<PathBuf>,
     raw: Option<PathBuf>,
+    format: report::Format,
+    junit: Option<PathBuf>,
 }
 
 fn parse_run(args: &[String]) -> Result<RunArgs, String> {
@@ -123,6 +126,8 @@ fn parse_run(args: &[String]) -> Result<RunArgs, String> {
                 }
             }
             "--raw" => r.raw = Some(it.next().ok_or("--raw needs a file name")?.into()),
+            "--format" => r.format = report::Format::parse(it.next())?,
+            "--junit" => r.junit = Some(report::junit_path(it.next())?),
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
             s if netlist.is_none() => netlist = Some(PathBuf::from(s)),
             s => return Err(format!("unexpected argument '{s}'")),
@@ -132,6 +137,12 @@ fn parse_run(args: &[String]) -> Result<RunArgs, String> {
     if fst_default && r.fst.is_none() {
         r.fst = Some(r.netlist.with_extension("fst"));
     }
+    let others = std::iter::once(r.netlist.as_path()).chain(
+        [&r.out, &r.vcd, &r.fst, &r.raw]
+            .into_iter()
+            .filter_map(|p| p.as_deref()),
+    );
+    report::guard_junit(r.junit.as_deref(), others)?;
     Ok(r)
 }
 
@@ -151,14 +162,37 @@ fn numbered(path: &Path, index: usize) -> PathBuf {
     path.with_file_name(format!("{stem}.{}{ext}", index + 1))
 }
 
-fn run(args: &RunArgs) -> Result<(), String> {
+fn run(args: &RunArgs, mut cap: Option<&mut report::RunReport>) -> Result<(), String> {
     let deck = spice::parse_file(&args.netlist).map_err(|e| format!("{}: {e}", args.netlist.display()))?;
     let mut built = netlist::build(&deck).map_err(|e| format!("{}: {e}", args.netlist.display()))?;
+    let json = args.format == report::Format::Json;
     for w in &built.warnings {
-        eprintln!("warning: {w}");
+        match cap.as_deref_mut() {
+            Some(c) => c.warn(w.clone()),
+            None => eprintln!("warning: {w}"),
+        }
     }
     if built.analyses.is_empty() {
         return Err("the netlist has no analysis (.op, .dc, .ac or .tran)".into());
+    }
+    if args.junit.is_some() {
+        let mut outputs = Vec::new();
+        let mut index = 0;
+        for a in &built.analyses {
+            if matches!(a, Analysis::Op) {
+                continue;
+            }
+            for p in [&args.out, &args.vcd, &args.fst, &args.raw].into_iter().flatten() {
+                outputs.push(numbered(p, index));
+            }
+            index += 1;
+        }
+        if let Err(e) = report::guard_junit(args.junit.as_deref(), outputs.iter().map(PathBuf::as_path)) {
+            if let Some(c) = cap.as_deref_mut() {
+                c.conflict = true;
+            }
+            return Err(e);
+        }
     }
     eprintln!("{}: {} unknowns", deck.title, built.circuit.unknowns());
     let mut written = 0;
@@ -167,9 +201,13 @@ fn run(args: &RunArgs) -> Result<(), String> {
         let waves = match &a {
             Analysis::Op => {
                 let op = analysis::operating_point(&mut built.circuit, &opts).map_err(|e| e.to_string())?;
-                println!("Operating point ({:?}, {} iterations)", op.method, op.iterations);
-                for (n, v) in op.names.iter().zip(&op.values) {
-                    println!("  {n:<24} {v:>16.9e}");
+                if let Some(c) = cap.as_deref_mut().filter(|c| c.json) {
+                    c.op(&op);
+                } else {
+                    println!("Operating point ({:?}, {} iterations)", op.method, op.iterations);
+                    for (n, v) in op.names.iter().zip(&op.values) {
+                        println!("  {n:<24} {v:>16.9e}");
+                    }
                 }
                 continue;
             }
@@ -199,6 +237,9 @@ fn run(args: &RunArgs) -> Result<(), String> {
                 let freqs = netlist::Built::ac_frequencies(&a).expect("ac");
                 let ac = analysis::ac_analysis(&mut built.circuit, &opts, &freqs).map_err(|e| e.to_string())?;
                 let io = |e: io::Error| e.to_string();
+                if let Some(c) = cap.as_deref_mut() {
+                    c.ac(&ac);
+                }
                 match &args.out {
                     Some(p) => {
                         let p = numbered(p, written);
@@ -206,6 +247,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
                         ac.write_csv(&mut f).and_then(|()| f.flush()).map_err(io)?;
                         eprintln!("wrote {}", p.display());
                     }
+                    None if json => {}
                     None => ac.write_csv(&mut io::stdout().lock()).map_err(io)?,
                 }
                 if args.vcd.is_some() {
@@ -237,6 +279,14 @@ fn run(args: &RunArgs) -> Result<(), String> {
             }
         };
         let io = |e: io::Error| e.to_string();
+        if let Some(c) = cap.as_deref_mut() {
+            let kind = if matches!(a, Analysis::Dc { .. }) {
+                "dc"
+            } else {
+                "transient"
+            };
+            c.waves(kind, &waves);
+        }
         match &args.out {
             Some(p) => {
                 let p = numbered(p, written);
@@ -244,6 +294,7 @@ fn run(args: &RunArgs) -> Result<(), String> {
                 waves.write_csv(&mut f).and_then(|()| f.flush()).map_err(io)?;
                 eprintln!("wrote {}", p.display());
             }
+            None if json => {}
             None => waves.write_csv(&mut io::stdout().lock()).map_err(io)?,
         }
         if let Some(p) = &args.vcd {
@@ -272,6 +323,72 @@ fn run(args: &RunArgs) -> Result<(), String> {
     Ok(())
 }
 
+/// Allow report options before the input file without changing the existing
+/// dispatch: a circuit file remains a circuit wherever these options appear.
+fn run_cmd(args: &[String]) -> ExitCode {
+    enum RunCommand {
+        Circuit(run_circuit::Args),
+        Spice(RunArgs),
+    }
+    let parsed = match args.first() {
+        Some(f) if run_circuit::is_circuit_file(Path::new(f)) => {
+            run_circuit::parse_args(PathBuf::from(f), &args[1..]).map(RunCommand::Circuit)
+        }
+        _ => parse_run(args).map(RunCommand::Spice),
+    };
+    let command = match parsed {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let (file, format, junit) = match &command {
+        RunCommand::Circuit(a) => (&a.file, a.format, a.junit.as_deref()),
+        RunCommand::Spice(a) => (&a.netlist, a.format, a.junit.as_deref()),
+    };
+    let mut cap = (format == report::Format::Json || junit.is_some()).then(|| report::RunReport::new(file, format));
+    let started = std::time::Instant::now();
+    let result = match &command {
+        RunCommand::Circuit(a) => run_circuit::run(a, cap.as_mut()),
+        RunCommand::Spice(a) => run(a, cap.as_mut()),
+    };
+    let elapsed = started.elapsed();
+
+    let mut failed = false;
+    if let Err(e) = result {
+        failed = true;
+        if let Some(c) = cap.as_mut() {
+            c.result.failed = true;
+            if c.result.errors.is_empty() {
+                let code = if c.stopped { "run.stopped" } else { "run.error" };
+                c.result.errors.push(report::Diagnostic::general(code, e.as_str()));
+            }
+            if c.conflict {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+        }
+        eprintln!("error: {e}");
+    }
+    if let Some(mut c) = cap {
+        c.result.elapsed = elapsed;
+        if let Some(path) = junit
+            && let Err(e) = report::write_junit(path, "run", std::slice::from_ref(&c.result), elapsed)
+        {
+            eprintln!("error: {e}");
+            failed = true;
+            c.result.failed = true;
+            c.result.errors.push(report::Diagnostic::general("run.junit", e));
+        }
+        if format == report::Format::Json {
+            print!("{}", c.render());
+        }
+    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+}
+
 fn validate_parts(dir: &Path, mode: slabvolt_parts::creator::Mode) -> Result<usize, String> {
     use slabvolt_parts::creator::Severity;
     let report = slabvolt_parts::creator::check_library(dir, mode)?;
@@ -295,22 +412,7 @@ fn main() -> ExitCode {
             println!("slabvolt {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Some("run") if args.get(1).is_some_and(|f| run_circuit::is_circuit_file(Path::new(f))) => {
-            match run_circuit::parse_args(PathBuf::from(&args[1]), &args[2..]).and_then(|a| run_circuit::run(&a)) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
-        Some("run") => match parse_run(&args[1..]).and_then(|a| run(&a)) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("error: {e}");
-                ExitCode::FAILURE
-            }
-        },
+        Some("run") => run_cmd(&args[1..]),
         Some("validate-parts") => {
             let mut rest: Vec<String> = args[1..].to_vec();
             let official = rest.iter().any(|a| a == "--official");
@@ -373,12 +475,18 @@ fn main() -> ExitCode {
         Some("bom") if matches!(args.get(1).map(String::as_str), Some("check" | "set" | "import")) => {
             availability::run_bom_subcmd(&args[1..])
         }
-        Some("bom") => match bom_cmd(&args[1..]) {
-            Ok(()) => ExitCode::SUCCESS,
+        Some("bom") => match parse_bom(&args[1..]) {
             Err(e) => {
                 eprintln!("error: {e}");
-                ExitCode::FAILURE
+                ExitCode::from(2)
             }
+            Ok(a) => match bom_cmd(&a) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            },
         },
         Some("parts") => availability::run_parts_cmd(&args[1..]),
         Some("fab") => match fab_cmd(&args[1..]) {
@@ -443,9 +551,20 @@ enum BomFormat {
     Csv,
     Xlsx,
     Html,
+    Json,
 }
 
-fn bom_cmd(args: &[String]) -> Result<(), String> {
+struct BomArgs {
+    source: String,
+    parts_dirs: Vec<PathBuf>,
+    out: Option<PathBuf>,
+    format: Option<BomFormat>,
+    xlsx_out: Option<PathBuf>,
+    html_out: Option<PathBuf>,
+    checklist: Option<PathBuf>,
+}
+
+fn parse_bom(args: &[String]) -> Result<BomArgs, String> {
     let mut source = None;
     let mut parts_dirs: Vec<PathBuf> = Vec::new();
     let mut out: Option<PathBuf> = None;
@@ -459,12 +578,13 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
             "--parts" => parts_dirs.push(it.next().ok_or("--parts needs a directory")?.into()),
             "--out" | "-o" => out = Some(it.next().ok_or("--out needs a file name")?.into()),
             "--format" => {
-                let raw = it.next().ok_or("--format needs csv, xlsx, or html")?;
+                let raw = it.next().ok_or("--format needs csv, xlsx, html, or json")?;
                 format = Some(match raw.as_str() {
                     "csv" => BomFormat::Csv,
                     "xlsx" => BomFormat::Xlsx,
                     "html" => BomFormat::Html,
-                    _ => return Err(format!("unknown --format '{raw}' (expected csv, xlsx, or html)")),
+                    "json" => BomFormat::Json,
+                    _ => return Err(format!("unknown --format '{raw}' (expected csv, xlsx, html, or json)")),
                 });
             }
             "--xlsx" => xlsx_out = Some(it.next().ok_or("--xlsx needs a file name")?.into()),
@@ -479,9 +599,34 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
         parts_dirs.push(PathBuf::from("parts"));
     }
     let source = source.ok_or("bom needs a circuit file or demo name (for example dimmer)")?;
-    let path = bom_source(&source)?;
+    if format == Some(BomFormat::Xlsx) && out.is_none() {
+        return Err("--format xlsx writes binary data and requires --out FILE".to_owned());
+    }
+    Ok(BomArgs {
+        source,
+        parts_dirs,
+        out,
+        format,
+        xlsx_out,
+        html_out,
+        checklist,
+    })
+}
+
+fn bom_cmd(a: &BomArgs) -> Result<(), String> {
+    let BomArgs {
+        source,
+        parts_dirs,
+        out,
+        format,
+        xlsx_out,
+        html_out,
+        checklist,
+    } = a;
+    let format = *format;
+    let path = bom_source(source)?;
     let (_, file) = slabvolt_circuit::fs::read_circuit(&path).map_err(|e| e.to_string())?;
-    let lib = slabvolt_circuit::fs::load_parts_dirs(&parts_dirs)
+    let lib = slabvolt_circuit::fs::load_parts_dirs(parts_dirs)
         .map_err(|e| format!("parts library: {e} (use --parts DIR)"))?;
     let (bom, errors) = slabvolt_circuit::bom::bom_lenient(&file, &lib);
     if !errors.is_empty() {
@@ -507,11 +652,15 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
     let emit_primary = out.is_some() || format.is_some() || (xlsx_out.is_none() && html_out.is_none());
     if emit_primary {
         match format.unwrap_or(BomFormat::Csv) {
-            BomFormat::Csv => {
-                let csv = bom.to_csv();
-                match &out {
+            primary @ (BomFormat::Csv | BomFormat::Json) => {
+                let text = if primary == BomFormat::Json {
+                    bom.to_json()
+                } else {
+                    bom.to_csv()
+                };
+                match out {
                     Some(p) => {
-                        std::fs::write(p, &csv).map_err(|e| format!("{}: {e}", p.display()))?;
+                        std::fs::write(p, &text).map_err(|e| format!("{}: {e}", p.display()))?;
                         eprintln!(
                             "wrote {} ({} lines, total {})",
                             p.display(),
@@ -519,11 +668,11 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
                             slabvolt_bom::Bom::format_zar(bom.total_zar_cents())
                         );
                     }
-                    None => print!("{csv}"),
+                    None => print!("{text}"),
                 }
             }
             BomFormat::Xlsx => {
-                let Some(p) = &out else {
+                let Some(p) = out else {
                     return Err("--format xlsx writes binary data and requires --out FILE".to_owned());
                 };
                 let bytes = bom.to_xlsx();
@@ -537,7 +686,7 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
             }
             BomFormat::Html => {
                 let html = bom.to_html_with_schematic(html_schematic.as_ref());
-                match &out {
+                match out {
                     Some(p) => {
                         std::fs::write(p, &html).map_err(|e| format!("{}: {e}", p.display()))?;
                         eprintln!("wrote interactive HTML BOM {}", p.display());
@@ -550,17 +699,17 @@ fn bom_cmd(args: &[String]) -> Result<(), String> {
 
     if let Some(p) = xlsx_out {
         let bytes = bom.to_xlsx();
-        std::fs::write(&p, bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+        std::fs::write(p, bytes).map_err(|e| format!("{}: {e}", p.display()))?;
         eprintln!("wrote XLSX BOM {}", p.display());
     }
     if let Some(p) = html_out {
         let html = bom.to_html_with_schematic(html_schematic.as_ref());
-        std::fs::write(&p, html).map_err(|e| format!("{}: {e}", p.display()))?;
+        std::fs::write(p, html).map_err(|e| format!("{}: {e}", p.display()))?;
         eprintln!("wrote interactive HTML BOM {}", p.display());
     }
     if let Some(p) = checklist {
         let md = bom.checklist();
-        std::fs::write(&p, md).map_err(|e| format!("{}: {e}", p.display()))?;
+        std::fs::write(p, md).map_err(|e| format!("{}: {e}", p.display()))?;
         eprintln!("wrote checklist {}", p.display());
     }
     Ok(())
