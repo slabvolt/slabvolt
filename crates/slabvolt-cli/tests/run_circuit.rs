@@ -69,7 +69,7 @@ fn rom_demo_runs_or_says_the_rom_is_missing() {
     let o = run(&["circuits/demos/fade.circuit.toml", "--until", "1ms", "--uart"]);
     if !o.status.success() && stderr(&o).contains("not bundled") {
         assert!(
-            std::env::var_os("OF_REQUIRE_ESP_ROM").is_none(),
+            slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_none(),
             "OF_REQUIRE_ESP_ROM is set: {}",
             stderr(&o)
         );
@@ -153,7 +153,7 @@ fn log_writes_the_probes_as_csv_and_vcd_equal_to_the_solver_trace() {
 fn log_needs_a_csv_or_vcd_file() {
     let o = run(&["circuits/demos/blink.circuit.toml", "--log", "out.txt"]);
     assert!(!o.status.success());
-    assert!(stderr(&o).contains(".csv, .vcd or .raw"), "{}", stderr(&o));
+    assert!(stderr(&o).contains(".csv, .vcd, .fst or .raw"), "{}", stderr(&o));
 }
 
 /// A Fluke 87V on a 10 kOhm/10 kOhm divider at 3.3 V (0.1 Ohm PSU) loads it with 10 MOhm (E5f).

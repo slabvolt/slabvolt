@@ -12,7 +12,7 @@
 
 Slabvolt™ is an open-source circuit simulator for the ESP32, written in Rust. It runs the firmware you would flash to a real board, unmodified, against an analog circuit solved the way SPICE solves it, and it keeps a bill of materials for the circuit as you build it.
 
-It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today; the rest of the ESP32 family, the web app and most of the editing tools are still ahead. See [what works today](#what-works-today) for the honest list.
+It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today, and the desktop app has a schematic editor. Classic ESP32 support through QEMU is in two library crates. ESP32-S3 and the web app are planned. See [what works today](#what-works-today) for the honest list.
 
 ## Why Slabvolt
 
@@ -63,15 +63,17 @@ A file that cannot be opened shows an error in the status strip and the log cons
 | `slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--raw FILE.raw] [--log FILE.csv\|FILE.vcd\|FILE.raw] [--uart]` | Run a circuit file with its firmware, log its probes and instruments as CSV, VCD or SPICE raw, and optionally print the UART output. |
 | `slabvolt circuit check [--json] <FILE\|DIR>...` | Validate structure, parts, firmware hashes and probe signals, and run the electrical-rule checks (ERC). |
 | `slabvolt circuit fmt [--check] [--update-hashes] <FILE\|DIR>...` | Write the canonical file form, or check that files already match it. |
-| `slabvolt bom <FILE.circuit.toml\|demo> [--out FILE.csv] [--checklist FILE.md]` | Build the BOM and an optional build checklist. |
+| `slabvolt bom <FILE.circuit.toml\|demo> [--out FILE] [--format csv\|xlsx\|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]` | Build the BOM as CSV, XLSX or a self-contained offline HTML file, plus an optional build checklist. |
 | `slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>` | Compare two circuit files: added, removed or changed parts, values, wires and nets. |
 | `slabvolt validate-parts <parts-dir> [--run] [--official\|--personal]` | Check every part pack: format, capabilities, symbol, licence, pin kinds and BOM data; `--run` also simulates the packs' `[[test]]` benches. |
-| `slabvolt fab <FILE.circuit.toml\|demo> [--out DIR] [--footprints DIR]` | Write a KiCad netlist and an assembly BOM in the JLCPCB column layout, plus a report of missing footprints and variants. |
+| `slabvolt fab <FILE.circuit.toml\|demo> [--out DIR] [--footprints DIR]` | Write a KiCad schematic (`.kicad_sch`), a KiCad netlist, an XLSX BOM and an assembly CSV BOM in the JLCPCB column layout, plus a report of missing footprints and variants. |
 | `slabvolt pack <PROJECT_DIR\|FILE.circuit.toml> [--out FILE.slabvolt]` | Pack a project folder or circuit file, with its parts and firmware, into a `.slabvolt` archive. |
 | `slabvolt unpack [--list] [--force] <ARCHIVE\|DIR> [DEST_DIR]` | List or unpack a `.slabvolt` or `.zip` project pack. |
 | `slabvolt part <new\|check\|fmt\|import-spice\|export-spice> ...` | Create, check, format and convert `part.toml` packs (part creator). |
 
 `--parts DIR` can be repeated on the `run`, `bom` and `circuit` commands to add part directories.
+
+For JSON, JUnit XML and a GitHub Actions recipe, see [Machine-readable output and CI](docs/src/guide/cli-ci.md).
 
 Desktop preferences live in `config.toml` in the platform config directory (`%APPDATA%\Slabvolt` on Windows, `~/Library/Application Support/Slabvolt` on macOS, `~/.config/slabvolt` on Linux). On the first run after the rename, the app copies an existing Ohmforge folder there, so earlier settings carry over.
 
@@ -86,13 +88,14 @@ Desktop preferences live in `config.toml` in the platform config directory (`%AP
 | Circuit files | Working | `*.circuit.toml` with line and column errors, canonical save, firmware hashes ([RFC 0003](rfcs/0003-circuit-file.md)) |
 | Instruments | Partly | Voltmeter with resistance mode, ammeter, scope, logic analyser with UART decode, UART console, bench supply face; ohms mode, mid-run meter re-elaboration and 10 ns digital capture landed in #185, which closed #49; only soft-front-panel hosting remains |
 | Desktop app | Partly | Nine bundled demos, opening any circuit file (**Open circuit...**), log console with time travel, current-flow view, classic and optional themes; the schematic editor is in the app (New, Save, Save As, parts palette, wiring, Inspector, live simulation and the Checks panel), with the starter analog and logic parts (Editor E6, #223) and onboarding (Editor E7, #228): a welcome panel, an **Examples** menu and five starter examples in `circuits/examples/`. The scope panel exports its traces as SPICE raw, and **Diff...** compares two circuit files or earlier versions from file history |
-| BOM | Working | From any circuit file, CSV with MPN, supplier link and ZAR cost, plus a build checklist (CLI and desktop) |
+| BOM | Working | From any circuit file, CSV with MPN, supplier link and ZAR cost, plus a build checklist (CLI and desktop); the CLI also writes XLSX and offline interactive HTML BOMs (#139) |
 | Parts library | Working | 62 self-contained component packs under `parts/`, checked by `validate-parts` (with `--run` for pack `[[test]]` benches); more parts welcome |
 | Buses | Partly | I2C master and slave, SPI, UART1, and I2C, SPI and UART logic-analyser decoders with VCD and sigrok `.sr` export landed in #186 and #187; #187 leaves some limits (GPSPI2 pins on IO MUX function 2, a fixed 1 MHz pin-level SPI clock, SD card and ST7735 slaves fixed at mode 0); RMT, DAC and CAN are still planned |
-| Classic ESP32 and S3, Xtensa | Planned | Through a separate QEMU process first (never linked), then an own Xtensa core (P4) |
+| Classic ESP32 and S3, Xtensa | Partly | `slabvolt-cpu-qemu-ipc` and `slabvolt-soc-esp32` co-simulate the classic ESP32 with the analog solver through a separate QEMU process, never linked (#131, [design note](docs/design/qemu-sidecar.md)). Automated tests use a loopback sidecar; the desktop app and CLI do not use these crates yet. The roadmap plans an own Xtensa core for P4 and ESP32-S3 for P6 |
 | Web app (WASM) | Planned | `slabvolt-web` is a stub today (P4) |
 | Editor integration, GDB | Planned | Control API, virtual serial port and GDB stub (P3b), VS Code and Arduino IDE (P4) |
-| KiCad export, breadboard view | Planned | P3b |
+| KiCad export | Working | `slabvolt fab` writes a KiCad 8/9 schematic and netlist (#139) |
+| Breadboard view | Planned | P3b |
 | MicroPython, Wi-Fi radio | Planned | P4 |
 
 The detailed checklist is [`docs/ROADMAP.md`](docs/ROADMAP.md); the original design is [`docs/DESIGN_AND_PLAN.md`](docs/DESIGN_AND_PLAN.md).
@@ -129,7 +132,7 @@ The [interactive diagram](docs/architecture.html) shows the same flow with every
 
 ## Crate map
 
-All crates live in `crates/`. The interop crates are permissively licensed; everything else is AGPL-3.0-or-later.
+All 26 crates live in `crates/`. The interop crates are permissively licensed; everything else is AGPL-3.0-or-later.
 
 | Crate | Purpose | State |
 | --- | --- | --- |
@@ -137,8 +140,8 @@ All crates live in `crates/`. The interop crates are permissively licensed; ever
 | `slabvolt-analog` | MNA solver, Newton-Raphson, sparse LU, adaptive timestep, device models | Working |
 | `slabvolt-netlist` (MIT OR Apache-2.0) | Circuit graph, nets, SPICE netlist reader | Working |
 | `slabvolt-parts` (MIT OR Apache-2.0) | `part.toml` schema, loader and component packs | Working |
-| `slabvolt-bom` (MIT OR Apache-2.0) | BOM aggregation, ZAR costing, CSV and checklist | Working |
-| `slabvolt-kicad` (MIT OR Apache-2.0) | KiCad netlist for fabrication handoff (`slabvolt fab`); schematic export still to do | Partly |
+| `slabvolt-bom` (MIT OR Apache-2.0) | BOM aggregation, ZAR costing, CSV, XLSX, offline HTML and checklist | Working |
+| `slabvolt-kicad` (MIT OR Apache-2.0) | KiCad schematic (`.kicad_sch`) and netlist for fabrication handoff (`slabvolt fab`) | Working |
 | `slabvolt-circuit-format` (MIT OR Apache-2.0) | The circuit file format: data model, parse, validate, canonical save | Working |
 | `slabvolt-component-api` | The `Component` trait that every part model implements | Working |
 | `slabvolt-components` | Built-in part models, the parts-to-solver bridge, I2C bus models | Working |
@@ -153,8 +156,9 @@ All crates live in `crates/`. The interop crates are permissively licensed; ever
 | `slabvolt-cli` | The `slabvolt` command | Working |
 | `slabvolt-part-creator` | Standalone desktop window for authoring `part.toml` packs (part creator C2) | Working |
 | `slabvolt-digital` | Event-driven 4-state logic kernel | Stub |
-| `slabvolt-cpu-xtensa`, `slabvolt-soc-esp32` | Own Xtensa core and classic ESP32 SoC | Stub |
-| `slabvolt-cpu-qemu-ipc` | Client for a separate QEMU process (QEMU is never linked) | Stub |
+| `slabvolt-cpu-qemu-ipc` | Client for a separate QEMU process (QEMU is never linked) | Working |
+| `slabvolt-soc-esp32` | Classic ESP32 SoC adapter for the QEMU sidecar | Working |
+| `slabvolt-cpu-xtensa` | Own Xtensa core (P4) | Stub |
 | `slabvolt-plugin-wasm` | Sandboxed WASM component host | Stub |
 | `slabvolt-gdb` | GDB remote protocol | Stub |
 | `slabvolt-web` | WASM entry point | Stub |
@@ -167,6 +171,7 @@ Other folders: `parts/` (the parts library, [`parts/README.md`](parts/README.md)
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo run -q -p slabvolt-cli -- validate-parts parts --official --run
 cargo deny check
 python3 scripts/check-permissive-crates.py
 cargo clippy -p slabvolt-ui -p slabvolt-app --features slabvolt-ui/gui,slabvolt-app/gui --all-targets -- -D warnings
@@ -177,7 +182,7 @@ cargo test -p slabvolt-ui --features gui
 
 ## What is planned
 
-P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the app by placing analog and logic parts, wiring them, setting values, saving and loading, running the simulation, and seeing readings, errors that name the component, and the BOM. P3b (0.3) takes the breadth work deferred from P3: a classic ESP32 through a QEMU sidecar, more buses, editor integration, a breadboard view and breadboard editor, placing firmware parts, shareable example projects, KiCad export and a part creator. P4 (0.4) brings an own Xtensa core, the web app, Wi-Fi and MicroPython. P5 and P6 add Monte Carlo and thermal realism, then a stable plugin API and 1.0.
+P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the app by placing analog and logic parts, wiring them, setting values, saving and loading, running the simulation, and seeing readings, errors that name the component, and the BOM. P3b (0.3) takes the breadth work deferred from P3: a classic ESP32 through a QEMU sidecar, more buses, editor integration, a breadboard view and breadboard editor, placing firmware parts, shareable example projects, KiCad export and a part creator. P4 (0.4) brings an own Xtensa core, the web app, Wi-Fi and MicroPython. P5 (0.5) adds Monte Carlo and thermal realism; P6 (1.0) adds a stable plugin API.
 
 | Phase | Status | What it covers | Release |
 | --- | --- | --- | --- |
@@ -186,9 +191,9 @@ P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the 
 | P1 Analog core | Done | DC, AC and transient within 1 % of ngspice | n/a |
 | P2 ESP32-C3 MVP | Closing out | Boot, GPIO, ADC, PWM, UART, live demos, BOM; Arduino and ESP-IDF demos (#60) remain | 0.1 |
 | P3 Editor | Editor epic done | Schematic editor (place, wire, set values, save and load, run, readings, checks, BOM), engine E4 to E6, compatibility checks, examples | 0.2 |
-| P3b Breadth | Planned | I2C and SPI (landed in #186 and #187), classic ESP32, breadboard view and editor, firmware-part placement, examples and sharing, part creator (C1 and C2 landed in #196), KiCad export (fabrication netlist landed in #232) | 0.3 |
+| P3b Breadth | Under way | I2C and SPI (landed in #186 and #187), classic ESP32 QEMU sidecar (landed in #240), breadboard view and editor, firmware-part placement, examples and sharing, part creator (C1 and C2 landed in #196), KiCad and XLSX/HTML BOM export (landed in #232 and #235) | 0.3 |
 | P4 Own Xtensa core and web | Planned | Own Xtensa core, web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
-| P5 Realism | Planned | Monte Carlo, thermal model, fault injection, IBIS, switch-mode converters | 0.4 |
+| P5 Realism | Planned | Monte Carlo, thermal model, fault injection, IBIS, switch-mode converters | 0.5 |
 | P6 1.0 | Planned | Stable API, ESP32-S3 and ESP32-C6, standalone part creator | 1.0 |
 
 Each planned feature has a design note in [`docs/design/`](docs/design/): [editor integration](docs/design/editor-integration.md), [Arduino and ESP-IDF demos](docs/design/arduino-idf-mvp-demos.md), [buses](docs/design/buses.md), [parts availability](docs/design/parts-availability.md), [wires and interconnects](docs/design/interconnects.md), [component stress states](docs/design/component-stress-states.md), [schematic themes](docs/design/schematic-themes.md), [signal flow](docs/design/signal-flow-visualisation.md), [examples and sharing](docs/design/examples-and-sharing.md), [compatibility checks](docs/design/compatibility-checks.md), [breadboard](docs/design/breadboard.md), [KiCad export](docs/design/kicad-export.md), [part creator](docs/design/part-creator.md), [scenario sweeps and AI link](docs/design/ai-and-scenario-sweeps.md), [MicroPython](docs/design/micropython.md), [wireless](docs/design/wireless.md) and [ecosystem integrations](docs/design/ecosystem-integrations.md). The list of parts we plan to support is [`docs/COMPONENTS.md`](docs/COMPONENTS.md). Older plans and superseded designs are kept in [`docs/archive/`](docs/archive/README.md).

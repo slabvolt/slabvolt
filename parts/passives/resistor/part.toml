@@ -40,6 +40,48 @@ offers = [
   { supplier = "lcsc", sku = "C22805", url = "https://www.lcsc.com/product-detail/C22805.html", price_zar_cents = 12 },
 ]
 
+[[variant]]
+label = "0603, 220 ohm, 1 %, 100 mW, thick film"
+mpn = "RC0603FR-07220RL"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 220.0 }
+
+[[variant]]
+label = "0603, 1 kohm, 1 %, 100 mW, thick film"
+mpn = "RC0603FR-071KL"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 1000.0 }
+
+[[variant]]
+label = "0603, 2 kohm, 1 %, 100 mW, thick film"
+mpn = "RC0603FR-072KL"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 2000.0 }
+
+[[variant]]
+label = "0603, 6.8 kohm, 1 %, 100 mW, thick film"
+mpn = "RC0603FR-076K8L"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 6800.0 }
+
+[[variant]]
+label = "0603, 33 kohm, 1 %, 100 mW, thick film"
+mpn = "RC0603FR-0733KL"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 33000.0 }
+
+[[variant]]
+label = "0603, 100 kohm, 1 %, 100 mW, thick film"
+mpn = "RC0603FR-07100KL"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 100000.0 }
+
 # No ZAR snapshot yet: the BOM lists it unpriced.
 [[variant]]
 label = "0603, 10 kohm, 1 %, 100 mW, thick film"
@@ -50,6 +92,14 @@ params = { resistance = 10000.0 }
 offers = [
   { supplier = "lcsc", sku = "C98220", url = "https://www.lcsc.com/product-detail/C98220.html" },
 ]
+
+[[variant]]
+label = "4.7 kΩ 0603 1%, 100 mW"
+mpn = "RC0603FR-074K7L"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 4700.0 }
+
 
 [license]
 data = "CC-BY-SA-4.0"

@@ -115,7 +115,10 @@ pub fn show_palette(ui: &mut Ui, editor: &mut EditorState) {
             ui.weak("Click canvas · R rotate · Esc cancel");
         }
         _ => {
-            ui.weak("Click a part to place · R rotate · Del delete · Ctrl+D duplicate");
+            ui.weak(format!(
+                "Click a part to place · R rotate · Del delete · {} duplicate",
+                crate::theme::shortcut_label("D")
+            ));
         }
     }
 }
@@ -914,10 +917,10 @@ pub(crate) fn show_editor_canvas(
             }
             if let Some(err) = last_error.as_deref() {
                 ui.separator();
-                ui.colored_label(Color32::from_rgb(220, 80, 60), err);
+                ui.colored_label(crate::theme::EDITOR_ERROR, err);
             } else if let Some(v) = route_violations.first() {
                 ui.separator();
-                ui.colored_label(Color32::from_rgb(220, 150, 50), format!("Routing check: {v}"));
+                ui.colored_label(crate::theme::EDITOR_WARNING, format!("Routing check: {v}"));
             }
         });
     });
@@ -1846,7 +1849,7 @@ pub fn show_onboarding(
     }
 
     let pal = crate::theme::current(ctx);
-    let accent = Color32::from_rgb(0xff, 0x5a, 0x14);
+    let accent = crate::theme::BRAND_ORANGE;
     let mut action = OnboardingAction::None;
     let mut window_open = state.open;
 
@@ -1878,7 +1881,7 @@ pub fn show_onboarding(
                     RichText::new(pal.caps("New blank circuit"))
                         .monospace()
                         .strong()
-                        .color(Color32::WHITE),
+                        .color(crate::theme::ON_BRAND_INK),
                 )
                 .fill(accent)
                 .corner_radius(egui::CornerRadius::same(2));

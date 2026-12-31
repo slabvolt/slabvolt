@@ -39,6 +39,7 @@ rfd = { workspace = true, optional = true }
 # Trace parity tests (E4b) build the demos through the engine registry.
 slabvolt-component-api.workspace = true
 slabvolt-engine.workspace = true
+fst-reader = "0.17"
 
 [features]
 gui = [

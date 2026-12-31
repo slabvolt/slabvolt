@@ -38,6 +38,8 @@ use slabvolt_instruments::profile::{AmpInput, Profile, lookup};
 use slabvolt_instruments::{LogicInput, Probeable, Reading, Signal, UartDecoder, UartEvent};
 use slabvolt_soc_esp32c3::Esp32c3Engine;
 
+use crate::report::{Diagnostic, Format, Json, RunReport};
+
 /// The pinned ESP32-C3 ROM release (`scripts/fetch-esp-rom-elfs.sh`).
 const C3_ROM: RomSource = RomSource {
     release: slabvolt_soc_esp32c3::rom::ROM_ELFS_RELEASE,
@@ -55,6 +57,7 @@ pub struct Args {
     pub step: f64,
     pub out: Option<PathBuf>,
     pub vcd: Option<PathBuf>,
+    pub fst: Option<PathBuf>,
     pub raw: Option<PathBuf>,
     pub log: Option<PathBuf>,
     pub uart: bool,
@@ -62,6 +65,8 @@ pub struct Args {
     pub ohms: bool,
     /// `--parts` folders, merged (default `parts`).
     pub parts: Vec<PathBuf>,
+    pub format: Format,
+    pub junit: Option<PathBuf>,
 }
 
 /// True for `*.circuit.toml` paths.
@@ -95,13 +100,16 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
         step: 10e-6,
         out: None,
         vcd: None,
+        fst: None,
         raw: None,
         log: None,
         uart: false,
         ohms: false,
         parts: Vec::new(),
+        format: Format::Text,
+        junit: None,
     };
-    let mut it = rest.iter();
+    let mut it = rest.iter().peekable();
     while let Some(arg) = it.next() {
         let mut value = |what: &str| it.next().cloned().ok_or(format!("{arg} needs {what}"));
         match arg.as_str() {
@@ -109,13 +117,22 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
             "--step" => a.step = parse_time(&value("a time")?)?,
             "--out" | "-o" => a.out = Some(value("a file name")?.into()),
             "--vcd" => a.vcd = Some(value("a file name")?.into()),
+            "--fst" => {
+                let path = match it.peek() {
+                    Some(next) if !next.starts_with('-') => PathBuf::from(it.next().expect("peeked")),
+                    _ => default_fst_path(&a.file),
+                };
+                a.fst = Some(path);
+            }
             "--raw" => a.raw = Some(value("a file name")?.into()),
             "--log" => {
-                let path = PathBuf::from(value("a .csv, .vcd or .raw file name")?);
+                let path = PathBuf::from(value("a .csv, .vcd, .fst or .raw file name")?);
                 log_format(&path)?;
                 a.log = Some(path);
             }
             "--parts" => a.parts.push(value("a directory")?.into()),
+            "--format" => a.format = Format::parse(it.next())?,
+            "--junit" => a.junit = Some(crate::report::junit_path(it.next())?),
             "--uart" => a.uart = true,
             "--ohms" => a.ohms = true,
             s if s.starts_with('-') => return Err(format!("unknown option '{s}'")),
@@ -128,6 +145,12 @@ pub fn parse_args(file: PathBuf, rest: &[String]) -> Result<Args, String> {
     if a.parts.is_empty() {
         a.parts.push(PathBuf::from("parts"));
     }
+    let others = std::iter::once(a.file.as_path()).chain(
+        [&a.out, &a.vcd, &a.fst, &a.raw, &a.log]
+            .into_iter()
+            .filter_map(|p| p.as_deref()),
+    );
+    crate::report::guard_junit(a.junit.as_deref(), others)?;
     Ok(a)
 }
 
@@ -159,11 +182,24 @@ fn signals(file: &slabvolt_circuit::CircuitFile) -> Vec<String> {
     out
 }
 
+fn default_fst_path(circuit_file: &Path) -> PathBuf {
+    let name = circuit_file
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    if let Some(stem) = name.strip_suffix(slabvolt_circuit::fs::SUFFIX) {
+        circuit_file.with_file_name(format!("{stem}.fst"))
+    } else {
+        circuit_file.with_extension("fst")
+    }
+}
+
 /// How `--log` writes a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LogFormat {
     Csv,
     Vcd,
+    Fst,
     Raw,
 }
 
@@ -175,9 +211,10 @@ fn log_format(path: &Path) -> Result<LogFormat, String> {
     {
         Some("csv") => Ok(LogFormat::Csv),
         Some("vcd") => Ok(LogFormat::Vcd),
+        Some("fst") => Ok(LogFormat::Fst),
         Some("raw") => Ok(LogFormat::Raw),
         _ => Err(format!(
-            "--log '{}' needs a .csv, .vcd or .raw file name",
+            "--log '{}' needs a .csv, .vcd, .fst or .raw file name",
             path.display()
         )),
     }
@@ -264,12 +301,15 @@ fn resistor_current(b: &mut Built, signal: &str) -> Option<f64> {
     Some((v(&n1)? - v(&n2)?) / r)
 }
 
-fn run_to(b: &mut Built, t: f64) -> Result<(), String> {
+fn run_to(b: &mut Built, t: f64, cap: &mut Option<&mut RunReport>) -> Result<(), String> {
     let target = SimTime::from_secs_f64(t);
     while b.session.now() < target {
         match b.session.run_until(target).map_err(|e| e.to_string())? {
             Stop::Reached(_) | Stop::Breakpoint(_) | Stop::Host(_) => {}
             Stop::Requested(id) => {
+                if let Some(c) = cap.as_deref_mut() {
+                    c.stopped = true;
+                }
                 return Err(format!(
                     "engine {id:?} stopped the run at {:.6} ms",
                     b.session.now().as_secs_f64() * 1e3
@@ -290,19 +330,41 @@ fn write(path: &Path, f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> Resul
     Ok(())
 }
 
+/// Warn on standard error and keep the warning for machine-readable reports.
+fn warn(cap: &mut Option<&mut RunReport>, message: String) {
+    match cap.as_deref_mut() {
+        Some(c) => c.warn(message),
+        None => eprintln!("warning: {message}"),
+    }
+}
+
+fn record_circuit_error(cap: &mut Option<&mut RunReport>, e: &slabvolt_circuit::CircuitError, code: &'static str) {
+    if let Some(c) = cap.as_deref_mut() {
+        let mut d = Diagnostic::circuit(e);
+        d.code = code;
+        c.result.errors.push(d);
+    }
+}
+
 /// Run one circuit file.
-pub fn run(a: &Args) -> Result<(), String> {
-    let (src, file) = read_circuit(&a.file).map_err(|e| e.to_string())?;
+pub fn run(a: &Args, mut cap: Option<&mut RunReport>) -> Result<(), String> {
+    let (src, file) = read_circuit(&a.file).map_err(|e| {
+        record_circuit_error(&mut cap, &e, "circuit.schema");
+        e.to_string()
+    })?;
     let parts = load_parts_dirs(&a.parts).map_err(|e| format!("parts library: {e} (use --parts DIR)"))?;
     let reg = registry(&a.parts, &file)?;
     let res = FsResolver::for_file(&a.file).with_rom("espressif.esp32-c3", C3_ROM);
     if a.ohms {
-        run_ohms(&src, &file, &parts, &reg, &res)?;
-        if a.out.is_none() && a.vcd.is_none() && a.raw.is_none() && a.log.is_none() && !a.uart {
+        run_ohms(&src, &file, &parts, &reg, &res, &mut cap)?;
+        if a.out.is_none() && a.vcd.is_none() && a.fst.is_none() && a.raw.is_none() && a.log.is_none() && !a.uart {
             return Ok(());
         }
     }
-    let mut b = build(&src, &file, &parts, &reg, &res).map_err(|e| e.with_path(&a.file).to_string())?;
+    let mut b = build(&src, &file, &parts, &reg, &res).map_err(|e| {
+        record_circuit_error(&mut cap, &e, "run.build");
+        e.with_path(&a.file).to_string()
+    })?;
 
     let names = signals(&b.file);
     let log = match &a.log {
@@ -328,14 +390,14 @@ pub fn run(a: &Args) -> Result<(), String> {
         let t = (k as f64 * a.step).min(a.until);
         if k > 0 {
             if uarts.is_empty() {
-                run_to(&mut b, t)?;
+                run_to(&mut b, t, &mut cap)?;
             } else {
                 // Step at an eighth of the fastest bit time so every bit
                 // centre is seen, as the console's receiver samples it.
                 let mut tt = b.session.now().as_secs_f64();
                 while tt < t {
                     tt = (tt + uart_dt).min(t);
-                    run_to(&mut b, tt)?;
+                    run_to(&mut b, tt, &mut cap)?;
                     let now = b.session.now().as_secs_f64();
                     for u in &mut uarts {
                         u.sample(&mut b.session, now)?;
@@ -358,7 +420,7 @@ pub fn run(a: &Args) -> Result<(), String> {
                 .or_else(|| b.session.value(n))
                 .or_else(|| resistor_current(&mut b, n));
             if v.is_none() && !missing[i] {
-                eprintln!("warning: no signal '{n}' in {}", a.file.display());
+                warn(&mut cap, format!("no signal '{n}' in {}", a.file.display()));
                 missing[i] = true;
             }
             columns[i].push(v.unwrap_or(f64::NAN));
@@ -374,7 +436,7 @@ pub fn run(a: &Args) -> Result<(), String> {
             if let Err(e) = &v
                 && !log_missing[i]
             {
-                eprintln!("warning: '{name}': {e}");
+                warn(&mut cap, format!("'{name}': {e}"));
                 log_missing[i] = true;
             }
             log_columns[i].push(v.unwrap_or(f64::NAN));
@@ -387,13 +449,20 @@ pub fn run(a: &Args) -> Result<(), String> {
         b.session.now().as_secs_f64()
     );
     let waves = Waveforms::from_columns("time", x, names, columns);
+    let json = a.format == Format::Json;
+    if let Some(c) = cap.as_deref_mut() {
+        c.waves("transient", &waves);
+    }
     match &a.out {
         Some(p) => write(p, |w| waves.write_csv(w))?,
-        None if !a.uart && !a.ohms => waves.write_csv(&mut io::stdout().lock()).map_err(|e| e.to_string())?,
+        None if !a.uart && !a.ohms && !json => waves.write_csv(&mut io::stdout().lock()).map_err(|e| e.to_string())?,
         None => {}
     }
     if let Some(p) = &a.vcd {
         write(p, |w| waves.write_vcd(w))?;
+    }
+    if let Some(p) = &a.fst {
+        write(p, |w| waves.write_fst(w))?;
     }
     if let Some(p) = &a.raw {
         write(p, |w| waves.write_spice_raw(w, &b.file.circuit.name))?;
@@ -401,9 +470,13 @@ pub fn run(a: &Args) -> Result<(), String> {
     if let Some((path, format, l)) = log {
         let names = l.into_iter().map(|(n, _)| n).collect();
         let logged = Waveforms::from_columns("time", waves.x.clone(), names, log_columns);
+        if let Some(c) = cap.as_deref_mut() {
+            c.waves("log", &logged);
+        }
         match format {
             LogFormat::Csv => write(&path, |w| logged.write_csv(w))?,
             LogFormat::Vcd => write(&path, |w| logged.write_vcd_wires(w, &wires))?,
+            LogFormat::Fst => write(&path, |w| logged.write_fst_wires(w, &wires))?,
             LogFormat::Raw => write(&path, |w| logged.write_spice_raw(w, &b.file.circuit.name))?,
         }
     }
@@ -414,12 +487,22 @@ pub fn run(a: &Args) -> Result<(), String> {
             .filter(|e| matches!(e, UartEvent::FramingError(_)))
             .count();
         if framing > 0 {
-            eprintln!(
-                "warning: {}: {framing} framing error(s) at {} baud",
-                u.reference, u.baud
+            warn(
+                &mut cap,
+                format!("{}: {framing} framing error(s) at {} baud", u.reference, u.baud),
             );
         }
         let text = UartDecoder::text(&u.events);
+        if let Some(c) = cap.as_deref_mut().filter(|c| c.json) {
+            c.readings.push(Json::obj(vec![
+                ("analysis", "uart".into()),
+                ("instrument", u.reference.as_str().into()),
+                ("signal", u.signal.as_str().into()),
+                ("baud", Json::num(u.baud)),
+                ("text", text.into()),
+            ]));
+            continue;
+        }
         let mut out = io::stdout().lock();
         writeln!(out, "{} ({} at {} baud, 8N1):", u.reference, u.signal, u.baud).map_err(|e| e.to_string())?;
         write!(out, "{text}").map_err(|e| e.to_string())?;
@@ -438,6 +521,16 @@ pub fn run(a: &Args) -> Result<(), String> {
         for r in mcus {
             if let Some(cpu) = b.session.engine_as::<Esp32c3Engine>(&r) {
                 let text = cpu.soc.uart_text();
+                if let Some(c) = cap.as_deref_mut().filter(|c| c.json) {
+                    c.readings.push(Json::obj(vec![
+                        ("analysis", "uart".into()),
+                        ("instrument", r.into()),
+                        ("signal", "UART0".into()),
+                        ("baud", Json::Null),
+                        ("text", text.into()),
+                    ]));
+                    continue;
+                }
                 let mut out = io::stdout().lock();
                 write!(out, "{text}").map_err(|e| e.to_string())?;
                 if !text.is_empty() && !text.ends_with('\n') {
@@ -512,6 +605,7 @@ fn run_ohms(
     parts: &slabvolt_circuit::library::PartsIndex,
     reg: &Registry,
     res: &dyn slabvolt_circuit::library::Resolver,
+    cap: &mut Option<&mut RunReport>,
 ) -> Result<(), String> {
     let ground = file.circuit.ground.get_ref().as_str();
     let mut out = io::stdout().lock();
@@ -558,6 +652,22 @@ fn run_ohms(
             ResistanceReading::LiveCircuit { volts } => format!("live circuit ({volts:.3} V)"),
         };
         let label = profile.map_or("ideal", |p| p.name.as_str());
+        if let Some(c) = cap.as_deref_mut().filter(|c| c.json) {
+            let (state, ohms) = match &reading {
+                ResistanceReading::Ohms(r) => ("ohms", Json::num(*r)),
+                ResistanceReading::OpenCircuit => ("open_circuit", Json::Null),
+                ResistanceReading::LiveCircuit { .. } => ("live_circuit", Json::Null),
+            };
+            c.readings.push(Json::obj(vec![
+                ("analysis", "ohms".into()),
+                ("instrument", i.reference().into()),
+                ("signal", sig.to_string().into()),
+                ("state", state.into()),
+                ("ohms", ohms),
+                ("display", formatted.into()),
+            ]));
+            continue;
+        }
         writeln!(out, "{} ({sig}, {label}): {formatted}", i.reference()).map_err(|e| e.to_string())?;
     }
     if !found {

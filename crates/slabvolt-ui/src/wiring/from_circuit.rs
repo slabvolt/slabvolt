@@ -309,7 +309,7 @@ mod tests {
         ] {
             let f = file(name, text);
             let saved = from_circuit(&f, &file_params).unwrap_or_else(|e| panic!("{name}: {e}"));
-            if std::env::var_os("OF_WRITE_WIRING_GOLDENS").is_some() {
+            if slabvolt_core::env::env_var("WRITE_WIRING_GOLDENS").is_some() {
                 let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
                 std::fs::write(
                     root.join(format!("src/wiring/goldens/{name}.routes.txt")),
@@ -322,7 +322,7 @@ mod tests {
             for position in [0.0, 0.25, 0.5, 0.75, 1.0] {
                 let live = move |r: &str, p: &str| (r == "RV1" && p == "position").then_some(position);
                 let routed = from_circuit(&f, &live).unwrap_or_else(|e| panic!("{name}: {e}"));
-                if let Some(dir) = std::env::var_os("OF_DUMP_555")
+                if let Some(dir) = slabvolt_core::env::env_var("DUMP_555")
                     && (position == 0.5 || !text.contains("RV1"))
                 {
                     std::fs::write(

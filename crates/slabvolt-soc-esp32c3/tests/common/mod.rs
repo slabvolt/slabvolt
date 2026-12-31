@@ -21,7 +21,7 @@ use slabvolt_soc_esp32c3::rom::{C3_ROM_FILE, C3_ROM_SHA256, ROM_ELFS_RELEASE, Ro
 pub fn fetched(file: &str, want_sha256: &str) -> Option<Vec<u8>> {
     let release = format!("esp-rom-elfs/{ROM_ELFS_RELEASE}");
     let dirs = [
-        std::env::var_os("OF_ESP_ROM_DIR").map(PathBuf::from),
+        slabvolt_core::env::env_var("ESP_ROM_DIR").map(PathBuf::from),
         std::env::var_os("RUNNER_TEMP").map(|t| PathBuf::from(t).join(&release)),
         Some(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -31,7 +31,7 @@ pub fn fetched(file: &str, want_sha256: &str) -> Option<Vec<u8>> {
     ];
     let Some(path) = dirs.into_iter().flatten().map(|d| d.join(file)).find(|p| p.is_file()) else {
         assert!(
-            std::env::var_os("OF_REQUIRE_ESP_ROM").is_none(),
+            slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_none(),
             "OF_REQUIRE_ESP_ROM is set but {file} was not found; run scripts/fetch-esp-rom-elfs.sh"
         );
         eprintln!("skipped: {file} not found (run scripts/fetch-esp-rom-elfs.sh)");

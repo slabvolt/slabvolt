@@ -289,7 +289,10 @@ pub(crate) fn open_document(file: CircuitFile, path: Option<PathBuf>) -> Result<
     let text = slabvolt_circuit::save(&file);
     let hint = match &path {
         Some(p) => format!("Opened from {}. The schematic is routed from the file.", p.display()),
-        None => "New unsaved circuit. Use Save (Ctrl+S) to write a .circuit.toml file.".to_owned(),
+        None => format!(
+            "New unsaved circuit. Use Save ({}) to write a .circuit.toml file.",
+            crate::theme::shortcut_label("S")
+        ),
     };
     let opened: &'static OpenedCircuit = Box::leak(Box::new(OpenedCircuit {
         label: format!("Circuit: {title}"),

@@ -281,7 +281,7 @@ fn build_bom_json(bom: &Bom, hash: &str) -> String {
     j
 }
 
-fn push_json_str(out: &mut String, s: &str) {
+pub(crate) fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
     for ch in s.chars() {
         match ch {
