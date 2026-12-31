@@ -720,6 +720,12 @@ impl Uart {
         b
     }
 
+    /// The next RX byte a FIFO read would return, without popping it
+    /// (`0` if the FIFO is empty), for debugger reads.
+    pub fn peek_rx(&self) -> u8 {
+        self.rx.front().copied().unwrap_or(0)
+    }
+
     /// Masked interrupt request (any `INT_ST` bit).
     pub fn irq(&self) -> bool {
         self.int_raw & self.cfg(reg::INT_ENA) != 0
