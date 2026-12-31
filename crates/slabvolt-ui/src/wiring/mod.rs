@@ -10,6 +10,7 @@ mod from_circuit;
 mod golden;
 mod hops;
 mod invariants;
+pub mod layout;
 mod model;
 mod router;
 

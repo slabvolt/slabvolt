@@ -76,6 +76,7 @@ pub(crate) enum AppCommand {
     ToggleTheme,
     ToggleLayout,
     LogConsole,
+    OperatingEnvelope,
     About,
 }
 

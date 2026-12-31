@@ -2843,6 +2843,7 @@ dependencies = [
  "slabvolt-soc-esp32c3",
  "slabvolt-suppliers",
  "slabvolt-sweep",
+ "slabvolt-ui",
 ]
 
 [[package]]
