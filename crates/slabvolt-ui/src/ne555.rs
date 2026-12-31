@@ -485,6 +485,7 @@ fn draw(
         })
         .collect();
     // Scale the drawing into place; the switch targets and meters use screen points.
+    crate::labels::arrange(&fit, &painter, board);
     fit.finish(&painter);
     let painter = fit.painter();
     let xy = |x: f32, y: f32| fit.screen(x, y + 4.0);
