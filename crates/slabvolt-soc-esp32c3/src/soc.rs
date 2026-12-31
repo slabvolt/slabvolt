@@ -183,6 +183,7 @@ impl Esp32c3 {
         self.bus.system = System::pll_160mhz();
         self.apply_cpu_clock();
         self.hart.set_pc(booted.entry());
+        self.bus.mark_icache_stale();
         self.boot = Some(Boot::Flash);
         Ok(booted)
     }
@@ -191,6 +192,7 @@ impl Esp32c3 {
     /// write_flash` would; erased bytes are `0xFF`).
     pub fn write_flash(&mut self, offset: u32, bytes: &[u8]) {
         self.bus.flash.write_raw(offset, bytes);
+        self.bus.mark_icache_stale();
     }
 
     /// Direct boot from an ELF: copy every segment into its memory (`.bss`
@@ -286,6 +288,7 @@ impl Esp32c3 {
         self.bus.system = System::pll_160mhz();
         self.apply_cpu_clock();
         self.hart.set_pc(boot.entry);
+        self.bus.mark_icache_stale();
         self.boot = Some(Boot::Image(boot));
         Ok(())
     }
