@@ -38,11 +38,15 @@ mod kind;
 #[cfg(feature = "gui")]
 mod kit;
 #[cfg(feature = "gui")]
+mod labels;
+#[cfg(feature = "gui")]
 mod live;
 #[cfg(feature = "gui")]
 mod meters;
 #[cfg(feature = "gui")]
 mod meters_ui;
+#[cfg(feature = "gui")]
+pub mod motion;
 #[cfg(feature = "gui")]
 mod ne555;
 #[cfg(feature = "gui")]

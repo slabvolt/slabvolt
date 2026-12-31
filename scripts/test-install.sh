@@ -62,7 +62,8 @@ base="http://127.0.0.1:$port"
 # run_install HOME_DIR DOWNLOADER OS ARCH [args...]
 run_install() {
     h=$1; dl=$2; os=$3; arch=$4; shift 4
-    env -i PATH="$work/fakebin:/usr/bin:/bin" HOME="$h" FAKE_OS="$os" FAKE_ARCH="$arch" \
+    dl_dir=$(dirname "$(command -v "$dl")")
+    env -i PATH="$work/fakebin:$dl_dir:/usr/bin:/bin" HOME="$h" FAKE_OS="$os" FAKE_ARCH="$arch" \
         SLABVOLT_DOWNLOAD_BASE="$base" SLABVOLT_DOWNLOADER="$dl" SLABVOLT_VERSION=latest \
         sh "$installer" "$@" > "$h.log" 2>&1
 }

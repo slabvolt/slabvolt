@@ -388,13 +388,21 @@ pub fn fonts(kind: ThemeKind) -> FontDefinitions {
 /// Call it once per change, not every frame (fonts rebuild the atlas).
 pub fn apply(ctx: &Context, kind: ThemeKind) {
     let theme = Theme::of(kind);
+    let reduced = crate::motion::reduced(ctx);
     let animation_time = match kind {
+        _ if reduced => 0.0,
         ThemeKind::Classic => egui::Style::default().animation_time,
         ThemeKind::CyberBrutalist => 0.0,
     };
     ctx.style_mut_of(egui::Theme::Dark, |s| {
         s.visuals = theme.visuals();
         s.animation_time = animation_time;
+        // Reduce motion: scrolling a widget into view jumps there.
+        s.scroll_animation = if reduced {
+            egui::style::ScrollAnimation::none()
+        } else {
+            egui::style::ScrollAnimation::default()
+        };
         // egui 0.38 raised the default vertical item spacing from 3 to 4 points;
         // keep 0.37's so the layout (and the shape-dump baseline) stays the same.
         s.spacing.item_spacing.y = 3.0;

@@ -528,6 +528,20 @@ impl Gpio {
         })
     }
 
+    /// Whether `pin` currently routes peripheral output `signal` to its
+    /// pad: through the GPIO matrix (IO MUX function 1, `OUT_SEL` =
+    /// `signal`), or on GPIO21 through IO MUX function 0 for `U0TXD_OUT`.
+    pub fn pin_routes_output(&self, pin: usize, signal: usize) -> bool {
+        if pin >= GPIO_COUNT {
+            return false;
+        }
+        let func = (self.io_mux[pin] >> io_mux::MCU_SEL_SHIFT) & 7;
+        if pin == U0TXD_PIN && signal == U0TXD_OUT && func == 0 {
+            return true;
+        }
+        func == 1 && (self.out_sel[pin] & 0xff) as usize == signal
+    }
+
     /// Level of peripheral input `signal` when driven from an external pin
     /// or GPIO-matrix constant (or `direct_pin` on IO MUX function 0 when
     /// `SIG_IN_SEL` is clear). Returns `None` when not externally driven.
