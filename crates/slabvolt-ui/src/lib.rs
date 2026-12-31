@@ -28,6 +28,7 @@ mod dc_values;
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
+pub mod first_run;
 #[cfg(feature = "gui")]
 mod focus_ring;
 #[cfg(feature = "gui")]
@@ -37,11 +38,15 @@ mod kind;
 #[cfg(feature = "gui")]
 mod kit;
 #[cfg(feature = "gui")]
+mod labels;
+#[cfg(feature = "gui")]
 mod live;
 #[cfg(feature = "gui")]
 mod meters;
 #[cfg(feature = "gui")]
 mod meters_ui;
+#[cfg(feature = "gui")]
+pub mod motion;
 #[cfg(feature = "gui")]
 mod ne555;
 #[cfg(feature = "gui")]

@@ -26,12 +26,13 @@ pub struct AppPrefs {
     /// Signal flow logic-level & summary overlay (#74); off by default.
     #[serde(default)]
     pub show_signal_flow: bool,
-    /// Reduce motion across animated overlays and flashes (#74); off by default.
-    #[serde(default)]
-    pub reduce_motion: bool,
     /// On-screen frequency threshold (Hz) for automatic summarised mode (#74).
     #[serde(default = "default_signal_flow_threshold_hz")]
     pub signal_flow_threshold_hz: u32,
+    /// Hide part references, values and net labels on the schematic (#201);
+    /// off by default.
+    #[serde(default)]
+    pub hide_labels: bool,
     /// The `~` log console.
     #[serde(default)]
     pub console: ConsolePrefs,
@@ -47,6 +48,15 @@ pub struct AppPrefs {
     /// When `true`, skip showing the first-launch editor onboarding panel on startup.
     #[serde(default)]
     pub onboarding_dismissed: bool,
+    /// Reduce motion (#200): `Some(true)` or `Some(false)` is the user's own
+    /// choice; `None` (unset) follows the system preference where the
+    /// platform exposes one. See [`resolve_reduce_motion`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduce_motion: Option<bool>,
+    /// When `true`, the skippable first-run prompt (#226) has been finished or
+    /// skipped, so it does not show again.
+    #[serde(default)]
+    pub first_run_completed: bool,
 }
 
 /// The most recent circuit files kept.
@@ -281,13 +291,15 @@ impl Default for AppPrefs {
             show_current_flow: false,
             show_dc_values: false,
             show_signal_flow: false,
-            reduce_motion: false,
             signal_flow_threshold_hz: default_signal_flow_threshold_hz(),
+            hide_labels: false,
             console: ConsolePrefs::default(),
             appearance: AppearancePrefs::default(),
             scope: ScopePrefs::default(),
             open: OpenPrefs::default(),
             onboarding_dismissed: false,
+            reduce_motion: None,
+            first_run_completed: false,
         }
     }
 }
@@ -429,6 +441,34 @@ pub fn should_play_splash(cli_no_splash: bool, show_startup_animation: bool) -> 
     crate::splash::ENABLED && splash_choice(cli_no_splash, crate::splash::blocked_by_env(), show_startup_animation)
 }
 
+/// Whether reduce motion is on: the user's saved choice, or `system` (see
+/// [`system_prefers_reduced_motion`]) while the user has not chosen.
+pub fn resolve_reduce_motion(choice: Option<bool>, system: bool) -> bool {
+    choice.unwrap_or(system)
+}
+
+/// The system "reduce motion" preference, where the platform exposes one:
+/// `prefers-reduced-motion: reduce` on the web. Desktop platforms are not
+/// queried, so it is `false` there.
+pub fn system_prefers_reduced_motion() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok().flatten())
+            .is_some_and(|m| m.matches())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+/// Whether the startup animation may play: `plays` is [`should_play_splash`]'s
+/// answer, and reduce motion skips it.
+pub fn splash_allowed(plays: bool, reduce_motion: bool) -> bool {
+    plays && !reduce_motion
+}
+
 /// Pure policy used by [`should_play_splash`]. `env_blocked` is [`crate::splash::blocked_by_env`].
 pub fn splash_choice(cli_no_splash: bool, env_blocked: bool, show_startup_animation: bool) -> bool {
     !cli_no_splash && !env_blocked && show_startup_animation
@@ -447,6 +487,21 @@ mod tests {
         let text = toml::to_string(&modified).expect("serialize");
         let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
         assert!(back.onboarding_dismissed);
+    }
+    #[test]
+    fn first_run_completed_defaults_false_and_roundtrips() {
+        let def = AppPrefs::default();
+        assert!(!def.first_run_completed, "a fresh install shows the first-run prompt");
+        let parsed: AppPrefs = toml::from_str("onboarding_dismissed = true").expect("older prefs");
+        assert!(
+            !parsed.first_run_completed,
+            "prefs saved before #226 still show it once"
+        );
+        let mut modified = def;
+        modified.first_run_completed = true;
+        let text = toml::to_string(&modified).expect("serialize");
+        let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
+        assert!(back.first_run_completed);
     }
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -761,6 +816,75 @@ mod tests {
         let back = load_from(&path);
         assert!(back.show_dc_values);
         assert!(!back.show_current_flow);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reduce_motion_is_unset_by_default_and_saved_with_the_other_preferences() {
+        assert_eq!(AppPrefs::default().reduce_motion, None, "unset follows the system");
+        let old: AppPrefs = toml::from_str("show_current_flow = true").expect("older file");
+        assert_eq!(old.reduce_motion, None);
+        let dir = std::env::temp_dir().join(format!("slabvolt-reduce-motion-prefs-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        for choice in [Some(true), Some(false)] {
+            save_to(
+                &path,
+                &AppPrefs {
+                    reduce_motion: choice,
+                    ..AppPrefs::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(load_from(&path).reduce_motion, choice);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reduce_motion_follows_the_system_until_the_user_chooses() {
+        assert!(
+            resolve_reduce_motion(None, true),
+            "unset follows a system that asks for less motion"
+        );
+        assert!(!resolve_reduce_motion(None, false));
+        assert!(
+            !resolve_reduce_motion(Some(false), true),
+            "the user's off wins over the system"
+        );
+        assert!(
+            resolve_reduce_motion(Some(true), false),
+            "the user's on wins over the system"
+        );
+    }
+
+    #[test]
+    fn reduce_motion_skips_the_startup_animation() {
+        assert!(splash_allowed(true, false));
+        assert!(!splash_allowed(true, true), "reduce motion skips the startup animation");
+        assert!(!splash_allowed(false, false));
+    }
+
+    #[test]
+    fn hide_labels_is_off_by_default_and_saved_with_the_view_preferences() {
+        assert!(!AppPrefs::default().hide_labels);
+        let dir = std::env::temp_dir().join(format!("slabvolt-label-prefs-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        std::fs::create_dir_all(&dir).unwrap();
+        // An older file without the key keeps the labels shown.
+        std::fs::write(&path, "show_dc_values = true\n").unwrap();
+        let old = load_from(&path);
+        assert!(!old.hide_labels && old.show_dc_values);
+        save_to(
+            &path,
+            &AppPrefs {
+                hide_labels: true,
+                ..AppPrefs::default()
+            },
+        )
+        .unwrap();
+        let back = load_from(&path);
+        assert!(back.hide_labels);
+        assert!(!back.show_dc_values);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

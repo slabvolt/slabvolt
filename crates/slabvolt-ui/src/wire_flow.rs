@@ -51,6 +51,9 @@ pub(crate) struct Overlay {
     time: f64,
     /// Pinned or paused: no averaging, no motion.
     frozen: bool,
+    /// Reduce motion holds the dots still (#200): the hover text then says
+    /// which way the current runs.
+    still: bool,
     /// The voltage drawn at full brightness (the highest net voltage, 1 V at least).
     rail: f64,
     /// Lowercase net name to volts.
@@ -74,6 +77,13 @@ impl Overlay {
     pub(crate) fn net_color(&self, net: &str) -> Option<Color32> {
         let v = *self.volts.get(&net.to_ascii_lowercase())?;
         Some(wire_color(v, self.rail))
+    }
+
+    /// Hold the dots still and show the snapshot's own instant, as a pinned
+    /// view does, for reduce motion (#200).
+    pub(crate) fn stand_still(&mut self) {
+        self.frozen = true;
+        self.still = true;
     }
 
     pub(crate) fn from_file(file: &CircuitFile, snap: &Snapshot, frozen: bool) -> Self {
@@ -134,6 +144,7 @@ impl Overlay {
         Self {
             time: snap.time,
             frozen,
+            still: false,
             rail,
             volts,
             pins,
@@ -400,6 +411,23 @@ pub(crate) fn paint(
     });
 }
 
+/// Which way conventional current `amps` (positive from `a` to `b`) runs on
+/// screen, in words.
+fn screen_direction(a: Pos2, b: Pos2, amps: f64) -> Option<&'static str> {
+    let d = b - a;
+    let (dx, dy) = if amps < 0.0 { (-d.x, -d.y) } else { (d.x, d.y) };
+    if dx.abs() < 0.01 && dy.abs() < 0.01 {
+        return None;
+    }
+    Some(if dx.abs() >= dy.abs() {
+        if dx >= 0.0 { "left to right" } else { "right to left" }
+    } else if dy >= 0.0 {
+        "top to bottom"
+    } else {
+        "bottom to top"
+    })
+}
+
 fn hover_text(w: &HoverWire, o: &Overlay) -> String {
     let mut lines = vec![w.net.clone()];
     match w.volts {
@@ -412,12 +440,22 @@ fn hover_text(w: &HoverWire, o: &Overlay) -> String {
             wiring::format_amps(i.abs()),
             if i.abs() < wiring::DOT_MIN_AMPS {
                 ""
+            } else if o.still {
+                " (dots stand still: reduce motion)"
             } else {
                 " (along the dots)"
             }
         )),
         None if w.unknown.is_empty() => lines.push("I  not known (wires in parallel)".to_owned()),
         None => lines.push(format!("I  not known: no current model for {}", w.unknown.join(", "))),
+    }
+    // Still dots no longer show which way the current runs; say it in words.
+    if o.still
+        && let Some(i) = w.amps
+        && i.abs() >= wiring::DOT_MIN_AMPS
+        && let Some(dir) = screen_direction(w.a, w.b, i)
+    {
+        lines.push(format!("direction  {dir}"));
     }
     if !o.frozen {
         let differs = |a: Option<f64>, b: Option<f64>, tol: f64| match (a, b) {
@@ -636,6 +674,54 @@ mod tests {
         let a = frame(&ctx, DemoKind::Blink, &snap, Some(&live), 0.5);
         let b = frame(&ctx, DemoKind::Blink, &snap, Some(&live), 0.6);
         assert_ne!(a, b, "live dots stood still");
+    }
+
+    /// With reduce motion on, a live overlay draws the same frame however
+    /// much time passes, and its hover text says which way the current runs.
+    #[test]
+    fn reduce_motion_draws_static_overlay_frames() {
+        let snap = blink_snapshot();
+        let ctx = egui::Context::default();
+        let mut still = overlay(&snap, false);
+        still.stand_still();
+        let mut frames = Vec::new();
+        for k in 0..4 {
+            frames.push(frame(
+                &ctx,
+                DemoKind::Blink,
+                &snap,
+                Some(&still),
+                0.7 + f64::from(k) * 0.1,
+            ));
+        }
+        assert_eq!(frames[2], frames[3], "reduce motion: overlay moved");
+        let pinned = overlay(&snap, true);
+        let pinned_frame = frame(&ctx, DemoKind::Blink, &snap, Some(&pinned), 1.2);
+        assert_eq!(
+            frames[3], pinned_frame,
+            "reduce motion draws the snapshot's own instant"
+        );
+
+        let hover = HoverWire {
+            a: Pos2::new(0.0, 0.0),
+            b: Pos2::new(10.0, 0.0),
+            net: "led_a".to_owned(),
+            volts: Some(3.3),
+            volts_avg: Some(3.3),
+            amps: Some(-3.96e-3),
+            amps_avg: Some(-3.96e-3),
+            unknown: Vec::new(),
+        };
+        let text = hover_text(&hover, &still);
+        assert!(
+            text.contains("direction  right to left"),
+            "still dots lost the direction: {text}"
+        );
+        let live = overlay(&snap, false);
+        assert!(
+            !hover_text(&hover, &live).contains("direction"),
+            "live hover text changed"
+        );
     }
 
     /// The legend shows beside the title in the two-column page (whose

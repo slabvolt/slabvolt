@@ -113,15 +113,22 @@ pub struct SlabvoltDemo {
     fits_stale: bool,
     /// Moving-current wires on the schematic (COD-13; off by default).
     show_current_flow: bool,
+    /// The user's Reduce motion choice (#200); `None` follows the system.
+    reduce_motion: Option<bool>,
+    /// The system reduce-motion preference, read once at startup.
+    system_reduce_motion: bool,
+    /// The reduce-motion state last applied to the context and theme.
+    applied_reduce_motion: Option<bool>,
     /// Click-to-inspect part or net card (#199), run view only.
     inspect: crate::inspect_card::Inspect,
     /// DC values written on the schematic (#213; off by default).
     show_dc_values: bool,
     show_signal_flow: bool,
-    reduce_motion: bool,
     signal_flow_threshold_hz: u32,
     signal_flow_mode: crate::signal_flow::SignalFlowMode,
     signal_flow_panel: crate::signal_flow::SignalFlowPanelState,
+    /// Part references, values and net labels hidden on the schematic (#201).
+    hide_labels: bool,
     /// The look (saved; Classic by default) and the theme last applied to
     /// the egui context.
     theme: ThemeKind,
@@ -176,6 +183,8 @@ pub struct SlabvoltDemo {
     pending_dc_op: bool,
     /// First-launch welcome & quick-start onboarding state (Editor E7, #170).
     onboarding: crate::editor::OnboardingState,
+    /// Skippable three-step first-run prompt, shown once (#226).
+    first_run: crate::first_run::FirstRun,
     /// Unified Ctrl+K / Cmd+K command and part search palette (#207).
     command_palette: crate::command_palette::PaletteState,
     /// Keys the palette consumed this frame.
@@ -267,13 +276,17 @@ impl SlabvoltDemo {
             fits_stale: true,
             show_startup_animation: prefs.show_startup_animation,
             show_current_flow: prefs.show_current_flow,
+            // Tests always start with motion on, whatever this machine has saved.
+            reduce_motion: if cfg!(test) { None } else { prefs.reduce_motion },
+            system_reduce_motion: !cfg!(test) && crate::prefs::system_prefers_reduced_motion(),
+            applied_reduce_motion: None,
             inspect: crate::inspect_card::Inspect::default(),
             show_dc_values: prefs.show_dc_values,
             show_signal_flow: prefs.show_signal_flow,
-            reduce_motion: prefs.reduce_motion,
             signal_flow_threshold_hz: prefs.signal_flow_threshold_hz,
             signal_flow_mode: crate::signal_flow::SignalFlowMode::Auto,
             signal_flow_panel: crate::signal_flow::SignalFlowPanelState::default(),
+            hide_labels: prefs.hide_labels,
             theme: appearance.theme(),
             layout: appearance.layout(),
             applied_theme: None,
@@ -312,6 +325,8 @@ impl SlabvoltDemo {
             } else {
                 prefs.onboarding_dismissed
             }),
+            // Tests start with the prompt closed, like the editor welcome.
+            first_run: crate::first_run::FirstRun::from_pref(cfg!(test) || prefs.first_run_completed),
             command_palette: crate::command_palette::PaletteState::default(),
             palette_keys: crate::command_palette::PaletteKeys::default(),
             palette_scroll: None,
@@ -756,7 +771,7 @@ impl SlabvoltDemo {
                 view_snap,
                 pinned || !view_snap.playing,
                 thresh,
-                self.reduce_motion,
+                self.reduce_motion_on(),
                 self.signal_flow_mode,
             ))
         } else {
@@ -765,7 +780,7 @@ impl SlabvoltDemo {
                 view_snap,
                 pinned,
                 thresh,
-                self.reduce_motion,
+                self.reduce_motion_on(),
                 self.signal_flow_mode,
             )
         }
@@ -830,7 +845,9 @@ impl SlabvoltDemo {
         }
         let was_open = self.signal_flow_panel.open;
         let action = crate::theme::panel(ui)
-            .show(ui, |ui| self.signal_flow_panel.ui(ui, view_snap, self.reduce_motion))
+            .show(ui, |ui| {
+                self.signal_flow_panel.ui(ui, view_snap, self.reduce_motion_on())
+            })
             .inner;
         if was_open && !self.signal_flow_panel.open {
             self.session.send(Command::SetInspectChip(false));
@@ -844,20 +861,62 @@ impl SlabvoltDemo {
         }
     }
 
-    /// The wires draw the same snapshot as the rest of the view.
+    /// The header's "Hide labels" box: saved, and logged on a change.
+    fn hide_labels_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut hide = self.hide_labels;
+        let r = ui
+            .checkbox(&mut hide, "Hide labels")
+            .on_hover_text("Hide part references, values and net labels on the schematic for a clean view");
+        if !r.changed() {
+            return;
+        }
+        self.hide_labels = hide;
+        crate::labels::set_hidden(ui.ctx(), hide);
+        let text = if hide {
+            "Schematic labels hidden"
+        } else {
+            "Schematic labels shown"
+        };
+        self.log(Level::Info, Source::Ui, text, Some(sim));
+        self.save_prefs(|p| p.hide_labels = hide);
+    }
+
+    /// The wires draw the same snapshot as the rest of the view. With
+    /// reduce motion on, the dots stand still as in a pinned view.
     fn wire_overlay(&self, view_snap: &Snapshot) -> Option<crate::wire_flow::Overlay> {
         if !self.show_current_flow {
             return None;
         }
-        if self.is_editor_active() {
-            Some(crate::wire_flow::Overlay::from_file(
-                &self.doc.file,
-                view_snap,
-                self.pin.is_some() || !view_snap.playing,
-            ))
+        let mut overlay = if self.is_editor_active() {
+            crate::wire_flow::Overlay::from_file(&self.doc.file, view_snap, self.pin.is_some() || !view_snap.playing)
         } else {
-            crate::wire_flow::Overlay::new(self.kind, view_snap, self.pin.is_some())
+            crate::wire_flow::Overlay::new(self.kind, view_snap, self.pin.is_some())?
+        };
+        if self.reduce_motion_on() {
+            overlay.stand_still();
         }
+        Some(overlay)
+    }
+
+    /// Whether reduce motion is on now.
+    fn reduce_motion_on(&self) -> bool {
+        crate::prefs::resolve_reduce_motion(self.reduce_motion, self.system_reduce_motion)
+    }
+
+    /// The header's "Reduce motion" box: saved, applied at once, and logged
+    /// on a change.
+    fn reduce_motion_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut on = self.reduce_motion_on();
+        let r = ui.checkbox(&mut on, "Reduce motion").on_hover_text(
+            "Keep current-flow dots still, skip the startup animation and make view transitions instant; follows the system setting until changed",
+        );
+        if !r.changed() {
+            return;
+        }
+        self.reduce_motion = Some(on);
+        let text = if on { "Reduce motion on" } else { "Reduce motion off" };
+        self.log(Level::Info, Source::Ui, text, Some(sim));
+        self.save_prefs(|p| p.reduce_motion = Some(on));
     }
 
     fn save_console_prefs(&mut self) {
@@ -964,6 +1023,37 @@ impl SlabvoltDemo {
             format!("Opened example: {} (edit to fork an unsaved copy)", ex.title),
             None,
         );
+    }
+
+    /// Show the skippable first-run prompt (#226) and apply its outcome.
+    fn show_first_run_window(&mut self, ctx: &egui::Context) {
+        use crate::first_run::{FirstRunOutcome, Starter};
+        match crate::first_run::show(ctx, &mut self.first_run) {
+            FirstRunOutcome::None => return,
+            FirstRunOutcome::Skipped => {}
+            FirstRunOutcome::Start(starter) => {
+                let kind = match starter {
+                    Starter::Blink => DemoKind::Blink,
+                    Starter::Ne555Astable => DemoKind::Ne555Astable,
+                    Starter::Ne555Monostable => DemoKind::Ne555Monostable,
+                };
+                self.select(kind);
+                // Starter circuits start running; resume one the user paused.
+                if !self.session.snapshot().playing {
+                    self.session.send(Command::SetPlaying(true));
+                }
+            }
+            FirstRunOutcome::OpenFile => self.request_open(ctx),
+        }
+        let completed = self.first_run.completed;
+        // The first-run prompt replaces the editor welcome on a fresh install,
+        // so the welcome does not pop up on the next start. The Examples menu
+        // still reopens it.
+        self.onboarding.dismiss(true);
+        self.save_prefs(|p| {
+            p.first_run_completed = completed;
+            p.onboarding_dismissed = true;
+        });
     }
 
     /// Show the first-launch welcome / quick-start onboarding window and handle its action.
@@ -1533,6 +1623,7 @@ impl SlabvoltDemo {
 
     /// Draw the demo. The kernel runs on the worker thread.
     pub fn ui(&mut self, ui: &mut Ui) {
+        crate::labels::set_hidden(ui.ctx(), self.hide_labels);
         self.now = ui.input(|i| i.time);
         let ctx = ui.ctx().clone();
         self.poll_open();
@@ -1606,6 +1697,12 @@ impl SlabvoltDemo {
         }
 
         // Keep the look in step with the setting (once per change).
+        let reduced = self.reduce_motion_on();
+        if self.applied_reduce_motion != Some(reduced) {
+            crate::motion::set(ui.ctx(), reduced);
+            self.applied_reduce_motion = Some(reduced);
+            self.applied_theme = None;
+        }
         if self.applied_theme != Some(self.theme) {
             crate::theme::apply(ui.ctx(), self.theme);
             self.applied_theme = Some(self.theme);
@@ -1659,7 +1756,13 @@ impl SlabvoltDemo {
         }
 
         self.sync_live_editor(&ctx, &snap);
-        self.show_onboarding_window(&ctx);
+        // The editor welcome waits until the first-run prompt is done, so a
+        // fresh install never stacks two welcome windows.
+        if self.first_run.open {
+            self.show_first_run_window(&ctx);
+        } else {
+            self.show_onboarding_window(&ctx);
+        }
         self.show_command_palette(&ctx);
 
         if snap.playing || snap.booting {
@@ -1842,6 +1945,8 @@ impl SlabvoltDemo {
                     ui.add_space(12.0);
                     self.current_flow_toggle(ui, snap.time);
                     self.dc_values_toggle(ui, snap.time);
+                    self.hide_labels_toggle(ui, snap.time);
+                    self.reduce_motion_toggle(ui, snap.time);
                     self.about_button(ui);
                     ui.add_space(12.0);
                 });
@@ -2268,6 +2373,10 @@ impl SlabvoltDemo {
                 self.current_flow_toggle(ui, snap.time);
                 ui.add_space(8.0);
                 self.dc_values_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.hide_labels_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.reduce_motion_toggle(ui, snap.time);
                 ui.add_space(8.0);
                 self.signal_flow_toggle(ui, snap.time);
                 ui.add_space(8.0);
