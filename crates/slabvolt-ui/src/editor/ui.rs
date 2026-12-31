@@ -1369,6 +1369,9 @@ fn show_component_inspector(
         }
     }
 
+    // Firmware file (#171)
+    crate::firmware_picker::show_firmware_picker(ui, doc, comp.reference());
+
     // Rotation
     ui.separator();
     let ref_clone = comp.reference().to_owned();
@@ -2128,7 +2131,7 @@ mod tests {
         let p1 =
             crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R1", "2")).unwrap();
         let p2 =
-            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1")).unwrap();
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1A")).unwrap();
         let board = route_document(&doc.file).unwrap().schematic;
         editor.arm_wire();
         editor.click_wire(&mut doc, &board, cat, p1).unwrap();

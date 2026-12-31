@@ -83,7 +83,9 @@ pub fn synthesize_schematic(part: &PartFile, rot: u16) -> ComponentSchematic {
 
         let mut out = Vec::with_capacity(n);
         for (i, p) in part.pins.iter().enumerate() {
-            let pin_id = if p.number.is_empty() { &p.name } else { &p.number };
+            // Circuit files name pins (`U1.GPIO8`), and pin numbers do not
+            // resolve (`library::pin_named`), so synthesised pins use names.
+            let pin_id = if p.name.is_empty() { &p.number } else { &p.name };
             if i < left_count {
                 let y = snap(body[1] + top_pad + (i as f32) * pitch);
                 out.push(make_pin(pin_id, Some(&p.name), [body[0], y], Dir::W));
