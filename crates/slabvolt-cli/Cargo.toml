@@ -17,6 +17,7 @@ slabvolt-analog.workspace = true
 slabvolt-bom.workspace = true
 slabvolt-circuit = { workspace = true, features = ["fs", "bom"] }
 slabvolt-components.workspace = true
+slabvolt-control.workspace = true
 slabvolt-core.workspace = true
 slabvolt-engine.workspace = true
 slabvolt-instruments.workspace = true

@@ -450,6 +450,37 @@ impl Esp32c3 {
         }
     }
 
+    /// Perform an external chip reset (EN pin, power-on, or auto-reset into
+    /// download mode).
+    ///
+    /// `ResetKind::Core` models an EN-pin reset (preserves RTC fast memory);
+    /// `ResetKind::System` models a full power-on reset. When `strapping` is
+    /// `Some`, `GPIO_STRAP_REG` is latched to that value before rebooting
+    /// (for example [`crate::bus::STRAP_DOWNLOAD`] or [`crate::bus::STRAP_SPI_BOOT`]).
+    pub fn external_reset(&mut self, kind: ResetKind, strapping: Option<u32>) {
+        if let Some(strap) = strapping {
+            self.bus.strapping = strap;
+        }
+        self.hart.reset();
+        self.bus.reset_peripherals(kind);
+        self.apply_cpu_clock();
+        self.bus
+            .rtc_cntl
+            .set_reset_cause(crate::rtc_cntl::reset_cause::POWER_ON);
+        if self.boot_watchdogs && kind != ResetKind::Cpu {
+            self.bus.arm_boot_watchdogs(self.hart.local_time());
+        }
+        match self.boot.take() {
+            Some(Boot::Image(image)) => {
+                let _ = self.boot_from(image);
+            }
+            Some(Boot::Flash) => {
+                let _ = self.boot_flash();
+            }
+            None => {}
+        }
+    }
+
     /// Watchdog resets so far, oldest first.
     pub fn resets(&self) -> &[WatchdogReset] {
         &self.resets

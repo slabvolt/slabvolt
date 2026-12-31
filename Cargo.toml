@@ -35,11 +35,15 @@ slabvolt-soc-esp32c3 = { path = "crates/slabvolt-soc-esp32c3" }
 slabvolt-firmware = { path = "crates/slabvolt-firmware" }
 slabvolt-instruments = { path = "crates/slabvolt-instruments" }
 slabvolt-ui = { path = "crates/slabvolt-ui" }
+slabvolt-control = { path = "crates/slabvolt-control" }
 
 # Third-party (permissive licences, all AGPL-compatible; checked by deny.toml)
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 thiserror = "2"
+serde_json = "1"
+getrandom = "0.4"
+rustix = { version = "1.1", default-features = false, features = ["std", "alloc", "pty", "termios", "fs"] }
 # Pure-Rust raw deflate for project pack ZIP archives (MIT OR Apache-2.0; already in Cargo.lock).
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # Sparse LU with symbolic reuse for the MNA solver (MIT). Single-threaded build.
