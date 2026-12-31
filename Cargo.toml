@@ -29,6 +29,7 @@ slabvolt-parts = { path = "crates/slabvolt-parts" }
 slabvolt-circuit-format = { path = "crates/slabvolt-circuit-format" }
 slabvolt-circuit = { path = "crates/slabvolt-circuit" }
 slabvolt-bom = { path = "crates/slabvolt-bom" }
+slabvolt-suppliers = { path = "crates/slabvolt-suppliers" }
 slabvolt-kicad = { path = "crates/slabvolt-kicad" }
 slabvolt-cpu-riscv = { path = "crates/slabvolt-cpu-riscv" }
 slabvolt-cpu-qemu-ipc = { path = "crates/slabvolt-cpu-qemu-ipc" }
