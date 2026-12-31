@@ -7,13 +7,13 @@
 
 use std::mem::{size_of, size_of_val};
 
-use egui::{Align2, Area, Color32, Context, Frame, Id, Margin, Order, RichText, Stroke, vec2};
+use egui::{Align2, Area, Context, Frame, Id, Margin, Order, RichText, Stroke, vec2};
 use slabvolt_instruments::profile::Readback;
 
 use crate::console::snapshots::Footprint;
 use crate::console::traces::{self, TraceArchive, TraceSeg};
 use crate::live::Snapshot;
-use crate::theme::TEAL;
+use crate::theme::{ON_ACCENT_INK, TEAL};
 
 /// What the pinned view draws: the frame's snapshot after the bench
 /// profiles (so readings are those the live view showed) and its PSU band.
@@ -125,7 +125,7 @@ pub(crate) fn banner(ctx: &Context, sim_time: f64, entry: u64, text: &str) -> bo
         .interactable(true)
         .show(ctx, |ui| {
             Frame::new()
-                .fill(Color32::from_rgb(12, 35, 31))
+                .fill(ON_ACCENT_INK)
                 .stroke(Stroke::new(1.0, TEAL))
                 .corner_radius(6)
                 .inner_margin(Margin::symmetric(12, 6))
@@ -139,8 +139,7 @@ pub(crate) fn banner(ctx: &Context, sim_time: f64, entry: u64, text: &str) -> bo
                         let short: String = text.chars().take(60).collect();
                         let more = if text.chars().count() > 60 { "\u{2026}" } else { "" };
                         ui.weak(format!("{short}{more}")).on_hover_text(text);
-                        let b = egui::Button::new(RichText::new("Live").strong().color(Color32::from_rgb(12, 35, 31)))
-                            .fill(TEAL);
+                        let b = egui::Button::new(RichText::new("Live").strong().color(ON_ACCENT_INK)).fill(TEAL);
                         if ui
                             .add(b)
                             .on_hover_text("Back to the running simulation (Esc)")

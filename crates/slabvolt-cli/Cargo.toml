@@ -14,16 +14,21 @@ workspace = true
 
 [dependencies]
 slabvolt-analog.workspace = true
+serde_json = "1"
 slabvolt-bom.workspace = true
+slabvolt-suppliers.workspace = true
 slabvolt-circuit = { workspace = true, features = ["fs", "bom"] }
 slabvolt-components.workspace = true
 slabvolt-core.workspace = true
 slabvolt-engine.workspace = true
+slabvolt-firmware.workspace = true
+slabvolt-gdb.workspace = true
 slabvolt-instruments.workspace = true
 slabvolt-kicad.workspace = true
 slabvolt-soc-esp32c3.workspace = true
 slabvolt-netlist.workspace = true
 slabvolt-parts.workspace = true
+slabvolt-sweep.workspace = true
 
 [[bin]]
 name = "slabvolt"

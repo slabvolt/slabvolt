@@ -1,0 +1,84 @@
+# Compiles and runs curated upstream espressif/arduino-esp32 tests/validation
+# sketches on Slabvolt's ESP32-C3 target (#220). Scheduled weekly and runnable
+# on demand via workflow_dispatch so standard PR checks stay fast and ROM-free.
+name: arduino-validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      sketches:
+        description: "Space-separated subset of enabled sketches (leave empty for all enabled)"
+        required: false
+        default: ""
+      upstream_ref:
+        description: "Upstream espressif/arduino-esp32 tag or commit (default: pinned in matrix.toml)"
+        required: false
+        default: "3.3.12"
+  schedule:
+    - cron: "0 4 * * 1"
+
+jobs:
+  arduino-validation:
+    runs-on: ubuntu-latest
+    env:
+      OF_ESP_ROM_DIR: ${{ github.workspace }}/.cache/esp-rom-elfs/20260528
+      OF_REQUIRE_ESP_ROM: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache pinned ESP32-C3 ROM and bootloader
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cache/esp-rom-elfs
+          key: esp-rom-elfs-20260528-caa463d3cbef2430a5a35847c1d9f2f152403b17a802050927ff60c8da54fe46-bootloader-7c04141e1fd8da5a391e8004ffe3d8ee8e20eeb5baf9bd3abc05c03a17b1ed09
+
+      - name: Fetch pinned ESP32-C3 ROM and bootloader
+        run: scripts/fetch-esp-rom-elfs.sh
+
+      - name: Install arduino-cli and pinned esp32 core
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/arduino-cli" config init --overwrite
+          "$HOME/.local/bin/arduino-cli" config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          "$HOME/.local/bin/arduino-cli" core update-index
+          "$HOME/.local/bin/arduino-cli" core install esp32:esp32@3.3.12
+
+      - name: Clone upstream espressif/arduino-esp32 validation sketches
+        run: |
+          REF="${{ inputs.upstream_ref || '3.3.12' }}"
+          git clone --depth 1 --branch "$REF" https://github.com/espressif/arduino-esp32.git "$RUNNER_TEMP/arduino-esp32"
+
+      - name: Build slabvolt CLI
+        run: cargo build --release -p slabvolt-cli
+
+      - name: Validate fixtures and matrix schema
+        run: |
+          ./target/release/slabvolt circuit check tests/arduino-validation/fixtures
+          python3 scripts/arduino_validation.py validate
+          python3 -m unittest discover -s tests/arduino-validation
+
+      - name: Compile and run enabled Arduino-ESP32 validation sketches
+        run: |
+          EXTRA_ARGS=""
+          if [ -n "${{ inputs.sketches }}" ]; then
+            EXTRA_ARGS="--sketches ${{ inputs.sketches }}"
+          fi
+          python3 scripts/arduino_validation.py run \
+            --upstream-dir "$RUNNER_TEMP/arduino-esp32" \
+            --build-dir "$RUNNER_TEMP/arduino-build" \
+            --slabvolt ./target/release/slabvolt \
+            --junit "$RUNNER_TEMP/arduino-validation-junit.xml" \
+            --json "$RUNNER_TEMP/arduino-validation.json" \
+            $EXTRA_ARGS
+
+      - name: Upload validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arduino-validation-reports
+          path: |
+            ${{ runner.temp }}/arduino-validation-junit.xml
+            ${{ runner.temp }}/arduino-validation.json

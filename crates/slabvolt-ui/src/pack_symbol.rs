@@ -444,10 +444,10 @@ mod tests {
 
     fn style() -> Style {
         Style {
-            wire: Stroke::new(1.7, Color32::from_gray(140)),
+            wire: Stroke::new(1.7, crate::theme::SYMBOL_PREVIEW_MUTED),
             lit: Stroke::new(2.0, crate::theme::TEAL),
-            muted: Color32::from_gray(140),
-            text: Color32::from_gray(220),
+            muted: crate::theme::SYMBOL_PREVIEW_MUTED,
+            text: crate::theme::SYMBOL_PREVIEW_TEXT,
         }
     }
 

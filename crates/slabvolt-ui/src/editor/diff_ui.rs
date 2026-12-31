@@ -39,11 +39,11 @@ impl DiffPalette {
     #[must_use]
     pub fn default_palette() -> Self {
         Self {
-            added: Color32::from_rgb(46, 204, 113),
-            removed: Color32::from_rgb(235, 87, 87),
-            modified: Color32::from_rgb(242, 180, 56),
-            moved: Color32::from_rgb(86, 180, 233),
-            focus: Color32::from_rgb(255, 255, 255),
+            added: crate::theme::DIFF_ADDED,
+            removed: crate::theme::DIFF_REMOVED,
+            modified: crate::theme::DIFF_MODIFIED,
+            moved: crate::theme::DIFF_MOVED,
+            focus: crate::theme::DIFF_FOCUS,
         }
     }
 
@@ -229,7 +229,7 @@ pub fn show_history_window(
             }
 
             if let Some(err) = &state.error {
-                ui.colored_label(Color32::from_rgb(235, 87, 87), err);
+                ui.colored_label(crate::theme::DIFF_REMOVED, err);
             }
 
             ui.separator();
@@ -295,8 +295,8 @@ pub fn show_history_window(
                                 state.selected_b = Some(idx);
                             }
                             let tag_color = match rev.source {
-                                RevisionSource::Git => Color32::from_rgb(86, 180, 233),
-                                RevisionSource::LocalSnapshot => Color32::from_rgb(46, 204, 113),
+                                RevisionSource::Git => crate::theme::DIFF_MOVED,
+                                RevisionSource::LocalSnapshot => crate::theme::DIFF_ADDED,
                             };
                             ui.label(
                                 RichText::new(format!("[{}] {}", rev.source.label(), rev.short_id))
@@ -308,7 +308,10 @@ pub fn show_history_window(
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if ui
                                     .small_button("Restore")
-                                    .on_hover_text("Load this revision into the editor (undoable with Ctrl+Z)")
+                                    .on_hover_text(format!(
+                                        "Load this revision into the editor (undoable with {})",
+                                        crate::theme::shortcut_label("Z")
+                                    ))
                                     .clicked()
                                 {
                                     action = Some(HistoryAction::Restore(rev.clone()));
@@ -967,7 +970,7 @@ fn paint_badge(painter: &egui::Painter, anchor: Pos2, text: &str, color: Color32
     }
     let pos = anchor - vec2(0.0, 10.0);
     let bg = Rect::from_min_size(pos - vec2(2.0, 7.0), vec2((text.len() as f32) * 6.5 + 4.0, 13.0));
-    painter.rect_filled(bg, 2.0, Color32::from_rgba_unmultiplied(18, 20, 24, 220));
+    painter.rect_filled(bg, 2.0, crate::theme::diff_label_bg());
     painter.rect_stroke(bg, 2.0, Stroke::new(1.0, color), StrokeKind::Inside);
     painter.text(pos, Align2::LEFT_CENTER, text, FontId::monospace(9.5), color);
 }

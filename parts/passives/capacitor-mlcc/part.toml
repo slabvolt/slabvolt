@@ -36,6 +36,27 @@ manufacturer = "Samsung Electro-Mechanics"
 footprint = "Capacitor_SMD:C_0603_1608Metric"
 params = { capacitance = 100e-9 }
 
+[[variant]]
+label = "0603 X7R 10 nF 50 V"
+mpn = "CL10B103KB8NNNC"
+manufacturer = "Samsung Electro-Mechanics"
+footprint = "Capacitor_SMD:C_0603_1608Metric"
+params = { capacitance = 10e-9 }
+
+[[variant]]
+label = "0603 X5R 1 uF 25 V"
+mpn = "CL10A105KB8NNNC"
+manufacturer = "Samsung Electro-Mechanics"
+footprint = "Capacitor_SMD:C_0603_1608Metric"
+params = { capacitance = 1e-6 }
+
+[[variant]]
+label = "0805 X5R 10 uF 25 V"
+mpn = "CL21A106KAYNNNE"
+manufacturer = "Samsung Electro-Mechanics"
+footprint = "Capacitor_SMD:C_0805_2012Metric"
+params = { capacitance = 10e-6 }
+
 [license]
 data = "CC-BY-SA-4.0"
 artwork = "CC-BY-SA-4.0"

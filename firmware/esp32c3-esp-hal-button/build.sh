@@ -43,12 +43,12 @@ cmp "$tmp/poll.partitions.bin" "$tmp/irq.partitions.bin"
 cp "$tmp/poll.partitions.bin" partitions.bin
 chmod 644 partitions.bin button_poll.bin button_irq.bin
 
-if [ -n "${OF_CHECK_BOOTLOADER:-}" ]; then
+if [ -n "${SLABVOLT_CHECK_BOOTLOADER:-${OF_CHECK_BOOTLOADER:-}}" ]; then
   # espflash writes the flash size and frequency into header byte 3 (0x20:
   # 4 MB, 40 MHz) and re-appends the image SHA-256; the rest of the
   # bootloader is unchanged.
   for app in poll irq; do
-    python3 - "$OF_CHECK_BOOTLOADER" "$tmp/$app.bin" "button_$app.bin" <<'PY'
+    python3 - "${SLABVOLT_CHECK_BOOTLOADER:-$OF_CHECK_BOOTLOADER}" "$tmp/$app.bin" "button_$app.bin" <<'PY'
 import hashlib, sys
 bl = bytearray(open(sys.argv[1], 'rb').read())
 merged = open(sys.argv[2], 'rb').read()

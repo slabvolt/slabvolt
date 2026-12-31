@@ -17,6 +17,12 @@ jobs:
       # Circuit files (RFC 0003) stay canonical, and their parts, pins and firmware hashes check.
       - run: cargo run -q -p slabvolt-cli -- circuit fmt --check circuits
       - run: cargo run -q -p slabvolt-cli -- circuit check circuits
+      # Arduino-ESP32 validation fixtures, matrix schema, and harness tests (offline, no ROMs).
+      - run: cargo run -q -p slabvolt-cli -- circuit fmt --check tests/arduino-validation/fixtures
+      - run: cargo run -q -p slabvolt-cli -- circuit check tests/arduino-validation/fixtures
+      - run: python3 scripts/arduino_validation.py validate
+      - run: python3 scripts/arduino_validation.py render-doc --check
+      - run: python3 -m unittest discover -s tests/arduino-validation
       # Official part packs must pass integrity, provenance and smoke-bench checks (#215).
       - run: cargo run -q -p slabvolt-cli -- validate-parts parts --official --run
       - uses: EmbarkStudios/cargo-deny-action@v2   # licences, advisories, bans
@@ -40,7 +46,7 @@ jobs:
         with: { targets: wasm32-unknown-unknown }
       - uses: Swatinem/rust-cache@v2
       # Simulation core crates must build for the web target.
-      - run: cargo check --target wasm32-unknown-unknown -p slabvolt-core -p slabvolt-analog -p slabvolt-digital -p slabvolt-netlist -p slabvolt-parts -p slabvolt-circuit-format -p slabvolt-circuit -p slabvolt-bom -p slabvolt-web -p slabvolt-cpu-riscv -p slabvolt-components -p slabvolt-firmware -p slabvolt-soc-esp32c3 -p slabvolt-engine -p slabvolt-component-api
+      - run: cargo check --target wasm32-unknown-unknown -p slabvolt-core -p slabvolt-analog -p slabvolt-digital -p slabvolt-netlist -p slabvolt-parts -p slabvolt-circuit-format -p slabvolt-circuit -p slabvolt-bom -p slabvolt-web -p slabvolt-cpu-riscv -p slabvolt-components -p slabvolt-firmware -p slabvolt-soc-esp32c3 -p slabvolt-engine -p slabvolt-component-api -p slabvolt-instruments -p slabvolt-kicad
       - run: cargo check --target wasm32-unknown-unknown -p slabvolt-circuit --features engine,demos
   gui:
     runs-on: ubuntu-latest

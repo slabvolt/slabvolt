@@ -65,6 +65,10 @@ Open the **Checks** panel below the Inspector to inspect electrical rule checks 
 
 *Figure 3: Live SPICE readings and ERC Checks for the finished LED circuit: 5.000 V supply, 1.939 V LED anode, 9.28 mA through R1, and zero check findings.*
 
+![DC values overlay and inspection cards for the ESP32-C3 and red LED in Slabvolt™](img/02-dc-overlay-inspect.gif)
+
+*Enabling **DC values** on the ESP32-C3 LED blink circuit overlays voltages, currents and power on the schematic. Clicking `U1` (ESP32-C3) or `D1` (red LED) opens a card with that component's live readings.*
+
 ## 5. Save, verify from the CLI, and inspect the BOM
 
 Press `Ctrl+S` (or click **Save As...**) to write the circuit in canonical RFC 0003 `.circuit.toml` format. The saved file holds both the simulation netlist and the schematic geometry.
@@ -89,6 +93,16 @@ All five examples live in `circuits/examples/` and can be opened directly from t
 | 2N3904 NPN low-side LED switch | `circuits/examples/npn-led-switch.circuit.toml` | Intermediate | BJT base biasing (10 kohm), low-side switching, collector saturation | `v(base) = 0.74 V`, `v(col) = 0.08 V`, `i(R2) = 12.9 mA` |
 | LM358 non-inverting amplifier (x2) | `circuits/examples/lm358-amplifier.circuit.toml` | Intermediate | LM358 SPICE macromodel, resistive feedback gain (1 + R4/R3 = 2), channel-2 termination | `v(vin) = 2.09 V`, `v(vout) = 4.19 V` |
 | 74HC08 AND gate logic indicator | `circuits/examples/hc08-and-gate.circuit.toml` | Intermediate | SN74HC08N DIP-14 pinout, 100 nF VCC decoupling (C1), grounded unused CMOS inputs, `nc` unused outputs | `v(out_y) = 4.86 V`, `i(R3) = 4.01 mA` |
+
+## Find parts, nets and commands with Ctrl+K
+
+Press `Ctrl+K` (`Cmd+K` on macOS) to open the search palette from the demo view or the editor. It searches the components in the open circuit (by reference such as `R1`, value or part name), nets (by name or label), the instruments, the demo circuits, starter examples and recently opened files, and the editor and app commands. Results are ranked by how well they match and grouped by kind, and each command shows its shortcut where it has one.
+
+Use `Up` and `Down` to move through the results and `Enter` to choose one. Choosing a component or net selects it and brings it into view on the canvas; choosing an instrument scrolls to it, and choosing a demo, example or recent file opens it. `Escape` closes the palette. The shortcut does nothing while the user is typing in a text field, so it does not interfere with editing values or naming nets.
+
+![Ctrl+K search and the Parts palette in the Slabvolt™ schematic editor](img/03-command-part-palette.gif)
+
+*`Ctrl+K` opens search across circuits, parts, nets, instruments and commands. The recording then opens the schematic editor, searches the Parts palette for resistors and switches between component categories.*
 
 ## What comes next
 

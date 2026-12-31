@@ -19,14 +19,19 @@ mod boards;
 pub mod brand;
 #[cfg(feature = "gui")]
 mod button;
+#[cfg(feature = "gui")]
+mod command_palette;
 #[cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
 mod console;
 #[cfg(feature = "gui")]
+mod dc_values;
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
 #[cfg(feature = "gui")]
 mod focus_ring;
+#[cfg(feature = "gui")]
+mod inspect_card;
 #[cfg(feature = "gui")]
 mod kind;
 #[cfg(feature = "gui")]
@@ -65,6 +70,9 @@ mod stats;
 #[cfg(feature = "gui")]
 mod status;
 #[cfg(feature = "gui")]
+mod status_sentence;
+mod stress;
+#[cfg(feature = "gui")]
 mod supply;
 #[cfg(feature = "gui")]
 pub mod theme;
@@ -85,5 +93,6 @@ pub use serial::SerialMonitorPanel;
 #[cfg(feature = "gui")]
 mod scope_export;
 
+mod firmware_picker;
 #[cfg(feature = "gui")]
 mod transport;

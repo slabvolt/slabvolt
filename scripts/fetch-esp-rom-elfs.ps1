@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 $Release = "20260528"
 $Sha256 = "caa463d3cbef2430a5a35847c1d9f2f152403b17a802050927ff60c8da54fe46"
 $Root = Split-Path -Parent $PSScriptRoot
-$Out = if ($env:OF_ESP_ROM_DIR) { $env:OF_ESP_ROM_DIR } else { Join-Path $Root ".cache\esp-rom-elfs\$Release" }
+$Out = if ($env:SLABVOLT_ESP_ROM_DIR) { $env:SLABVOLT_ESP_ROM_DIR } elseif ($env:OF_ESP_ROM_DIR) { $env:OF_ESP_ROM_DIR } else { Join-Path $Root ".cache\esp-rom-elfs\$Release" }
 $Tarball = "esp-rom-elfs-$Release.tar.gz"
 $Url = "https://github.com/espressif/esp-rom-elfs/releases/download/$Release/$Tarball"
 # Keep in step with slabvolt_soc_esp32c3::bootloader::{ESPFLASH_RELEASE, C3_BOOTLOADER_FILE, C3_BOOTLOADER_SHA256}.

@@ -565,6 +565,7 @@ mod tests {
     fn frame(ctx: &egui::Context, kind: DemoKind, snap: &Snapshot, wires: Option<&Overlay>, time: f64) -> String {
         use crate::meters_ui::MeterView;
         let view = MeterView {
+            dc: None,
             arm: None,
             pending_a: None,
             meters: &[],
@@ -755,6 +756,7 @@ mod tests {
             readings: &[],
             bench: Default::default(),
             wires: Some(&o),
+            dc: None,
         };
         let raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(980.0, 1200.0))),

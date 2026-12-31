@@ -1,0 +1,35 @@
+[package]
+name = "slabvolt-sweep"
+description = "Headless deterministic scenario sweep spec, expander, evaluator, and parallel runner."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["host"]
+host = [
+    "dep:slabvolt-circuit",
+    "dep:slabvolt-components",
+    "dep:slabvolt-engine",
+    "dep:slabvolt-soc-esp32c3",
+]
+
+[dependencies]
+serde.workspace = true
+slabvolt-core.workspace = true
+slabvolt-instruments.workspace = true
+slabvolt-parts.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+slabvolt-circuit = { workspace = true, features = ["engine", "fs"], optional = true }
+slabvolt-components = { workspace = true, optional = true }
+slabvolt-engine = { workspace = true, optional = true }
+slabvolt-soc-esp32c3 = { workspace = true, optional = true }

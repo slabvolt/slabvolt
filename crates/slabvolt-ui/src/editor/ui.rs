@@ -115,7 +115,10 @@ pub fn show_palette(ui: &mut Ui, editor: &mut EditorState) {
             ui.weak("Click canvas · R rotate · Esc cancel");
         }
         _ => {
-            ui.weak("Click a part to place · R rotate · Del delete · Ctrl+D duplicate");
+            ui.weak(format!(
+                "Click a part to place · R rotate · Del delete · {} duplicate",
+                crate::theme::shortcut_label("D")
+            ));
         }
     }
 }
@@ -130,6 +133,7 @@ pub(crate) fn show_editor_canvas(
     supply: SupplyStatus,
     findings: &[CheckFinding],
     wire_overlay: Option<&crate::wire_flow::Overlay>,
+    dc_overlay: Option<&crate::dc_values::DcOverlay>,
     last_error: &mut Option<String>,
 ) {
     let cat = catalog();
@@ -252,7 +256,40 @@ pub(crate) fn show_editor_canvas(
         let (rect, response) = ui.allocate_exact_size(desired, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
 
-        let origin = rect.min + vec2(12.0, 12.0);
+        // Command palette reveal: centre the chosen item when the canvas
+        // clips the circuit, and scroll the page so the canvas is in view.
+        if let Some(target) = editor.reveal.take() {
+            let centre = reveal_centre(&doc.file, cat, &board, &target);
+            editor.view_shift = [0.0, 0.0];
+            if let Some([cx, cy]) = centre {
+                let content = vec2(world_size.x * scale, world_size.y * scale + 24.0);
+                let visible = rect.size();
+                if content.y > visible.y {
+                    editor.view_shift[1] = visible.y * 0.5 - (12.0 + cy * scale);
+                }
+                if content.x > visible.x {
+                    editor.view_shift[0] = visible.x * 0.5 - (12.0 + cx * scale);
+                }
+                let clamp = |shift: f32, content: f32, visible: f32| {
+                    if content <= visible {
+                        0.0
+                    } else {
+                        shift.clamp(visible - content, 0.0)
+                    }
+                };
+                editor.view_shift[0] = clamp(editor.view_shift[0], content.x, visible.x);
+                editor.view_shift[1] = clamp(editor.view_shift[1], content.y, visible.y);
+            }
+            ui.scroll_to_rect_animation(
+                rect,
+                Some(egui::Align::Center),
+                egui::style::ScrollAnimation {
+                    points_per_second: f32::INFINITY,
+                    duration: egui::Rangef::new(0.0, 0.0),
+                },
+            );
+        }
+        let origin = rect.min + vec2(12.0 + editor.view_shift[0], 12.0 + editor.view_shift[1]);
         let to_screen = |x: f32, y: f32| pos2(origin.x + x * scale, origin.y + y * scale);
         let pt = |p: Point| to_screen(p.x, p.y);
         let to_world = |s: Pos2| [(s.x - origin.x) / scale, (s.y - origin.y) / scale];
@@ -874,6 +911,8 @@ pub(crate) fn show_editor_canvas(
             }
         }
 
+        crate::dc_values::paint(&painter, &board, dc_overlay, |p| to_screen(p.x, p.y));
+
         // Non-blocking editor footer strip
         ui.horizontal(|ui| {
             let tool_text = match &editor.tool {
@@ -914,10 +953,10 @@ pub(crate) fn show_editor_canvas(
             }
             if let Some(err) = last_error.as_deref() {
                 ui.separator();
-                ui.colored_label(Color32::from_rgb(220, 80, 60), err);
+                ui.colored_label(crate::theme::EDITOR_ERROR, err);
             } else if let Some(v) = route_violations.first() {
                 ui.separator();
-                ui.colored_label(Color32::from_rgb(220, 150, 50), format!("Routing check: {v}"));
+                ui.colored_label(crate::theme::EDITOR_WARNING, format!("Routing check: {v}"));
             }
         });
     });
@@ -1329,6 +1368,9 @@ fn show_component_inspector(
             }
         }
     }
+
+    // Firmware file (#171)
+    crate::firmware_picker::show_firmware_picker(ui, doc, comp.reference());
 
     // Rotation
     ui.separator();
@@ -1843,7 +1885,7 @@ pub fn show_onboarding(
     }
 
     let pal = crate::theme::current(ctx);
-    let accent = Color32::from_rgb(0xff, 0x5a, 0x14);
+    let accent = crate::theme::BRAND_ORANGE;
     let mut action = OnboardingAction::None;
     let mut window_open = state.open;
 
@@ -1878,7 +1920,7 @@ pub fn show_onboarding(
                     RichText::new(pal.caps("New blank circuit"))
                         .monospace()
                         .strong()
-                        .color(Color32::WHITE),
+                        .color(crate::theme::ON_BRAND_INK),
                 )
                 .fill(accent)
                 .corner_radius(egui::CornerRadius::same(2));
@@ -1994,6 +2036,43 @@ pub fn show_onboarding(
     action
 }
 
+/// World centre of a reveal target: a component or symbol body, or the
+/// middle of a net's routed wires (its label when it has no route).
+fn reveal_centre(
+    file: &CircuitFile,
+    cat: &crate::editor::PaletteCatalog,
+    board: &wiring::Schematic,
+    target: &crate::editor::canvas::RevealTarget,
+) -> Option<[f32; 2]> {
+    match target {
+        crate::editor::canvas::RevealTarget::Component(r) => {
+            let b = item_world_bounds(file, cat, r)?;
+            Some([(b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5])
+        }
+        crate::editor::canvas::RevealTarget::Net(name) => {
+            let pts: Vec<[f32; 2]> = board
+                .nets
+                .iter()
+                .filter(|n| n.name.eq_ignore_ascii_case(name))
+                .filter_map(|n| n.route.as_ref())
+                .flat_map(|route| route.polylines.iter().flatten())
+                .map(|p| [p.x, p.y])
+                .collect();
+            if !pts.is_empty() {
+                let n = pts.len() as f32;
+                return Some([
+                    pts.iter().map(|p| p[0]).sum::<f32>() / n,
+                    pts.iter().map(|p| p[1]).sum::<f32>() / n,
+                ]);
+            }
+            file.labels
+                .iter()
+                .find(|l| l.net().eq_ignore_ascii_case(name))
+                .map(|l| l.at)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2010,7 +2089,16 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_palette(ui, &mut editor);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected empty canvas error: {err:?}");
@@ -2028,7 +2116,16 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_palette(ui, &mut editor);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected editor canvas error: {err:?}");
@@ -2037,7 +2134,7 @@ mod tests {
         let p1 =
             crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R1", "2")).unwrap();
         let p2 =
-            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1")).unwrap();
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1A")).unwrap();
         let board = route_document(&doc.file).unwrap().schematic;
         editor.arm_wire();
         editor.click_wire(&mut doc, &board, cat, p1).unwrap();
@@ -2056,7 +2153,16 @@ mod tests {
         };
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected wire preview canvas error: {err:?}");
@@ -2065,7 +2171,16 @@ mod tests {
         editor.arm_label("SIG_1");
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected label canvas error: {err:?}");
@@ -2091,7 +2206,16 @@ mod tests {
         doc.selection.clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_inspector(ui, &mut doc, &mut editor, &mut err);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         // Component selection
@@ -2144,6 +2268,7 @@ mod tests {
                     &mut editor,
                     SupplyStatus::default(),
                     &findings,
+                    None,
                     None,
                     &mut err,
                 );
