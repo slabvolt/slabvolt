@@ -49,33 +49,53 @@ pub struct PinLink {
     pub target: u32,
 }
 
-/// Event code for "pin `pin` now does `out`": bits 15:8 pin, 5 pull-down,
-/// 4 pull-up, 3:2 drive strength, 1:0 level (0 low, 1 high, 2
-/// high-impedance).
-pub fn pin_code(pin: u8, out: PinOut) -> u32 {
+/// Maximum CPU engine ID that fits in the 12-bit namespace (bits 29:18) of
+/// [`pin_code_for`] and [`adc_request_code_for`].
+///
+/// Bits 31 and 30 remain clear so ESP32-C3 codes never collide with
+/// [`adc_value_code`] (bit 31) or `slabvolt-components` analog event codes
+/// (bit 30).
+pub const MAX_ENGINE_ID: u32 = 0x0fff;
+
+/// Event code for "engine `engine`'s pin `pin` now does `out`":
+/// bits 29:18 engine ID (0..=[`MAX_ENGINE_ID`]), bits 17:16 = 0,
+/// bits 15:8 pin, bit 5 pull-down, bit 4 pull-up, bits 3:2 drive strength,
+/// bits 1:0 level (0 low, 1 high, 2 high-impedance).
+pub fn pin_code_for(engine: u32, pin: u8, out: PinOut) -> u32 {
+    debug_assert!(
+        engine <= MAX_ENGINE_ID,
+        "engine id {engine} exceeds MAX_ENGINE_ID ({MAX_ENGINE_ID})"
+    );
     let level = match out.level {
         Some(false) => 0,
         Some(true) => 1,
         None => 2,
     };
-    (u32::from(pin) << 8)
+    ((engine & MAX_ENGINE_ID) << 18)
+        | (u32::from(pin) << 8)
         | (u32::from(out.pull_down) << 5)
         | (u32::from(out.pull_up) << 4)
         | (u32::from(out.strength & 3) << 2)
         | level
 }
 
-/// Inverse of [`pin_code`].
-pub fn decode_pin_code(code: u32) -> Option<(u8, PinOut)> {
+/// Event code for "pin `pin` now does `out`" on engine `0`.
+pub fn pin_code(pin: u8, out: PinOut) -> u32 {
+    pin_code_for(0, pin, out)
+}
+
+/// Inverse of [`pin_code_for`].
+pub fn decode_pin_code_with_engine(code: u32) -> Option<(u32, u8, PinOut)> {
     let level = match code & 3 {
         0 => Some(false),
         1 => Some(true),
         2 => None,
         _ => return None,
     };
-    (code >> 16 == 0 && code & 0xc0 == 0).then_some(())?;
+    (code >> 30 == 0 && ((code >> 16) & 3) == 0 && code & 0xc0 == 0).then_some(())?;
     Some((
-        (code >> 8) as u8,
+        (code >> 18) & MAX_ENGINE_ID,
+        ((code >> 8) & 0xff) as u8,
         PinOut {
             level,
             strength: ((code >> 2) & 3) as u8,
@@ -85,8 +105,14 @@ pub fn decode_pin_code(code: u32) -> Option<(u8, PinOut)> {
     ))
 }
 
-/// Every event code a pin can produce, for registering analog actions.
-pub fn all_pin_codes(pin: u8) -> impl Iterator<Item = (u32, PinOut)> {
+/// Inverse of [`pin_code`] (engine `0`).
+pub fn decode_pin_code(code: u32) -> Option<(u8, PinOut)> {
+    let (engine, pin, out) = decode_pin_code_with_engine(code)?;
+    (engine == 0).then_some((pin, out))
+}
+
+/// Every event code a pin on `engine` can produce, for registering analog actions.
+pub fn all_pin_codes_for(engine: u32, pin: u8) -> impl Iterator<Item = (u32, PinOut)> {
     (0..16u8).flat_map(move |bits| {
         [Some(false), Some(true), None].into_iter().map(move |level| {
             let out = PinOut {
@@ -95,9 +121,14 @@ pub fn all_pin_codes(pin: u8) -> impl Iterator<Item = (u32, PinOut)> {
                 pull_up: bits & 4 != 0,
                 pull_down: bits & 8 != 0,
             };
-            (pin_code(pin, out), out)
+            (pin_code_for(engine, pin, out), out)
         })
     })
+}
+
+/// Every event code a pin on engine `0` can produce, for registering analog actions.
+pub fn all_pin_codes(pin: u8) -> impl Iterator<Item = (u32, PinOut)> {
+    all_pin_codes_for(0, pin)
 }
 
 /// Event code telling the chip "the pad of `pin` is now at logic
@@ -111,15 +142,33 @@ pub fn decode_input_code(code: u32) -> Option<(u8, bool)> {
     (code >> 16 == 1 && code & 0xfe == 0).then_some(((code >> 8) as u8, code & 1 != 0))
 }
 
-/// Event code asking for the voltage on ADC pad `pad` (GPIO0 to GPIO5):
+/// Event code asking for the voltage on ADC pad `pad` (GPIO0 to GPIO5)
+/// for `engine`: bits 29:18 engine ID (0..=[`MAX_ENGINE_ID`]),
 /// bits 17:16 = 2, bits 15:8 pad.
-pub fn adc_request_code(pad: u8) -> u32 {
-    (2 << 16) | (u32::from(pad) << 8)
+pub fn adc_request_code_for(engine: u32, pad: u8) -> u32 {
+    debug_assert!(
+        engine <= MAX_ENGINE_ID,
+        "engine id {engine} exceeds MAX_ENGINE_ID ({MAX_ENGINE_ID})"
+    );
+    ((engine & MAX_ENGINE_ID) << 18) | (2 << 16) | (u32::from(pad) << 8)
 }
 
-/// Inverse of [`adc_request_code`].
+/// Event code asking for the voltage on ADC pad `pad` (GPIO0 to GPIO5)
+/// for engine `0`.
+pub fn adc_request_code(pad: u8) -> u32 {
+    adc_request_code_for(0, pad)
+}
+
+/// Inverse of [`adc_request_code_for`].
+pub fn decode_adc_request_with_engine(code: u32) -> Option<(u32, u8)> {
+    (code >> 30 == 0 && ((code >> 16) & 3) == 2 && code & 0xff == 0)
+        .then_some(((code >> 18) & MAX_ENGINE_ID, ((code >> 8) & 0xff) as u8))
+}
+
+/// Inverse of [`adc_request_code`] (engine `0`).
 pub fn decode_adc_request(code: u32) -> Option<u8> {
-    (code >> 16 == 2 && code & 0xff == 0).then_some((code >> 8) as u8)
+    let (engine, pad) = decode_adc_request_with_engine(code)?;
+    (engine == 0).then_some(pad)
 }
 
 /// The event codes that answer [`adc_request_code`] for `pad`: bit 31
@@ -185,6 +234,8 @@ pub enum DebugStop {
 #[derive(Debug)]
 pub struct Esp32c3Engine {
     name: String,
+    /// Engine ID used to namespace outgoing analog event codes.
+    engine_id: u32,
     /// The chip.
     pub soc: Esp32c3,
     links: Vec<PinLink>,
@@ -208,6 +259,7 @@ impl Esp32c3Engine {
     pub fn new(name: &str, soc: Esp32c3) -> Self {
         Self {
             name: name.to_owned(),
+            engine_id: 0,
             soc,
             links: Vec::new(),
             adc_links: Vec::new(),
@@ -218,6 +270,16 @@ impl Esp32c3Engine {
             edge_log: None,
             last_debug_stop: None,
         }
+    }
+
+    /// Set the engine ID used to namespace outgoing [`pin_code_for`] and
+    /// [`adc_request_code_for`] events on the shared analog engine.
+    pub fn set_engine_id(&mut self, engine_id: u32) {
+        debug_assert!(
+            engine_id <= MAX_ENGINE_ID,
+            "engine id {engine_id} exceeds MAX_ENGINE_ID ({MAX_ENGINE_ID})"
+        );
+        self.engine_id = engine_id;
     }
 
     /// Start keeping every pin edge from now on (forwarded or still pending).
@@ -300,12 +362,12 @@ impl Esp32c3Engine {
         self.sent = self.soc.pin_edges().len();
         for e in edges {
             for l in self.links.iter().filter(|l| l.pin == e.pin) {
-                out.push((e.at, l.target, pin_code(e.pin, e.out)));
+                out.push((e.at, l.target, pin_code_for(self.engine_id, e.pin, e.out)));
             }
         }
         for r in self.soc.bus.saradc.take_requests() {
             for &(_, target) in self.adc_links.iter().filter(|&&(p, _)| p == r.pad) {
-                out.push((r.at, target, adc_request_code(r.pad)));
+                out.push((r.at, target, adc_request_code_for(self.engine_id, r.pad)));
             }
         }
         out
@@ -354,7 +416,7 @@ impl Engine for Esp32c3Engine {
             self.sent = self.soc.pin_edges().len();
             for e in edges {
                 for l in self.links.iter().filter(|l| l.pin == e.pin) {
-                    cx.schedule(e.at, l.target, pin_code(e.pin, e.out));
+                    cx.schedule(e.at, l.target, pin_code_for(self.engine_id, e.pin, e.out));
                 }
             }
         }
@@ -391,12 +453,12 @@ impl Engine for Esp32c3Engine {
             };
             for e in edges {
                 for l in self.links.iter().filter(|l| l.pin == e.pin) {
-                    sent(cx, e.at, l.target, pin_code(e.pin, e.out));
+                    sent(cx, e.at, l.target, pin_code_for(self.engine_id, e.pin, e.out));
                 }
             }
             for r in self.soc.bus.saradc.take_requests() {
                 for &(_, target) in self.adc_links.iter().filter(|&&(p, _)| p == r.pad) {
-                    sent(cx, r.at, target, adc_request_code(r.pad));
+                    sent(cx, r.at, target, adc_request_code_for(self.engine_id, r.pad));
                 }
             }
             let t = self.soc.hart.local_time();
@@ -484,5 +546,35 @@ mod tests {
         assert!((hi.volts - 2.475).abs() < 1e-12 && hi.rising && hi.code == input_code(4, true));
         assert!((lo.volts - 0.825).abs() < 1e-12 && !lo.rising && lo.code == input_code(4, false));
         assert!(initial_input_level(1.7, 3.3) && !initial_input_level(1.6, 3.3));
+    }
+
+    #[test]
+    fn namespaced_codes_are_disjoint_across_engines_and_other_components() {
+        let mut seen = std::collections::BTreeSet::new();
+        for engine in [0, 1, 2, 7, MAX_ENGINE_ID] {
+            for pin in [0u8, 4, 21] {
+                for (code, out) in all_pin_codes_for(engine, pin) {
+                    assert_eq!(code >> 30, 0, "must stay clear of bit 30/31 component/value spaces");
+                    assert_eq!(decode_pin_code_with_engine(code), Some((engine, pin, out)));
+                    assert_eq!(decode_adc_request_with_engine(code), None);
+                    assert_eq!(decode_input_code(code), None);
+                    assert!(seen.insert(code));
+                }
+            }
+            for pad in 0..6u8 {
+                let req = adc_request_code_for(engine, pad);
+                assert_eq!(req >> 30, 0, "must stay clear of bit 30/31 component/value spaces");
+                assert_eq!(decode_adc_request_with_engine(req), Some((engine, pad)));
+                assert_eq!(decode_pin_code_with_engine(req), None);
+                assert_eq!(decode_input_code(req), None);
+                assert!(seen.insert(req));
+            }
+        }
+        // Engine 0 helpers remain identical to the un-namespaced defaults.
+        assert_eq!(pin_code_for(0, 4, PinOut::HIZ), pin_code(4, PinOut::HIZ));
+        assert_eq!(adc_request_code_for(0, 2), adc_request_code(2));
+        // Engine > 0 does not decode through engine-0-only decoders.
+        assert_eq!(decode_pin_code(pin_code_for(1, 4, PinOut::HIZ)), None);
+        assert_eq!(decode_adc_request(adc_request_code_for(1, 2)), None);
     }
 }

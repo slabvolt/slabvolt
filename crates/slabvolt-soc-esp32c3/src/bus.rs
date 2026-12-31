@@ -98,6 +98,9 @@ pub struct SocBus {
     input_horizon: Option<SimTime>,
     /// GPIO pads the circuit watches (see [`Self::note_linked_pin`]).
     linked_pins: u32,
+    /// Set when flash contents or the cache/MMU mapping changed, so the
+    /// hart must drop decoded instructions before its next fetch.
+    icache_stale: bool,
 }
 
 impl Default for SocBus {
@@ -159,6 +162,7 @@ impl SocBus {
             pins_dirty: false,
             input_horizon: None,
             linked_pins: 0,
+            icache_stale: false,
         };
         bus.sync_i2c_signals();
         bus
@@ -263,12 +267,14 @@ impl SocBus {
             self.cache.map(n as usize, n);
         }
         self.flash.write_raw(start, bytes);
+        self.icache_stale = true;
         Ok((start, end))
     }
 
     /// Back-door write used by loaders: also fills ROM, which the hart
     /// cannot write, and the flash behind a mapped cache window.
     pub fn load(&mut self, addr: u32, bytes: &[u8]) -> Result<(), BusError> {
+        self.icache_stale = true;
         if Self::window(addr, bytes.len() as u32).is_some() {
             for (i, b) in bytes.iter().enumerate() {
                 let a = addr + i as u32;
@@ -280,6 +286,13 @@ impl SocBus {
         let (m, off) = self.locate(addr, bytes.len() as u32).ok_or(BusError { addr })?;
         self.mem_mut(m)[off..off + bytes.len()].copy_from_slice(bytes);
         Ok(())
+    }
+
+    /// Note that instruction bytes behind the flash windows may have
+    /// changed (flash written, MMU remapped, cache enabled, disabled or
+    /// invalidated). The hart drops its decode cache before its next fetch.
+    pub fn mark_icache_stale(&mut self) {
+        self.icache_stale = true;
     }
 
     /// Read memory without side effects (peripherals excluded). Flash
@@ -403,6 +416,7 @@ impl SocBus {
         self.uart0.set_tx_line(tx_line0);
         self.gpio.reset();
         self.cache = Cache::new();
+        self.icache_stale = true;
         self.spi = [SpiMem::new(), SpiMem::new()];
         self.system = System::new();
         self.systimer = Systimer::new();
@@ -643,6 +657,7 @@ impl SocBus {
             map::TIMG1_BASE => self.timg[1].read(off),
             map::RTC_CNTL_BASE => self.rtc_cntl.read(off),
             map::LEDC_BASE => self.ledc.read(off),
+            map::I2C0_BASE if off == crate::i2c::reg::DATA => Some(self.i2c.pop_data()),
             map::I2C0_BASE => self.i2c.read(off),
             map::SPI2_BASE => self.spi2.read(off),
             map::APB_SARADC_BASE => self.saradc.read(off),
@@ -711,10 +726,28 @@ impl SocBus {
             map::RTC_CNTL_BASE if self.rtc_cntl.write_static(off, v).is_some() => Some(()),
             map::INTERRUPT_BASE => self.intmatrix.write(off, v),
             map::SYSTEM_BASE => self.system.write(off, v),
-            map::SPI0_BASE => self.spi[0].write(off, v, &mut self.flash),
-            map::SPI1_BASE => self.spi[1].write(off, v, &mut self.flash),
-            map::EXTMEM_BASE => self.cache.write(off, v),
-            map::MMU_TABLE_BASE => self.cache.mmu_write(off, v),
+            map::SPI0_BASE | map::SPI1_BASE => {
+                let i = usize::from(block == map::SPI1_BASE);
+                let written = self.spi[i].write(off, v, &mut self.flash);
+                // A flash command may have programmed or erased code.
+                self.icache_stale = true;
+                written
+            }
+            map::EXTMEM_BASE => {
+                let written = self.cache.write(off, v);
+                if matches!(
+                    off,
+                    cache::reg::ICACHE_CTRL | cache::reg::ICACHE_CTRL1 | cache::reg::ICACHE_SYNC_CTRL
+                ) {
+                    self.icache_stale = true;
+                }
+                written
+            }
+            map::MMU_TABLE_BASE => {
+                let written = self.cache.mmu_write(off, v);
+                self.icache_stale = true;
+                written
+            }
             map::UART0_BASE if off == uart::reg::FIFO => {
                 self.uart_tx.push(v as u8);
                 Some(())
@@ -740,6 +773,67 @@ fn get(bytes: &[u8], size: Size) -> u32 {
         Size::Byte => u32::from(bytes[0]),
         Size::Half => u32::from(u16::from_le_bytes([bytes[0], bytes[1]])),
         Size::Word => u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+    }
+}
+
+impl SocBus {
+    /// Read `size` bytes at `addr` as a debugger: the same value the hart
+    /// would read, but without side effects. FIFO reads (`UART_FIFO`,
+    /// I2C `DATA`) do not pop, `RNG_DATA_REG` does not advance, unmodelled
+    /// registers are not counted, and no peripheral sync is requested.
+    pub fn debug_read(&self, addr: u32, size: Size) -> Result<u32, BusError> {
+        let n = size.bytes();
+        if within(map::PERIPHERALS, addr, n) {
+            let word = self.periph_peek(addr & !3);
+            let shift = 8 * (addr & 3);
+            return Ok(match size {
+                Size::Byte => (word >> shift) & 0xff,
+                Size::Half => (word >> shift) & 0xffff,
+                Size::Word => word,
+            });
+        }
+        if let Some(bus) = Self::window(addr, n) {
+            return self.window_read(addr, size, bus).map_err(|_| BusError { addr });
+        }
+        let (m, off) = self.locate(addr, n).ok_or(BusError { addr })?;
+        Ok(get(&self.mem(m)[off..], size))
+    }
+
+    /// [`Self::periph_read`] without side effects.
+    fn periph_peek(&self, addr: u32) -> u32 {
+        let block = addr & !(map::BLOCK - 1);
+        let off = addr - block;
+        let v = match block {
+            map::GPIO_BASE if off == GPIO_STRAP => Some(self.strapping),
+            map::GPIO_BASE => self.gpio.read(off),
+            map::RTC_CNTL_BASE if off >= map::EFUSE_OFFSET => self.efuse.read(off - map::EFUSE_OFFSET),
+            map::RTC_CNTL_BASE if self.rtc_cntl.read_static(off).is_some() => self.rtc_cntl.read_static(off),
+            map::USB_SERIAL_JTAG_BASE => self.usb_serial.read(off),
+            map::APB_CTRL_BASE if off == rng::DATA => Some(self.rng.peek_word()),
+            map::SHA_BASE => self.sha.read(off),
+            map::IO_MUX_BASE => self.gpio.io_mux_read(off),
+            map::SYSTIMER_BASE => self.systimer.read(off),
+            map::TIMG0_BASE => self.timg[0].read(off),
+            map::TIMG1_BASE => self.timg[1].read(off),
+            map::RTC_CNTL_BASE => self.rtc_cntl.read(off),
+            map::LEDC_BASE => self.ledc.read(off),
+            map::I2C0_BASE if off == crate::i2c::reg::DATA => Some(self.i2c.peek_data()),
+            map::I2C0_BASE => self.i2c.peek(off),
+            map::SPI2_BASE => self.spi2.read(off),
+            map::APB_SARADC_BASE => self.saradc.read(off),
+            map::INTERRUPT_BASE => self.intmatrix.read(off),
+            map::SYSTEM_BASE => self.system.read(off),
+            map::SPI0_BASE => self.spi[0].read(off),
+            map::SPI1_BASE => self.spi[1].read(off),
+            map::EXTMEM_BASE => self.cache.read(off),
+            map::MMU_TABLE_BASE => self.cache.mmu_read(off),
+            map::UART0_BASE if off == uart::reg::FIFO => Some(u32::from(self.uart0.peek_rx())),
+            map::UART0_BASE => self.uart0.read(off),
+            map::UART1_BASE if off == uart::reg::FIFO => Some(u32::from(self.uart1.peek_rx())),
+            map::UART1_BASE => self.uart1.read(off),
+            _ => None,
+        };
+        v.unwrap_or_else(|| self.regs.get(&addr).copied().unwrap_or(0))
     }
 }
 
@@ -805,6 +899,10 @@ impl Bus for SocBus {
 
     fn take_sync_request(&mut self) -> bool {
         std::mem::take(&mut self.sync)
+    }
+
+    fn take_icache_invalidate(&mut self) -> bool {
+        std::mem::take(&mut self.icache_stale)
     }
 
     fn csr_cycles(&mut self, cycles: u64) {
