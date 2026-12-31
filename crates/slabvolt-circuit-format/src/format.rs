@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use toml::Spanned;
 
+use crate::interconnect::{DEFAULT_AMBIENT_C, InterconnectModel, InterconnectSettings, TraceEntry, WireEntry};
+
 /// Newest format this crate reads and writes.
 pub const FORMAT_VERSION: u32 = 1;
 
@@ -57,6 +59,15 @@ pub struct CircuitFile {
     /// Named serial buses and their fidelity level (`transaction` or `pin`, RFC 0002 / B2; additive, `format` stays 1).
     #[serde(default, rename = "bus")]
     pub buses: Vec<BusEntry>,
+    /// Wire and PCB trace interconnect settings (W1, #142; additive, `format` stays 1).
+    #[serde(default)]
+    pub interconnect: InterconnectSettings,
+    /// Physical wire segments on nets (W1, #142; additive, `format` stays 1).
+    #[serde(default, rename = "wire")]
+    pub wires: Vec<WireEntry>,
+    /// Physical PCB trace segments on nets (W1, #142; additive, `format` stays 1).
+    #[serde(default, rename = "trace")]
+    pub traces: Vec<TraceEntry>,
 }
 
 impl CircuitFile {
@@ -68,6 +79,29 @@ impl CircuitFile {
     /// The `[[bus]]` with this name (exact match).
     pub fn bus(&self, name: &str) -> Option<&BusEntry> {
         self.buses.iter().find(|b| b.name() == name)
+    }
+
+    /// Effective interconnect simulation model: explicit `[interconnect] model`
+    /// when set, otherwise `Resistive` if any `[[wire]]` or `[[trace]]` is
+    /// present, else `Ideal`.
+    #[must_use]
+    pub fn effective_interconnect_model(&self) -> InterconnectModel {
+        self.interconnect
+            .model
+            .unwrap_or(if self.wires.is_empty() && self.traces.is_empty() {
+                InterconnectModel::Ideal
+            } else {
+                InterconnectModel::Resistive
+            })
+    }
+
+    /// Effective ambient temperature (°C) for conductor resistance and ampacity.
+    #[must_use]
+    pub fn effective_ambient_c(&self) -> f64 {
+        self.interconnect
+            .ambient_c
+            .or(self.sim.temperature_c)
+            .unwrap_or(DEFAULT_AMBIENT_C)
     }
 }
 
