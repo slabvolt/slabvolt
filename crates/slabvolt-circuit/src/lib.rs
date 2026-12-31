@@ -36,6 +36,8 @@ pub mod fs;
 #[cfg(all(feature = "fs", not(target_arch = "wasm32")))]
 pub mod history;
 #[cfg(feature = "engine")]
+pub mod interconnect;
+#[cfg(feature = "engine")]
 pub mod library;
 #[cfg(feature = "engine")]
 pub mod loads;
@@ -47,3 +49,5 @@ pub mod resistance;
 pub mod stress;
 
 pub use slabvolt_circuit_format::*;
+#[cfg(feature = "engine")]
+pub use slabvolt_component_api::Health;

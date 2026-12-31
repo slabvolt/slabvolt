@@ -344,6 +344,7 @@ mod render_tests {
                             readings: &[],
                             bench: Default::default(),
                             wires: Option::None,
+                            dc: Option::None,
                         },
                     );
                     assert_eq!(overlay(ui, DemoKind::Blink, Option::None, &list), 1, "{state:?}");

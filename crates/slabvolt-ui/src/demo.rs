@@ -113,6 +113,8 @@ pub struct SlabvoltDemo {
     fits_stale: bool,
     /// Moving-current wires on the schematic (COD-13; off by default).
     show_current_flow: bool,
+    /// Click-to-inspect part or net card (#199), run view only.
+    inspect: crate::inspect_card::Inspect,
     /// DC values written on the schematic (#213; off by default).
     show_dc_values: bool,
     /// The look (saved; Classic by default) and the theme last applied to
@@ -260,6 +262,7 @@ impl SlabvoltDemo {
             fits_stale: true,
             show_startup_animation: prefs.show_startup_animation,
             show_current_flow: prefs.show_current_flow,
+            inspect: crate::inspect_card::Inspect::default(),
             show_dc_values: prefs.show_dc_values,
             theme: appearance.theme(),
             layout: appearance.layout(),
@@ -1424,6 +1427,13 @@ impl SlabvoltDemo {
         self.poll_open();
         self.poll_save(&ctx);
         self.poll_diff_pick();
+        // Esc closes an open inspect card before it reaches time travel or the editor.
+        if self.inspect.is_open()
+            && !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.inspect.close();
+        }
         self.palette_keys = crate::command_palette::handle_keys(&ctx, &mut self.command_palette);
         if !self.command_palette.open {
             self.handle_document_shortcuts(&ctx);
@@ -1744,6 +1754,8 @@ impl SlabvoltDemo {
                 psu_readout(ui, view_snap, view_band);
                 self.update_status(snap);
                 ui.add_space(4.0);
+                crate::status_sentence::show(ui, view_snap, crate::status_sentence::Run::of(snap));
+                ui.add_space(4.0);
                 self.status_strip(ui, view_snap);
 
                 self.bounce_controls(ui, snap, view_snap);
@@ -1828,6 +1840,7 @@ impl SlabvoltDemo {
                 if !self.is_editor_active() {
                     crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
                 }
+                self.update_inspect(ui, view_snap, &hit);
                 self.apply_hit(hit, snap, view_snap);
                 ui.add_space(12.0);
                 self.serial_and_logic(ui, snap, view_snap);
@@ -1854,12 +1867,13 @@ impl SlabvoltDemo {
             .rect;
         let bottom = egui::Panel::bottom(("dash-status", 0))
             .resizable(false)
-            .exact_size(crate::status::STRIP_HEIGHT + DASH_GAP + DASH_FOOTER_H)
+            .exact_size(crate::status::STRIP_HEIGHT + DASH_GAP + DASH_FOOTER_H + crate::status_sentence::ROW_HEIGHT)
             .frame(Frame::NONE.inner_margin(Margin {
                 top: gap,
                 ..Margin::ZERO
             }))
             .show(ui, |ui| {
+                crate::status_sentence::show(ui, view_snap, crate::status_sentence::Run::of(snap));
                 self.status_strip(ui, view_snap);
                 // Facts only: version, demo, run state and speed.
                 let state = if snap.booting {
@@ -2045,6 +2059,7 @@ impl SlabvoltDemo {
                         if !self.is_editor_active() {
                             crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
                         }
+                        self.update_inspect(ui, view_snap, &hit);
                         self.apply_hit(hit, snap, view_snap);
                         ui.add_space(12.0);
                         self.serial_and_logic(ui, snap, view_snap);
@@ -3078,6 +3093,76 @@ impl SlabvoltDemo {
                 ui.weak("seed 0 is the firmware bounce test train");
             }
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn select_for_test(&mut self, kind: DemoKind) {
+        self.select(kind);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn kind_for_test(&self) -> DemoKind {
+        self.kind
+    }
+
+    #[cfg(test)]
+    pub(crate) fn session_snapshot_time(&self) -> f64 {
+        self.session.snapshot().time
+    }
+
+    #[cfg(test)]
+    pub(crate) fn snapshot_count(&self) -> usize {
+        self.snapshots.len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pin_latest_for_test(&mut self) {
+        if let Some(id) = self.console.log.entries().last().map(|e| e.id) {
+            self.console.select(id);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pinned_time_for_test(&self) -> Option<f64> {
+        self.pin.as_ref().map(|(_, t, _)| *t)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_editor_for_test(&mut self) {
+        self.editor.palette_open = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inspect_open_for_test(&self) -> bool {
+        self.inspect.is_open()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn editor_selection_for_test(&self) -> Vec<String> {
+        self.doc.selection.refs.clone()
+    }
+
+    /// Click-to-inspect (#199): open, switch or close the part/net card from
+    /// this frame's clicks, then paint it from the snapshot being drawn.
+    fn update_inspect(&mut self, ui: &Ui, view_snap: &Snapshot, hit: &SchematicHit) {
+        let editor = self.is_editor_active();
+        let board = if editor {
+            crate::wiring::Schematic::default()
+        } else {
+            let pos = self.kind.has_pot().then_some(view_snap.pot);
+            boards::board(self.kind, pos)
+        };
+        crate::inspect_card::update_and_show(
+            ui,
+            &mut self.inspect,
+            self.kind,
+            &board,
+            view_snap,
+            self.pin.is_some(),
+            editor,
+            self.arm.is_some(),
+            hit.probe.is_some(),
+        );
     }
 
     /// A press on the schematic's button (live only), or a probe click for a

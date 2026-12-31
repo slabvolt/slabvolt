@@ -510,6 +510,9 @@ pub fn diagnostics(src: &str, file: &CircuitFile) -> Vec<CircuitError> {
         }
     }
 
+    // Interconnect settings, [[wire]], and [[trace]] (W1, #142).
+    check_interconnects(&mut s, src, file);
+
     let mut out = s.out;
     out.sort_by_key(|e| (e.line, e.column));
     out
@@ -609,5 +612,184 @@ pub(crate) fn validate(src: &str, file: &CircuitFile) -> Result<(), CircuitError
     match diagnostics(src, file).into_iter().next() {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+fn check_interconnects(s: &mut Sink<'_>, src: &str, file: &CircuitFile) {
+    let ic = &file.interconnect;
+    let ic_at = header_offset(src, "[interconnect]");
+    if ic.ambient_c.is_some_and(|t| !t.is_finite()) {
+        s.err(ic_at..ic_at, "[interconnect] ambient_c must be finite");
+    }
+    if !(ic.drop_warn.is_finite() && ic.drop_warn > 0.0 && ic.drop_warn <= 1.0) {
+        s.err(ic_at..ic_at, "[interconnect] drop_warn must be in (0, 1]");
+    }
+    let wd = &ic.defaults.wire;
+    if !(wd.size_mm2.is_finite() && wd.size_mm2 > 0.0) {
+        s.err(ic_at..ic_at, "[interconnect.defaults.wire] size_mm2 must be positive");
+    }
+    if !(wd.length_mm.is_finite() && wd.length_mm > 0.0) {
+        s.err(ic_at..ic_at, "[interconnect.defaults.wire] length_mm must be positive");
+    }
+    if !(wd.insulation.rated_c.is_finite() && wd.insulation.rated_c > -273.15) {
+        s.err(
+            ic_at..ic_at,
+            "[interconnect.defaults.wire] insulation.rated_c must be finite and > -273.15",
+        );
+    }
+    let td = &ic.defaults.trace;
+    if !(td.width_mm.is_finite() && td.width_mm > 0.0) {
+        s.err(ic_at..ic_at, "[interconnect.defaults.trace] width_mm must be positive");
+    }
+    if !(td.copper_um.is_finite() && td.copper_um > 0.0) {
+        s.err(ic_at..ic_at, "[interconnect.defaults.trace] copper_um must be positive");
+    }
+    if !(td.length_mm.is_finite() && td.length_mm > 0.0) {
+        s.err(ic_at..ic_at, "[interconnect.defaults.trace] length_mm must be positive");
+    }
+    if !(td.max_temp_rise_c.is_finite() && td.max_temp_rise_c > 0.0) {
+        s.err(
+            ic_at..ic_at,
+            "[interconnect.defaults.trace] max_temp_rise_c must be positive",
+        );
+    }
+
+    // Map lower-case net name -> set of lower-case pins on that net.
+    let mut net_pins: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for n in &file.nets {
+        let pins = n.pins.iter().map(|p| p.get_ref().to_ascii_lowercase()).collect();
+        net_pins.insert(n.name().to_ascii_lowercase(), pins);
+    }
+
+    let check_endpoints =
+        |s: &mut Sink<'_>, label: &str, net: &Spanned<String>, from: &Spanned<String>, to: &Spanned<String>| {
+            let net_lc = net.get_ref().to_ascii_lowercase();
+            let Some(pins) = net_pins.get(&net_lc) else {
+                s.err(net.span(), format!("{label}: unknown net '{}'", net.get_ref()));
+                return;
+            };
+            if split_pin(from.get_ref()).is_none() {
+                s.err(
+                    from.span(),
+                    format!("{label}: from '{}' must be REF.PIN", from.get_ref()),
+                );
+            } else if !pins.contains(&from.get_ref().to_ascii_lowercase()) {
+                s.err(
+                    from.span(),
+                    format!("{label}: pin '{}' is not on net '{}'", from.get_ref(), net.get_ref()),
+                );
+            }
+            if split_pin(to.get_ref()).is_none() {
+                s.err(to.span(), format!("{label}: to '{}' must be REF.PIN", to.get_ref()));
+            } else if !pins.contains(&to.get_ref().to_ascii_lowercase()) {
+                s.err(
+                    to.span(),
+                    format!("{label}: pin '{}' is not on net '{}'", to.get_ref(), net.get_ref()),
+                );
+            }
+            if from.get_ref().eq_ignore_ascii_case(to.get_ref()) {
+                s.err(
+                    to.span(),
+                    format!("{label}: from and to cannot be the same pin '{}'", to.get_ref()),
+                );
+            }
+        };
+
+    for (idx, w) in file.wires.iter().enumerate() {
+        let label = format!("wire '{}'", w.display_name(idx));
+        check_endpoints(s, &label, &w.net, &w.from, &w.to);
+        if w.size_mm2.is_some() && w.awg.is_some() {
+            s.err(
+                w.net.span(),
+                format!("{label}: specify either size_mm2 or awg, not both"),
+            );
+        }
+        if let Some(a) = w.size_mm2
+            && !(a.is_finite() && a > 0.0)
+        {
+            s.err(w.net.span(), format!("{label}: size_mm2 must be positive"));
+        }
+        if let Some(awg) = w.awg
+            && !(awg.is_finite() && (-3.0..=50.0).contains(&awg))
+        {
+            s.err(w.net.span(), format!("{label}: awg must be between -3 (4/0) and 50"));
+        }
+        if let Some(l) = w.length_mm
+            && !(l.is_finite() && l > 0.0)
+        {
+            s.err(w.net.span(), format!("{label}: length_mm must be positive"));
+        }
+        if let Some(ins) = &w.insulation {
+            if !(ins.rated_c.is_finite() && ins.rated_c > -273.15) {
+                s.err(
+                    w.net.span(),
+                    format!("{label}: insulation.rated_c must be finite and > -273.15"),
+                );
+            }
+            if let Some(v) = ins.rated_v
+                && !(v.is_finite() && v > 0.0)
+            {
+                s.err(w.net.span(), format!("{label}: insulation.rated_v must be positive"));
+            }
+        }
+        if let Some(a) = w.ampacity_a
+            && !(a.is_finite() && a > 0.0)
+        {
+            s.err(w.net.span(), format!("{label}: ampacity_a must be positive"));
+        }
+    }
+
+    for (idx, t) in file.traces.iter().enumerate() {
+        let label = format!("trace '{}'", t.display_name(idx));
+        check_endpoints(s, &label, &t.net, &t.from, &t.to);
+        if t.copper_um.is_some() && t.copper_oz.is_some() {
+            s.err(
+                t.net.span(),
+                format!("{label}: specify either copper_um or copper_oz, not both"),
+            );
+        }
+        if let Some(w_mm) = t.width_mm
+            && !(w_mm.is_finite() && w_mm > 0.0)
+        {
+            s.err(t.net.span(), format!("{label}: width_mm must be positive"));
+        }
+        if let Some(um) = t.copper_um
+            && !(um.is_finite() && um > 0.0)
+        {
+            s.err(t.net.span(), format!("{label}: copper_um must be positive"));
+        }
+        if let Some(oz) = t.copper_oz
+            && !(oz.is_finite() && oz > 0.0)
+        {
+            s.err(t.net.span(), format!("{label}: copper_oz must be positive"));
+        }
+        if let Some(l) = t.length_mm
+            && !(l.is_finite() && l > 0.0)
+        {
+            s.err(t.net.span(), format!("{label}: length_mm must be positive"));
+        }
+        if let Some(dt) = t.max_temp_rise_c
+            && !(dt.is_finite() && dt > 0.0)
+        {
+            s.err(t.net.span(), format!("{label}: max_temp_rise_c must be positive"));
+        }
+        if let Some(vias) = &t.vias {
+            if !(vias.drill_mm.is_finite() && vias.drill_mm > 0.0) {
+                s.err(t.net.span(), format!("{label}: vias.drill_mm must be positive"));
+            }
+            if !(vias.plating_um.is_finite() && vias.plating_um > 0.0) {
+                s.err(t.net.span(), format!("{label}: vias.plating_um must be positive"));
+            }
+            if let Some(b) = vias.board_mm
+                && !(b.is_finite() && b > 0.0)
+            {
+                s.err(t.net.span(), format!("{label}: vias.board_mm must be positive"));
+            }
+        }
+        if let Some(a) = t.ampacity_a
+            && !(a.is_finite() && a > 0.0)
+        {
+            s.err(t.net.span(), format!("{label}: ampacity_a must be positive"));
+        }
     }
 }

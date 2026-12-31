@@ -4,8 +4,9 @@
 use std::fmt::Write as _;
 
 use crate::{
-    BusEntry, CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, Keepout, LabelEntry, LabelKind, NetEntry,
-    ParamValue, SchematicPin, SimSettings, SymbolEntry,
+    BusEntry, CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, InterconnectSettings, Keepout, LabelEntry,
+    LabelKind, NetEntry, ParamValue, SchematicPin, SimSettings, SymbolEntry, TraceDefaults, TraceEntry, ViaSpec,
+    WireDefaults, WireEntry, WireInsulation,
 };
 
 /// Canonical text for `file`. Comments are not kept; use `note` and
@@ -51,6 +52,13 @@ pub fn save(file: &CircuitFile) -> String {
     }
     for b in &file.buses {
         write_bus(&mut w, b);
+    }
+    write_interconnect(&mut w, &file.interconnect);
+    for wire in &file.wires {
+        write_wire(&mut w, wire);
+    }
+    for trace in &file.traces {
+        write_trace(&mut w, trace);
     }
     w
 }
@@ -383,5 +391,166 @@ fn write_bus(w: &mut String, b: &BusEntry) {
             .map(|(role, net)| format!("{role} = {}", string(net.get_ref())))
             .collect();
         kv(w, "nets", &format!("{{ {} }}", pairs.join(", ")));
+    }
+}
+
+fn format_insulation(ins: &WireInsulation) -> String {
+    let mut parts = vec![
+        format!("material = {}", string(ins.material.as_str())),
+        format!("rated_c = {}", number(ins.rated_c)),
+    ];
+    if let Some(v) = ins.rated_v {
+        parts.push(format!("rated_v = {}", number(v)));
+    }
+    format!("{{ {} }}", parts.join(", "))
+}
+
+fn format_vias(v: &ViaSpec) -> String {
+    let mut parts = vec![
+        format!("count = {}", v.count),
+        format!("drill_mm = {}", number(v.drill_mm)),
+        format!("plating_um = {}", number(v.plating_um)),
+    ];
+    if let Some(b) = v.board_mm {
+        parts.push(format!("board_mm = {}", number(b)));
+    }
+    format!("{{ {} }}", parts.join(", "))
+}
+
+fn write_interconnect(w: &mut String, ic: &InterconnectSettings) {
+    let d = InterconnectSettings::default();
+    let mut lines = Vec::new();
+    if let Some(model) = ic.model {
+        lines.push(format!("model = {}", string(model.as_str())));
+    }
+    if ic.units != d.units {
+        lines.push(format!("units = {}", string(ic.units.as_str())));
+    }
+    if let Some(amb) = ic.ambient_c {
+        lines.push(format!("ambient_c = {}", number(amb)));
+    }
+    if ic.drop_warn.to_bits() != d.drop_warn.to_bits() {
+        lines.push(format!("drop_warn = {}", number(ic.drop_warn)));
+    }
+    if !lines.is_empty() {
+        w.push_str("\n[interconnect]\n");
+        for l in lines {
+            w.push_str(&l);
+            w.push('\n');
+        }
+    }
+    let wd = &ic.defaults.wire;
+    let wd_def = WireDefaults::default();
+    if *wd != wd_def {
+        w.push_str("\n[interconnect.defaults.wire]\n");
+        if wd.size_mm2.to_bits() != wd_def.size_mm2.to_bits() {
+            kv(w, "size_mm2", &number(wd.size_mm2));
+        }
+        if wd.material != wd_def.material {
+            kv(w, "material", &string(wd.material.as_str()));
+        }
+        if wd.class != wd_def.class {
+            kv(w, "class", &wd.class.code().to_string());
+        }
+        if wd.insulation != wd_def.insulation {
+            kv(w, "insulation", &format_insulation(&wd.insulation));
+        }
+        if wd.length_mm.to_bits() != wd_def.length_mm.to_bits() {
+            kv(w, "length_mm", &number(wd.length_mm));
+        }
+    }
+    let td = &ic.defaults.trace;
+    let td_def = TraceDefaults::default();
+    if *td != td_def {
+        w.push_str("\n[interconnect.defaults.trace]\n");
+        if td.width_mm.to_bits() != td_def.width_mm.to_bits() {
+            kv(w, "width_mm", &number(td.width_mm));
+        }
+        if td.copper_um.to_bits() != td_def.copper_um.to_bits() {
+            kv(w, "copper_um", &number(td.copper_um));
+        }
+        if td.material != td_def.material {
+            kv(w, "material", &string(td.material.as_str()));
+        }
+        if td.layer != td_def.layer {
+            kv(w, "layer", &string(td.layer.as_str()));
+        }
+        if td.length_mm.to_bits() != td_def.length_mm.to_bits() {
+            kv(w, "length_mm", &number(td.length_mm));
+        }
+        if td.max_temp_rise_c.to_bits() != td_def.max_temp_rise_c.to_bits() {
+            kv(w, "max_temp_rise_c", &number(td.max_temp_rise_c));
+        }
+    }
+}
+
+fn write_wire(w: &mut String, wire: &WireEntry) {
+    w.push_str("\n[[wire]]\n");
+    if let Some(name) = &wire.name {
+        kv(w, "name", &string(name.get_ref()));
+    }
+    kv(w, "net", &string(wire.net.get_ref()));
+    kv(w, "from", &string(wire.from.get_ref()));
+    kv(w, "to", &string(wire.to.get_ref()));
+    if let Some(a) = wire.size_mm2 {
+        kv(w, "size_mm2", &number(a));
+    }
+    if let Some(awg) = wire.awg {
+        kv(w, "awg", &number(awg));
+    }
+    if let Some(m) = wire.material {
+        kv(w, "material", &string(m.as_str()));
+    }
+    if let Some(c) = wire.class {
+        kv(w, "class", &c.code().to_string());
+    }
+    if let Some(ins) = &wire.insulation {
+        kv(w, "insulation", &format_insulation(ins));
+    }
+    if let Some(l) = wire.length_mm {
+        kv(w, "length_mm", &number(l));
+    }
+    if let Some(col) = &wire.colour {
+        kv(w, "colour", &string(col));
+    }
+    if let Some(amp) = wire.ampacity_a {
+        kv(w, "ampacity_a", &number(amp));
+    }
+}
+
+fn write_trace(w: &mut String, trace: &TraceEntry) {
+    w.push_str("\n[[trace]]\n");
+    if let Some(name) = &trace.name {
+        kv(w, "name", &string(name.get_ref()));
+    }
+    kv(w, "net", &string(trace.net.get_ref()));
+    kv(w, "from", &string(trace.from.get_ref()));
+    kv(w, "to", &string(trace.to.get_ref()));
+    if let Some(width) = trace.width_mm {
+        kv(w, "width_mm", &number(width));
+    }
+    if let Some(um) = trace.copper_um {
+        kv(w, "copper_um", &number(um));
+    }
+    if let Some(oz) = trace.copper_oz {
+        kv(w, "copper_oz", &number(oz));
+    }
+    if let Some(m) = trace.material {
+        kv(w, "material", &string(m.as_str()));
+    }
+    if let Some(layer) = trace.layer {
+        kv(w, "layer", &string(layer.as_str()));
+    }
+    if let Some(l) = trace.length_mm {
+        kv(w, "length_mm", &number(l));
+    }
+    if let Some(dt) = trace.max_temp_rise_c {
+        kv(w, "max_temp_rise_c", &number(dt));
+    }
+    if let Some(vias) = &trace.vias {
+        kv(w, "vias", &format_vias(vias));
+    }
+    if let Some(amp) = trace.ampacity_a {
+        kv(w, "ampacity_a", &number(amp));
     }
 }
