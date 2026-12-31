@@ -14,8 +14,10 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+pub mod breadboard;
 pub mod creator;
 pub mod interface;
+pub use breadboard::{BreadboardPackage, BreadboardPin, BreadboardSpec};
 pub mod pack;
 pub use interface::{
     CitedValue, DecouplingSpec, I2cInterface, InterfaceSpec, LimitsSpec, LogicInterface, POLARITY_KINDS, PolaritySpec,
@@ -418,6 +420,9 @@ pub struct PartFile {
     /// Pack-local test benches.
     #[serde(default, rename = "test")]
     pub tests: Vec<PackTest>,
+    /// Optional physical breadboard dimensions and pin offsets (`[breadboard]`).
+    #[serde(default)]
+    pub breadboard: Option<BreadboardSpec>,
 }
 
 impl PartFile {
@@ -538,6 +543,9 @@ pub enum PartError {
     /// The pack is a newer format than this build reads.
     #[error("part.toml is format {0}; this build reads up to format {max}", max = pack::FORMAT)]
     Format(u32),
+    /// Invalid `[breadboard]` metadata.
+    #[error("{0}")]
+    Breadboard(String),
 }
 
 /// Parse a `part.toml` document. A newer `format` is refused before the
@@ -550,7 +558,11 @@ pub fn parse_part(src: &str) -> Result<PartFile, PartError> {
     if let Some(f) = toml::from_str::<Head>(src)?.format.filter(|&f| f > pack::FORMAT) {
         return Err(PartError::Format(f));
     }
-    Ok(toml::from_str(src)?)
+    let part: PartFile = toml::from_str(src)?;
+    if let Some(bb) = &part.breadboard {
+        bb.validate().map_err(PartError::Breadboard)?;
+    }
+    Ok(part)
 }
 
 /// Read every `part.toml` below `dir` (sorted by path), with the

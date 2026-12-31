@@ -25,6 +25,9 @@ pins = [
   { pin = "GND", id = "gnd", at = [102, 84], dir = "E" },
 ]
 
+[component.breadboard]
+hole = "E10"
+
 [[component]]
 ref = "R1"
 part = "generic.resistor"
@@ -38,6 +41,10 @@ pins = [
   { pin = "2", at = [50, 12], dir = "E" },
 ]
 
+[component.breadboard]
+hole = "G24"
+pin_holes = { 1 = "G24", 2 = "G28" }
+
 [[component]]
 ref = "D1"
 part = "generic.led-red-0603"
@@ -49,6 +56,10 @@ pins = [
   { pin = "A", at = [0, 12], dir = "W" },
   { pin = "K", at = [24, 12], dir = "E" },
 ]
+
+[component.breadboard]
+hole = "G32"
+pin_holes = { A = "G32", K = "G33" }
 
 [[component]]
 ref = "PSU"
@@ -63,6 +74,10 @@ pins = [
   { pin = "+", id = "plus", at = [78, 14], dir = "E" },
   { pin = "-", id = "minus", name = "−", at = [78, 42], dir = "E" },
 ]
+
+[component.breadboard]
+hole = "T+1"
+pin_holes = { "+" = "T+1", - = "T-1" }
 
 [[symbol]]
 ref = "GND"
@@ -125,3 +140,36 @@ probes = ["LED current"]
 ref = "XSC1"
 kind = "scope"
 probes = ["LED current"]
+
+[breadboard]
+board = "generic.breadboard-830"
+
+[[breadboard.jumper]]
+from = "T+9"
+to = "A10"
+color = "red"
+net = "vdd"
+
+[[breadboard.jumper]]
+from = "T-10"
+to = "A11"
+color = "black"
+net = "gnd"
+
+[[breadboard.jumper]]
+from = "J10"
+to = "J24"
+color = "orange"
+net = "gpio8"
+
+[[breadboard.jumper]]
+from = "J28"
+to = "J32"
+color = "yellow"
+net = "led_a"
+
+[[breadboard.jumper]]
+from = "J33"
+to = "T-28"
+color = "black"
+net = "gnd"

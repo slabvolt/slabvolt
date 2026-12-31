@@ -179,6 +179,8 @@ pub struct SlabvoltDemo {
     palette_scroll: Option<crate::command_palette::Instrument>,
     /// `doc.revision` the canvas view shift belongs to.
     palette_view_rev: u64,
+    /// Active circuit view mode: Schematic (default), Breadboard, or Split (#134).
+    view_mode: crate::breadboard_ui::CircuitViewMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -306,6 +308,7 @@ impl SlabvoltDemo {
             palette_keys: crate::command_palette::PaletteKeys::default(),
             palette_scroll: None,
             palette_view_rev: 0,
+            view_mode: crate::breadboard_ui::CircuitViewMode::Schematic,
         };
         demo.log_loaded();
         demo
@@ -1800,42 +1803,91 @@ impl SlabvoltDemo {
                     } else {
                         &mut self.held_scope
                     };
-                    if editor_active {
-                        crate::editor::ui::show_editor_canvas(
-                            ui,
-                            &mut self.doc,
-                            &mut self.editor,
-                            view_snap.supply_status,
-                            &self.erc_cache.3,
-                            wires.as_ref(),
-                            dc.as_ref(),
-                            &mut self.editor_error,
-                        );
-                        ui.add_space(12.0);
-                        scope_panel(
-                            ui,
-                            view_snap,
-                            self.kind,
-                            &mut self.time_div,
-                            &mut self.scope_hold,
-                            held,
-                            &self.session,
-                        );
-                        SchematicHit {
-                            button: view_snap.button,
-                            probe: None,
+                    crate::breadboard_ui::view_mode_toggle(ui, &mut self.view_mode);
+                    ui.add_space(6.0);
+                    let led_glow = brightness(shown_ma(view_snap));
+                    match self.view_mode {
+                        crate::breadboard_ui::CircuitViewMode::Breadboard => {
+                            if let Ok(lib) = crate::session_sim::parts_index(self.kind) {
+                                crate::breadboard_ui::show_breadboard_editor_panel(
+                                    ui,
+                                    &mut self.doc,
+                                    &mut self.editor,
+                                    lib,
+                                    view_snap,
+                                    led_glow,
+                                    &mut self.editor_error,
+                                );
+                            }
+                            ui.add_space(12.0);
+                            scope_panel(
+                                ui,
+                                view_snap,
+                                self.kind,
+                                &mut self.time_div,
+                                &mut self.scope_hold,
+                                held,
+                                &self.session,
+                            );
+                            SchematicHit {
+                                button: view_snap.button,
+                                probe: None,
+                            }
                         }
-                    } else {
-                        instruments(
-                            ui,
-                            view_snap,
-                            self.kind,
-                            &view,
-                            &mut self.time_div,
-                            &mut self.scope_hold,
-                            held,
-                            &self.session,
-                        )
+                        mode => {
+                            let hit = if editor_active {
+                                crate::editor::ui::show_editor_canvas(
+                                    ui,
+                                    &mut self.doc,
+                                    &mut self.editor,
+                                    view_snap.supply_status,
+                                    &self.erc_cache.3,
+                                    wires.as_ref(),
+                                    dc.as_ref(),
+                                    &mut self.editor_error,
+                                );
+                                ui.add_space(12.0);
+                                scope_panel(
+                                    ui,
+                                    view_snap,
+                                    self.kind,
+                                    &mut self.time_div,
+                                    &mut self.scope_hold,
+                                    held,
+                                    &self.session,
+                                );
+                                SchematicHit {
+                                    button: view_snap.button,
+                                    probe: None,
+                                }
+                            } else {
+                                instruments(
+                                    ui,
+                                    view_snap,
+                                    self.kind,
+                                    &view,
+                                    &mut self.time_div,
+                                    &mut self.scope_hold,
+                                    held,
+                                    &self.session,
+                                )
+                            };
+                            if mode == crate::breadboard_ui::CircuitViewMode::Split
+                                && let Ok(lib) = crate::session_sim::parts_index(self.kind)
+                            {
+                                ui.add_space(12.0);
+                                crate::breadboard_ui::show_breadboard_editor_panel(
+                                    ui,
+                                    &mut self.doc,
+                                    &mut self.editor,
+                                    lib,
+                                    view_snap,
+                                    led_glow,
+                                    &mut self.editor_error,
+                                );
+                            }
+                            hit
+                        }
                     }
                 };
                 self.log_scope_changes(prev, snap);
@@ -2039,23 +2091,62 @@ impl SlabvoltDemo {
                                 wires: wires.as_ref(),
                                 dc: dc.as_ref(),
                             };
-                            if self.is_editor_active() {
-                                crate::editor::ui::show_editor_canvas(
-                                    ui,
-                                    &mut self.doc,
-                                    &mut self.editor,
-                                    view_snap.supply_status,
-                                    &self.erc_cache.3,
-                                    wires.as_ref(),
-                                    dc.as_ref(),
-                                    &mut self.editor_error,
-                                );
-                                SchematicHit {
-                                    button: view_snap.button,
-                                    probe: None,
+                            crate::breadboard_ui::view_mode_toggle(ui, &mut self.view_mode);
+                            ui.add_space(6.0);
+                            let led_glow = brightness(current);
+                            match self.view_mode {
+                                crate::breadboard_ui::CircuitViewMode::Breadboard => {
+                                    if let Ok(lib) = crate::session_sim::parts_index(self.kind) {
+                                        crate::breadboard_ui::show_breadboard_editor_panel(
+                                            ui,
+                                            &mut self.doc,
+                                            &mut self.editor,
+                                            lib,
+                                            view_snap,
+                                            led_glow,
+                                            &mut self.editor_error,
+                                        );
+                                    }
+                                    SchematicHit {
+                                        button: view_snap.button,
+                                        probe: None,
+                                    }
                                 }
-                            } else {
-                                schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
+                                mode => {
+                                    let hit = if self.is_editor_active() {
+                                        crate::editor::ui::show_editor_canvas(
+                                            ui,
+                                            &mut self.doc,
+                                            &mut self.editor,
+                                            view_snap.supply_status,
+                                            &self.erc_cache.3,
+                                            wires.as_ref(),
+                                            dc.as_ref(),
+                                            &mut self.editor_error,
+                                        );
+                                        SchematicHit {
+                                            button: view_snap.button,
+                                            probe: None,
+                                        }
+                                    } else {
+                                        schematic(ui, self.kind, current, led_glow, pos, view_snap, &view)
+                                    };
+                                    if mode == crate::breadboard_ui::CircuitViewMode::Split
+                                        && let Ok(lib) = crate::session_sim::parts_index(self.kind)
+                                    {
+                                        ui.add_space(10.0);
+                                        crate::breadboard_ui::show_breadboard_editor_panel(
+                                            ui,
+                                            &mut self.doc,
+                                            &mut self.editor,
+                                            lib,
+                                            view_snap,
+                                            led_glow,
+                                            &mut self.editor_error,
+                                        );
+                                    }
+                                    hit
+                                }
                             }
                         };
                         if !self.is_editor_active() {
@@ -2271,7 +2362,7 @@ impl SlabvoltDemo {
                 action: PaletteAction::Recent(std::path::PathBuf::from(path)),
             });
         }
-        let commands: [(AppCommand, &str, Option<&'static str>); 19] = [
+        let commands: [(AppCommand, &str, Option<&'static str>); 22] = [
             (AppCommand::New, "New circuit", Some("Ctrl+N")),
             (AppCommand::Open, "Open circuit", Some("Ctrl+O")),
             (AppCommand::Save, "Save", Some("Ctrl+S")),
@@ -2293,6 +2384,9 @@ impl SlabvoltDemo {
             (AppCommand::Reset, "Reset simulation", None),
             (AppCommand::ToggleTheme, "Switch theme", None),
             (AppCommand::ToggleLayout, "Switch layout", None),
+            (AppCommand::ViewSchematic, "View: Schematic", None),
+            (AppCommand::ViewBreadboard, "View: Breadboard (2.54 mm)", None),
+            (AppCommand::ViewSplit, "View: Split (Schematic + Breadboard)", None),
             (AppCommand::LogConsole, "Toggle log console", Some("`")),
             (AppCommand::About, "About Slabvolt", None),
         ];
@@ -2414,6 +2508,15 @@ impl SlabvoltDemo {
                     let appearance = crate::prefs::AppearancePrefs::new(self.theme, self.layout);
                     self.save_prefs(|p| p.appearance = appearance);
                 }
+                AppCommand::ViewSchematic => {
+                    self.view_mode = crate::breadboard_ui::CircuitViewMode::Schematic;
+                }
+                AppCommand::ViewBreadboard => {
+                    self.view_mode = crate::breadboard_ui::CircuitViewMode::Breadboard;
+                }
+                AppCommand::ViewSplit => {
+                    self.view_mode = crate::breadboard_ui::CircuitViewMode::Split;
+                }
                 AppCommand::ToggleLayout => {
                     self.layout = match self.layout {
                         Layout::Classic => Layout::Dashboard,
@@ -2492,21 +2595,33 @@ impl SlabvoltDemo {
         } else if redo {
             self.perform_redo();
         } else if esc {
-            if self.editor.tool != crate::editor::CanvasTool::Select {
+            if self.editor.breadboard.tool != crate::editor::BreadboardTool::Select {
+                self.editor.breadboard.cancel_tool();
+            } else if self.editor.tool != crate::editor::CanvasTool::Select {
                 self.editor.cancel_tool();
             } else {
                 self.doc.selection.clear();
+                self.editor.breadboard.clear_selection();
             }
         } else if rot_cw || rot_ccw {
             let delta = if rot_ccw { -90 } else { 90 };
-            if !self.editor.rotate_ghost(delta)
-                && self.is_editor_active()
-                && let Err(e) = crate::editor::rotate_selected(&mut self.doc, delta)
-            {
-                self.editor_error = Some(e.to_string());
+            if !self.editor.rotate_ghost(delta) && !self.editor.breadboard.rotate_ghost(delta) {
+                if self.view_mode == crate::breadboard_ui::CircuitViewMode::Breadboard {
+                    if let Err(e) = crate::editor::rotate_selected_on_breadboard(&mut self.doc, delta) {
+                        self.editor_error = Some(e.to_string());
+                    }
+                } else if self.is_editor_active()
+                    && let Err(e) = crate::editor::rotate_selected(&mut self.doc, delta)
+                {
+                    self.editor_error = Some(e.to_string());
+                }
             }
-        } else if del && self.is_editor_active() {
-            if let Err(e) = crate::editor::delete_selected(&mut self.doc) {
+        } else if del
+            && (self.is_editor_active()
+                || self.view_mode == crate::breadboard_ui::CircuitViewMode::Breadboard
+                || !self.editor.breadboard.selected_jumpers.is_empty())
+        {
+            if let Err(e) = crate::editor::delete_breadboard_selection(&mut self.doc, &mut self.editor.breadboard) {
                 self.editor_error = Some(e.to_string());
             }
         } else if dup
@@ -2514,8 +2629,13 @@ impl SlabvoltDemo {
             && let Err(e) = crate::editor::duplicate_selected(&mut self.doc)
         {
             self.editor_error = Some(e.to_string());
-        } else if wire_key && self.is_editor_active() {
-            self.editor.arm_wire();
+        } else if wire_key {
+            if self.view_mode == crate::breadboard_ui::CircuitViewMode::Breadboard {
+                self.editor.cancel_tool();
+                self.editor.breadboard.arm_jumper();
+            } else if self.is_editor_active() {
+                self.editor.arm_wire();
+            }
         } else if label_key && self.is_editor_active() {
             self.editor.arm_label("");
         }

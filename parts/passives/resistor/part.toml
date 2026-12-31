@@ -150,3 +150,15 @@ kind = "dc"
 circuit = "tests/smoke.circuit.toml"
 expect = { signal = "v(mid)", typ = 1.65, tol = 0.01, unit = "V" }
 note = "Yageo RC0603: equal 10 kohm divider gives 1.65 V from 3.3 V."
+
+[breadboard]
+style = "axial"
+body_mm = [6.5, 2.5]
+spans_gutter = false
+flex_span = [2, 8]
+[[breadboard.pin]]
+pin = "1"
+at = [0, 0]
+[[breadboard.pin]]
+pin = "2"
+at = [4, 0]

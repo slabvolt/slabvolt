@@ -15,6 +15,7 @@
 //! `slabvolt-circuit`, which re-exports everything here.
 //! The files themselves are data, licensed CC-BY-SA-4.0 (`circuits/LICENSE.md`).
 
+mod breadboard;
 mod error;
 mod format;
 mod interconnect;
@@ -24,6 +25,7 @@ mod save;
 pub mod share;
 pub mod validate;
 
+pub use breadboard::*;
 pub use error::CircuitError;
 pub use format::*;
 pub use interconnect::*;

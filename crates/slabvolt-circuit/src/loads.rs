@@ -176,6 +176,7 @@ fn add_part(file: &mut CircuitFile, reference: &str, part: &str, param: &str, va
         firmware: None,
         nc: Vec::new(),
         schematic: None,
+        breadboard: None,
     });
 }
 

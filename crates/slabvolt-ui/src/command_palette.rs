@@ -75,6 +75,9 @@ pub(crate) enum AppCommand {
     Reset,
     ToggleTheme,
     ToggleLayout,
+    ViewSchematic,
+    ViewBreadboard,
+    ViewSplit,
     LogConsole,
     About,
 }

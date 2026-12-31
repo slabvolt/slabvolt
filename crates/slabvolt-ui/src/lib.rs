@@ -18,6 +18,8 @@ mod boards;
 #[cfg(feature = "gui")]
 pub mod brand;
 #[cfg(feature = "gui")]
+mod breadboard_ui;
+#[cfg(feature = "gui")]
 mod button;
 #[cfg(feature = "gui")]
 mod command_palette;

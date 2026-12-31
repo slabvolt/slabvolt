@@ -114,3 +114,15 @@ at = 0.01
 circuit = "tests/smoke.circuit.toml"
 expect = { signal = "v(cap)", typ = 3.161, tol = 0.06, unit = "V" }
 note = "Nichicon UVR1E101MDD: 100 uF * 100 ohm = 10 ms RC time constant."
+
+[breadboard]
+style = "radial"
+body_mm = [5.0, 5.0]
+spans_gutter = false
+flex_span = [1, 4]
+[[breadboard.pin]]
+pin = "1"
+at = [0, 0]
+[[breadboard.pin]]
+pin = "2"
+at = [2, 0]

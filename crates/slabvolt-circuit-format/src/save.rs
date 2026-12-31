@@ -4,9 +4,9 @@
 use std::fmt::Write as _;
 
 use crate::{
-    BusEntry, CircuitFile, ComponentEntry, FirmwareRef, InstrumentEntry, InterconnectSettings, Keepout, LabelEntry,
-    LabelKind, NetEntry, ParamValue, SchematicPin, SimSettings, SymbolEntry, TraceDefaults, TraceEntry, ViaSpec,
-    WireDefaults, WireEntry, WireInsulation,
+    BreadboardSettings, BusEntry, CircuitFile, ComponentBreadboard, ComponentEntry, FirmwareRef, InstrumentEntry,
+    InterconnectSettings, Keepout, LabelEntry, LabelKind, NetEntry, ParamValue, SchematicPin, SimSettings, SymbolEntry,
+    TraceDefaults, TraceEntry, ViaSpec, WireDefaults, WireEntry, WireInsulation,
 };
 
 /// Canonical text for `file`. Comments are not kept; use `note` and
@@ -59,6 +59,9 @@ pub fn save(file: &CircuitFile) -> String {
     }
     for trace in &file.traces {
         write_trace(&mut w, trace);
+    }
+    if let Some(bb) = &file.breadboard {
+        write_breadboard(&mut w, bb);
     }
     w
 }
@@ -152,6 +155,9 @@ fn write_component(w: &mut String, c: &ComponentEntry) {
         }
         kv(w, "body", &coords(&sch.body));
         write_pins(w, &sch.pins);
+    }
+    if let Some(bb) = &c.breadboard {
+        write_component_breadboard(w, bb);
     }
 }
 
@@ -552,5 +558,43 @@ fn write_trace(w: &mut String, trace: &TraceEntry) {
     }
     if let Some(amp) = trace.ampacity_a {
         kv(w, "ampacity_a", &number(amp));
+    }
+}
+
+fn write_component_breadboard(w: &mut String, bb: &ComponentBreadboard) {
+    w.push_str("\n[component.breadboard]\n");
+    if let Some(board) = &bb.board {
+        kv(w, "board", &string(board));
+    }
+    kv(w, "hole", &string(bb.hole.get_ref()));
+    if bb.rot != 0 {
+        kv(w, "rot", &bb.rot.to_string());
+    }
+    if !bb.pin_holes.is_empty() {
+        let items: Vec<String> = bb
+            .pin_holes
+            .iter()
+            .map(|(k, v)| format!("{} = {}", key(k), string(v)))
+            .collect();
+        kv(w, "pin_holes", &format!("{{ {} }}", items.join(", ")));
+    }
+}
+
+fn write_breadboard(w: &mut String, bb: &BreadboardSettings) {
+    w.push_str("\n[breadboard]\n");
+    kv(w, "board", &string(bb.board.as_str()));
+    for j in &bb.jumpers {
+        w.push_str("\n[[breadboard.jumper]]\n");
+        kv(w, "from", &string(j.from.get_ref()));
+        kv(w, "to", &string(j.to.get_ref()));
+        if let Some(color) = &j.color {
+            kv(w, "color", &string(color));
+        }
+        if let Some(net) = &j.net {
+            kv(w, "net", &string(net));
+        }
+        if let Some(note) = &j.note {
+            kv(w, "note", &string(note));
+        }
     }
 }

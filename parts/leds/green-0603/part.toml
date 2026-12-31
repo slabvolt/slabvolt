@@ -126,3 +126,15 @@ kind = "dc"
 circuit = "tests/smoke.circuit.toml"
 expect = { signal = "v(anode)", min = 1.9, max = 2.5, unit = "V" }
 note = "Kingbright APT1608SGC: Vf ~ 2.2 V typ at ~18 mA."
+
+[breadboard]
+style = "radial"
+body_mm = [5.0, 5.0]
+spans_gutter = false
+flex_span = [1, 4]
+[[breadboard.pin]]
+pin = "A"
+at = [0, 0]
+[[breadboard.pin]]
+pin = "K"
+at = [1, 0]

@@ -23,6 +23,8 @@
 #[cfg(feature = "bom")]
 pub mod bom;
 #[cfg(feature = "engine")]
+pub mod breadboard;
+#[cfg(feature = "engine")]
 pub mod build;
 #[cfg(feature = "demos")]
 pub mod demos;

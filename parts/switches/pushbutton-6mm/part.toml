@@ -143,3 +143,14 @@ kind = "dc"
 circuit = "tests/smoke.circuit.toml"
 expect = { signal = "v(sw)", min = 0, max = 0.05, unit = "V" }
 note = "C&K PTS645: closed contact resistance (<= 100 mohm) pulls 1 kohm pull-up below 50 mV."
+
+[breadboard]
+style = "tactile"
+body_mm = [6.0, 6.0]
+spans_gutter = true
+[[breadboard.pin]]
+pin = "1"
+at = [0, 0]
+[[breadboard.pin]]
+pin = "2"
+at = [2, 3]
