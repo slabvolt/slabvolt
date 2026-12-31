@@ -30,6 +30,7 @@ mod demo;
 mod digital_ui;
 #[cfg(feature = "gui")]
 mod envelope;
+#[cfg(feature = "gui")]
 mod focus_ring;
 #[cfg(feature = "gui")]
 mod inspect_card;
