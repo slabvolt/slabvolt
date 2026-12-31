@@ -29,6 +29,8 @@ mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
 #[cfg(feature = "gui")]
+mod focus_ring;
+#[cfg(feature = "gui")]
 mod inspect_card;
 #[cfg(feature = "gui")]
 mod kind;
