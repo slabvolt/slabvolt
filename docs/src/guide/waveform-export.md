@@ -30,6 +30,10 @@ Each logic analyser panel has `EXPORT VCD` and `EXPORT FST` buttons with the sam
 
 On Windows and Linux the Save dialog runs in the background, so the window keeps drawing while it is open. On macOS the dialog runs on the main thread. If the file cannot be written, the reason appears next to the buttons and the simulation carries on. Instrument export is available in the desktop app only.
 
+![NE555 astable LED flasher running in Slabvolt™ with current flow and an oscilloscope trace](img/01-live-sim-scope.gif)
+
+*The NE555 astable circuit flashes an LED while the oscilloscope plots the timing capacitor voltage and dots on the wires show current flow. The status sentence reports whether the LED is on or off. `Space` pauses or resumes the simulation, and `.` steps a paused simulation forward.*
+
 ## The file formats
 
 ### FST
