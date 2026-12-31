@@ -151,6 +151,8 @@ pub struct SlabvoltDemo {
     open_error: Option<String>,
     /// The About dialog is open (an egui Window over the page).
     about_open: bool,
+    /// Operating envelope view window & background sweep worker (#146).
+    envelope: crate::envelope::EnvelopeState,
     /// The files opened before (saved).
     open_prefs: crate::prefs::OpenPrefs,
     /// Editable circuit document (single source of truth for E1 file lifecycle & undo/redo).
@@ -302,6 +304,7 @@ impl SlabvoltDemo {
             open_rx: None,
             open_error: None,
             about_open: false,
+            envelope: crate::envelope::EnvelopeState::new(),
             open_prefs: if cfg!(test) {
                 crate::prefs::OpenPrefs::default()
             } else {
@@ -1627,6 +1630,19 @@ impl SlabvoltDemo {
         };
         // About takes Esc first, so the console does not also react.
         crate::about::show(ui.ctx(), &mut self.about_open);
+        let env_ctx = crate::envelope::SweepContext {
+            kind: self.kind,
+            doc_rev: self.doc.revision,
+            open_serial: crate::session_sim::open_serial(),
+            file: &self.doc.file,
+            base_dir: self.doc.path.as_ref(),
+            supply: self.supply,
+            pot: self.pot,
+            rail: &self.rail,
+        };
+        if let Some(jump) = self.envelope.show(ui.ctx(), &env_ctx) {
+            self.apply_envelope_jump(jump, Some(snap.time));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(action) =
             crate::editor::diff_ui::show_history_window(ui.ctx(), &mut self.file_history, self.doc.path.as_deref())
@@ -1855,6 +1871,7 @@ impl SlabvoltDemo {
                     self.dc_values_toggle(ui, snap.time);
                     self.hide_labels_toggle(ui, snap.time);
                     self.reduce_motion_toggle(ui, snap.time);
+                    self.envelope_button(ui);
                     self.about_button(ui);
                     ui.add_space(12.0);
                 });
@@ -2291,6 +2308,8 @@ impl SlabvoltDemo {
                 self.hide_labels_toggle(ui, snap.time);
                 ui.add_space(8.0);
                 self.reduce_motion_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.envelope_button(ui);
             });
         });
     }
@@ -2430,7 +2449,7 @@ impl SlabvoltDemo {
                 action: PaletteAction::Recent(std::path::PathBuf::from(path)),
             });
         }
-        let commands: [(AppCommand, &str, Option<&'static str>); 19] = [
+        let commands: [(AppCommand, &str, Option<&'static str>); 20] = [
             (AppCommand::New, "New circuit", Some("Ctrl+N")),
             (AppCommand::Open, "Open circuit", Some("Ctrl+O")),
             (AppCommand::Save, "Save", Some("Ctrl+S")),
@@ -2453,6 +2472,7 @@ impl SlabvoltDemo {
             (AppCommand::ToggleTheme, "Switch theme", None),
             (AppCommand::ToggleLayout, "Switch layout", None),
             (AppCommand::LogConsole, "Toggle log console", Some("`")),
+            (AppCommand::OperatingEnvelope, "Operating envelope", None),
             (AppCommand::About, "About Slabvolt", None),
         ];
         for (cmd, title, shortcut) in commands {
@@ -2594,6 +2614,7 @@ impl SlabvoltDemo {
                     });
                 }
                 AppCommand::LogConsole => self.console.open(),
+                AppCommand::OperatingEnvelope => self.envelope.open = !self.envelope.open,
                 AppCommand::About => self.about_open = true,
             },
         }
@@ -2612,6 +2633,68 @@ impl SlabvoltDemo {
                     duration: egui::Rangef::new(0.0, 0.0),
                 },
             );
+        }
+    }
+
+    /// Toggles the Operating Envelope view window (#146).
+    fn envelope_button(&mut self, ui: &mut Ui) {
+        let label = if self.envelope.open {
+            RichText::new("Envelope").color(crate::theme::BRAND_ORANGE).strong()
+        } else {
+            RichText::new("Envelope")
+        };
+        if ui
+            .button(label)
+            .on_hover_text(
+                "Operating envelope: two-axis feasibility map (shmoo plot) over the schematic's adjustable settings",
+            )
+            .clicked()
+        {
+            self.envelope.open = !self.envelope.open;
+        }
+    }
+
+    /// Apply a clicked operating-envelope cell to the live schematic's settings (#146).
+    fn apply_envelope_jump(&mut self, jump: crate::envelope::JumpTarget, sim: Option<f64>) {
+        self.apply_envelope_knob(&jump.x_knob, jump.x_value, sim);
+        self.apply_envelope_knob(&jump.y_knob, jump.y_value, sim);
+    }
+
+    fn apply_envelope_knob(&mut self, knob: &crate::envelope::Knob, value: f64, sim: Option<f64>) {
+        match knob {
+            crate::envelope::Knob::SupplyVolts => {
+                if !self.supply.on {
+                    self.apply_supply_on(true, sim);
+                }
+                self.apply_supply_volts(value, true, sim);
+            }
+            crate::envelope::Knob::SupplyCurrentLimit => {
+                self.apply_supply_ilimit(value, true, sim);
+            }
+            crate::envelope::Knob::SupplySeriesR => {
+                self.apply_supply_rs(value, true, sim);
+            }
+            crate::envelope::Knob::PotPosition => {
+                self.apply_pot(value, true, sim);
+            }
+            crate::envelope::Knob::Resistor { refdes } => {
+                let cmd = crate::editor::EditCommand::SetParam {
+                    refdes: refdes.clone(),
+                    key: "resistance".to_owned(),
+                    value: Some(slabvolt_circuit::ParamValue::Number(value.max(1e-3))),
+                };
+                if let Err(e) = self.doc.apply_coalesced(cmd, None) {
+                    self.editor_error = Some(format!("{refdes}: {e}"));
+                } else {
+                    self.envelope.note_jump_doc_rev(self.doc.revision);
+                    self.log(
+                        Level::Info,
+                        Source::Parts,
+                        format!("{refdes} set to {}", knob.format_value(value)),
+                        sim,
+                    );
+                }
+            }
         }
     }
 
@@ -6425,5 +6508,34 @@ mod readout_tests {
             labels.iter().any(|l| l.starts_with("COMMANDS ")),
             "rows missing: {labels:?}"
         );
+    }
+    #[test]
+    fn operating_envelope_opens_via_palette_renders_and_jumps_settings() {
+        let mut app = SlabvoltDemo::new();
+        assert!(!app.envelope.open);
+
+        let ctx = egui::Context::default();
+        app.run_palette_action(
+            crate::command_palette::PaletteAction::Command(crate::command_palette::AppCommand::OperatingEnvelope),
+            &ctx,
+        );
+        assert!(app.envelope.open);
+
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.ui(ui));
+        });
+        out.textures_delta.clear();
+
+        app.apply_envelope_jump(
+            crate::envelope::JumpTarget {
+                x_knob: crate::envelope::Knob::SupplyVolts,
+                x_value: 3.45,
+                y_knob: crate::envelope::Knob::SupplyCurrentLimit,
+                y_value: 0.125,
+            },
+            Some(0.0),
+        );
+        assert!((app.supply.volts - 3.45).abs() < 1e-9);
+        assert!((app.supply.current_limit - 0.125).abs() < 1e-9);
     }
 }

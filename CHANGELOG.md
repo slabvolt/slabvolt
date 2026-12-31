@@ -6,6 +6,8 @@ Add a line under **Unreleased** in every pull request with a user-visible change
 
 ## [Unreleased]
 
+- **Operating envelope view (#146):** added a non-modal two-axis feasibility map (shmoo plot) over the loaded schematic's adjustable settings (supply voltage, current limit, series resistance, potentiometer, and resistors), swept in a background worker with green/amber/red cells using the status-strip and stress checks, failing part names, a live animated operating point with margin to the nearest edge, cell hover readings, and click-to-jump settings.
+
 Nothing has been released yet. Everything below is on `main` and spans several phases of the [roadmap](docs/ROADMAP.md): P2 ESP32-C3 MVP (0.1), P3 Editor (0.2) and P3b Breadth (0.3). The current package version is 0.0.1.
 
 ### Added

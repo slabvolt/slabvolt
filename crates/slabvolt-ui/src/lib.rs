@@ -34,6 +34,8 @@ mod dc_values;
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
+#[cfg(feature = "gui")]
+mod envelope;
 pub mod first_run;
 #[cfg(feature = "gui")]
 mod focus_ring;
