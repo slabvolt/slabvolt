@@ -23,6 +23,15 @@ pub struct AppPrefs {
     /// DC values written on the schematic (#213); off by default.
     #[serde(default)]
     pub show_dc_values: bool,
+    /// Signal flow logic-level & summary overlay (#74); off by default.
+    #[serde(default)]
+    pub show_signal_flow: bool,
+    /// Reduce motion across animated overlays and flashes (#74); off by default.
+    #[serde(default)]
+    pub reduce_motion: bool,
+    /// On-screen frequency threshold (Hz) for automatic summarised mode (#74).
+    #[serde(default = "default_signal_flow_threshold_hz")]
+    pub signal_flow_threshold_hz: u32,
     /// The `~` log console.
     #[serde(default)]
     pub console: ConsolePrefs,
@@ -261,12 +270,19 @@ fn default_true() -> bool {
     true
 }
 
+fn default_signal_flow_threshold_hz() -> u32 {
+    30
+}
+
 impl Default for AppPrefs {
     fn default() -> Self {
         Self {
             show_startup_animation: true,
             show_current_flow: false,
             show_dc_values: false,
+            show_signal_flow: false,
+            reduce_motion: false,
+            signal_flow_threshold_hz: default_signal_flow_threshold_hz(),
             console: ConsolePrefs::default(),
             appearance: AppearancePrefs::default(),
             scope: ScopePrefs::default(),

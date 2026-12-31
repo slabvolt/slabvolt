@@ -117,6 +117,11 @@ pub struct SlabvoltDemo {
     inspect: crate::inspect_card::Inspect,
     /// DC values written on the schematic (#213; off by default).
     show_dc_values: bool,
+    show_signal_flow: bool,
+    reduce_motion: bool,
+    signal_flow_threshold_hz: u32,
+    signal_flow_mode: crate::signal_flow::SignalFlowMode,
+    signal_flow_panel: crate::signal_flow::SignalFlowPanelState,
     /// The look (saved; Classic by default) and the theme last applied to
     /// the egui context.
     theme: ThemeKind,
@@ -264,6 +269,11 @@ impl SlabvoltDemo {
             show_current_flow: prefs.show_current_flow,
             inspect: crate::inspect_card::Inspect::default(),
             show_dc_values: prefs.show_dc_values,
+            show_signal_flow: prefs.show_signal_flow,
+            reduce_motion: prefs.reduce_motion,
+            signal_flow_threshold_hz: prefs.signal_flow_threshold_hz,
+            signal_flow_mode: crate::signal_flow::SignalFlowMode::Auto,
+            signal_flow_panel: crate::signal_flow::SignalFlowPanelState::default(),
             theme: appearance.theme(),
             layout: appearance.layout(),
             applied_theme: None,
@@ -731,6 +741,107 @@ impl SlabvoltDemo {
         };
         self.log(Level::Info, Source::Ui, text, Some(sim));
         self.save_prefs(|p| p.show_dc_values = on);
+    }
+
+    /// The G1 signal-flow overlay, when enabled (#74).
+    fn signal_flow_overlay(&self, view_snap: &Snapshot) -> Option<crate::signal_flow::SignalFlowOverlay> {
+        if !self.show_signal_flow {
+            return None;
+        }
+        let pinned = self.pin.is_some();
+        let thresh = f64::from(self.signal_flow_threshold_hz.max(1));
+        if self.is_editor_active() {
+            Some(crate::signal_flow::SignalFlowOverlay::from_file(
+                &self.doc.file,
+                view_snap,
+                pinned || !view_snap.playing,
+                thresh,
+                self.reduce_motion,
+                self.signal_flow_mode,
+            ))
+        } else {
+            crate::signal_flow::SignalFlowOverlay::new(
+                self.kind,
+                view_snap,
+                pinned,
+                thresh,
+                self.reduce_motion,
+                self.signal_flow_mode,
+            )
+        }
+    }
+
+    /// Header toggle for the G1 Signal flow overlay (#74).
+    fn signal_flow_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut on = self.show_signal_flow;
+        let r = ui.checkbox(&mut on, "Signal flow").on_hover_text(
+            "Colour digital nets by logic level and summarise fast signals automatically (ideal nets; motion is a visual metaphor)",
+        );
+        if r.changed() {
+            self.show_signal_flow = on;
+            let text = if on {
+                "Signal flow overlay on"
+            } else {
+                "Signal flow overlay off"
+            };
+            self.log(Level::Info, Source::Ui, text, Some(sim));
+            self.save_prefs(|p| p.show_signal_flow = on);
+        }
+        if self.show_signal_flow {
+            egui::ComboBox::from_id_salt("signal_flow_mode")
+                .selected_text(self.signal_flow_mode.label())
+                .width(86.0)
+                .show_ui(ui, |ui| {
+                    for m in crate::signal_flow::SignalFlowMode::ALL {
+                        ui.selectable_value(&mut self.signal_flow_mode, m, m.label());
+                    }
+                });
+        }
+    }
+
+    /// Header button to open/close the dockable G2/G3 Chip & Memory panel (#74).
+    fn chip_panel_toggle(&mut self, ui: &mut Ui) {
+        if !self.kind.has_mcu() {
+            return;
+        }
+        let label = if self.signal_flow_panel.open {
+            "Chip & Memory *"
+        } else {
+            "Chip & Memory"
+        };
+        if ui
+            .small_button(label)
+            .on_hover_text("Toggle ESP32-C3 Chip view (G2) and Memory / Hex view (G3)")
+            .clicked()
+        {
+            self.signal_flow_panel.open = !self.signal_flow_panel.open;
+            self.session.send(Command::SetInspectChip(self.signal_flow_panel.open));
+            if self.signal_flow_panel.open {
+                self.session
+                    .send(Command::SetMemoryRequest(self.signal_flow_panel.memory.req.clone()));
+            }
+        }
+    }
+
+    /// Render the dockable G2/G3 Chip & Memory panel when open.
+    fn show_signal_flow_panel(&mut self, ui: &mut Ui, view_snap: &Snapshot) {
+        if !self.signal_flow_panel.open {
+            return;
+        }
+        let was_open = self.signal_flow_panel.open;
+        let action = crate::theme::panel(ui)
+            .show(ui, |ui| self.signal_flow_panel.ui(ui, view_snap, self.reduce_motion))
+            .inner;
+        if was_open && !self.signal_flow_panel.open {
+            self.session.send(Command::SetInspectChip(false));
+        }
+        if action.request_changed {
+            self.session
+                .send(Command::SetMemoryRequest(self.signal_flow_panel.memory.req.clone()));
+        }
+        if let Some((addr, byte)) = action.poke {
+            self.session.send(Command::PokeMemory { addr, byte });
+        }
     }
 
     /// The wires draw the same snapshot as the rest of the view.
@@ -1750,6 +1861,9 @@ impl SlabvoltDemo {
                         self.set_supply_on(on, snap);
                     }
                     self.supply_sliders(ui, snap, view_snap);
+                    ui.add_space(12.0);
+                    self.signal_flow_toggle(ui, snap.time);
+                    self.chip_panel_toggle(ui);
                 });
                 psu_readout(ui, view_snap, view_band);
                 self.update_status(snap);
@@ -1780,6 +1894,7 @@ impl SlabvoltDemo {
                 let hit = {
                     let wires = self.wire_overlay(view_snap);
                     let dc = self.dc_overlay(view_snap);
+                    let sflow = self.signal_flow_overlay(view_snap);
                     let view = MeterView {
                         arm: self.arm,
                         pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
@@ -1788,6 +1903,7 @@ impl SlabvoltDemo {
                         bench: self.bench,
                         wires: wires.as_ref(),
                         dc: dc.as_ref(),
+                        signal_flow: sflow.as_ref(),
                     };
                     let editor_active = self.is_editor_active();
                     // While pinned, don't feed or update the live Hold
@@ -1822,6 +1938,7 @@ impl SlabvoltDemo {
                         SchematicHit {
                             button: view_snap.button,
                             probe: None,
+                            focused_pin: None,
                         }
                     } else {
                         instruments(
@@ -1841,7 +1958,15 @@ impl SlabvoltDemo {
                     crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
                 }
                 self.update_inspect(ui, view_snap, &hit);
+                if let Some(pin) = hit.focused_pin {
+                    self.signal_flow_panel.focus_pin(pin);
+                    self.session.send(Command::SetInspectChip(true));
+                }
                 self.apply_hit(hit, snap, view_snap);
+                if self.signal_flow_panel.open {
+                    ui.add_space(10.0);
+                    self.show_signal_flow_panel(ui, view_snap);
+                }
                 ui.add_space(12.0);
                 self.serial_and_logic(ui, snap, view_snap);
             });
@@ -2028,6 +2153,7 @@ impl SlabvoltDemo {
                         let hit = {
                             let wires = self.wire_overlay(view_snap);
                             let dc = self.dc_overlay(view_snap);
+                            let sflow = self.signal_flow_overlay(view_snap);
                             let view = MeterView {
                                 arm: self.arm,
                                 pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
@@ -2036,6 +2162,7 @@ impl SlabvoltDemo {
                                 bench: self.bench,
                                 wires: wires.as_ref(),
                                 dc: dc.as_ref(),
+                                signal_flow: sflow.as_ref(),
                             };
                             if self.is_editor_active() {
                                 crate::editor::ui::show_editor_canvas(
@@ -2051,6 +2178,7 @@ impl SlabvoltDemo {
                                 SchematicHit {
                                     button: view_snap.button,
                                     probe: None,
+                                    focused_pin: None,
                                 }
                             } else {
                                 schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
@@ -2060,7 +2188,15 @@ impl SlabvoltDemo {
                             crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
                         }
                         self.update_inspect(ui, view_snap, &hit);
+                        if let Some(pin) = hit.focused_pin {
+                            self.signal_flow_panel.focus_pin(pin);
+                            self.session.send(Command::SetInspectChip(true));
+                        }
                         self.apply_hit(hit, snap, view_snap);
+                        if self.signal_flow_panel.open {
+                            ui.add_space(10.0);
+                            self.show_signal_flow_panel(ui, view_snap);
+                        }
                         ui.add_space(12.0);
                         self.serial_and_logic(ui, snap, view_snap);
                     });
@@ -2130,6 +2266,10 @@ impl SlabvoltDemo {
                 self.current_flow_toggle(ui, snap.time);
                 ui.add_space(8.0);
                 self.dc_values_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.signal_flow_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.chip_panel_toggle(ui);
             });
         });
     }
@@ -4025,6 +4165,7 @@ fn instruments(
     let mut hit = SchematicHit {
         button: snap.button,
         probe: None,
+        focused_pin: None,
     };
     if ui.available_width() >= 820.0 {
         ui.columns(2, |columns| {
@@ -5107,6 +5248,7 @@ mod render_tests {
                 bench: BenchProfiles::default(),
                 wires: None,
                 dc: None,
+                signal_flow: None,
             };
             for width in [980.0, 470.0, 320.0] {
                 let ctx = Context::default();

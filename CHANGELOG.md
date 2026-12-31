@@ -6,6 +6,7 @@ Add a line under **Unreleased** in every pull request with a user-visible change
 
 ## [Unreleased]
 
+- **Signal flow visualisation G1–G3 (#74):** Added the toggleable **Signal flow** schematic overlay (off by default) with logic-level colouring, slow-mode pulse-and-fade on changed nets, automatic summarised mode above the configurable 30 Hz on-screen threshold (with smoothed activity brightness, PWM duty-cycle fill bars, and frequency labels), reduce-motion static fallback, and WCAG 2.1 SC 2.3.1 flash-limit enforcement; added the dockable **Chip & Memory** panel with a generic TOML-driven ESP32-C3 block diagram (`docs/design/diagrams/esp32c3-chip.toml`, CC-BY-SA-4.0), live register-derived routes for GPIO/IO MUX/matrix, LEDC, fixed analog SAR ADC, UART0/1, and interrupt matrix flashes with read-only field decode; and added the live ESP32-C3 memory map & hex/ASCII viewer with Follow PC/SP, instruction disassembly, ELF symbol lookup, MMU-to-`SpiFlash` jump, honest handling of unfetched mask ROM, optional paused-only debugger pokes, and zero-hot-path-hook sampled access heat.
 Nothing has been released yet. Everything below is on `main` and spans several phases of the [roadmap](docs/ROADMAP.md): P2 ESP32-C3 MVP (0.1), P3 Editor (0.2) and P3b Breadth (0.3). The current package version is 0.0.1.
 
 ### Added

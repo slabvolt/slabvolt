@@ -30,6 +30,8 @@ pub struct MeterView<'a> {
     pub wires: Option<&'a crate::wire_flow::Overlay>,
     /// The DC values overlay, when it is on (#213).
     pub dc: Option<&'a crate::dc_values::DcOverlay>,
+    /// The G1 signal-flow overlay, when it is on (#74).
+    pub signal_flow: Option<&'a crate::signal_flow::SignalFlowOverlay>,
 }
 
 impl MeterView<'_> {
@@ -53,6 +55,7 @@ pub fn reading_text(readings: &[(u64, Reading)], id: u64, bench: &BenchProfiles)
 pub struct SchematicHit {
     pub button: bool,
     pub probe: Option<ProbeRef>,
+    pub focused_pin: Option<u8>,
 }
 
 /// Draw probe targets (when placing) and live meter labels; return a clicked probe.

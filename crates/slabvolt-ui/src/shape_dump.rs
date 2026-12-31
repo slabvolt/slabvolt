@@ -133,6 +133,7 @@ fn paint(case: &Case) -> Vec<ClippedShape> {
         bench: Default::default(),
         wires: None,
         dc: None,
+        signal_flow: None,
     };
     let board = crate::boards::board(case.kind, case.position);
     let mut shapes = Vec::new();

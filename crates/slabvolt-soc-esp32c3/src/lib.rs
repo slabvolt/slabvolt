@@ -61,6 +61,7 @@ pub mod rom;
 pub mod rtc_cntl;
 pub mod saradc;
 pub mod sha;
+pub mod signal_flow;
 pub mod soc;
 pub mod spi;
 pub mod spi_mem;

@@ -1,0 +1,241 @@
+# ESP32-C3 simplified block diagram data for the Slabvolt Chip View (G2, #74).
+# License: CC-BY-SA-4.0 (original layout; not copied from vendor TRM figures).
+# Coordinates live in a normalised 0..1000 x 0..560 logical canvas so the
+# generic painter scales to any side or bottom dock panel.
+
+chip = "esp32-c3"
+title = "ESP32-C3 Signal Flow"
+width = 1000.0
+height = 560.0
+
+[[blocks]]
+id = "pads"
+label = "GPIO0..21 Pads"
+category = "pad"
+x = 20.0
+y = 30.0
+w = 120.0
+h = 500.0
+modelled = true
+
+[[blocks]]
+id = "io_mux"
+label = "IO MUX"
+category = "mux"
+x = 175.0
+y = 30.0
+w = 110.0
+h = 330.0
+modelled = true
+
+[[blocks]]
+id = "gpio_matrix"
+label = "GPIO Matrix"
+category = "matrix"
+x = 320.0
+y = 30.0
+w = 120.0
+h = 330.0
+modelled = true
+
+[[blocks]]
+id = "gpio"
+label = "GPIO Ctrl"
+category = "peripheral"
+x = 475.0
+y = 30.0
+w = 120.0
+h = 68.0
+modelled = true
+
+[[blocks]]
+id = "ledc"
+label = "LEDC PWM"
+category = "peripheral"
+x = 475.0
+y = 112.0
+w = 120.0
+h = 68.0
+modelled = true
+
+[[blocks]]
+id = "uart0"
+label = "UART0"
+category = "peripheral"
+x = 475.0
+y = 194.0
+w = 120.0
+h = 54.0
+modelled = true
+
+[[blocks]]
+id = "uart1"
+label = "UART1"
+category = "peripheral"
+x = 475.0
+y = 260.0
+w = 120.0
+h = 46.0
+modelled = true
+
+[[blocks]]
+id = "i2c0"
+label = "I2C0"
+category = "peripheral"
+x = 475.0
+y = 316.0
+w = 56.0
+h = 44.0
+modelled = true
+
+[[blocks]]
+id = "spi2"
+label = "SPI2"
+category = "peripheral"
+x = 539.0
+y = 316.0
+w = 56.0
+h = 44.0
+modelled = true
+
+# Fixed analog path: Pads -> SAR ADC -> APB -> CPU (no GPIO matrix hop).
+[[blocks]]
+id = "saradc"
+label = "SAR ADC1/2"
+category = "peripheral"
+x = 240.0
+y = 385.0
+w = 170.0
+h = 72.0
+modelled = true
+
+[[blocks]]
+id = "apb_bus"
+label = "APB Bus"
+category = "bus"
+x = 475.0
+y = 385.0
+w = 120.0
+h = 72.0
+modelled = true
+
+[[blocks]]
+id = "intmatrix"
+label = "Int Matrix"
+category = "interrupt"
+x = 635.0
+y = 30.0
+w = 135.0
+h = 140.0
+modelled = true
+
+[[blocks]]
+id = "cpu"
+label = "RV32IMC CPU"
+category = "cpu"
+x = 635.0
+y = 195.0
+w = 155.0
+h = 165.0
+modelled = true
+
+[[blocks]]
+id = "sram"
+label = "SRAM 400K"
+category = "memory"
+x = 830.0
+y = 30.0
+w = 145.0
+h = 75.0
+modelled = true
+
+[[blocks]]
+id = "rom"
+label = "Mask ROM"
+category = "memory"
+x = 830.0
+y = 120.0
+w = 145.0
+h = 65.0
+modelled = true
+
+[[blocks]]
+id = "rtc_fast"
+label = "RTC Fast 8K"
+category = "memory"
+x = 830.0
+y = 200.0
+w = 145.0
+h = 60.0
+modelled = true
+
+[[blocks]]
+id = "cache_mmu"
+label = "Cache / MMU"
+category = "memory"
+x = 830.0
+y = 280.0
+w = 145.0
+h = 80.0
+modelled = true
+
+[[blocks]]
+id = "spi_flash"
+label = "SPI Flash 4M"
+category = "memory"
+x = 830.0
+y = 385.0
+w = 145.0
+h = 72.0
+modelled = true
+
+# Unmodelled blocks: always visible but muted.
+[[blocks]]
+id = "dma"
+label = "GDMA"
+category = "unmodelled"
+x = 175.0
+y = 478.0
+w = 135.0
+h = 52.0
+modelled = false
+
+[[blocks]]
+id = "i2s"
+label = "I2S"
+category = "unmodelled"
+x = 325.0
+y = 478.0
+w = 115.0
+h = 52.0
+modelled = false
+
+[[blocks]]
+id = "twai"
+label = "TWAI / CAN"
+category = "unmodelled"
+x = 455.0
+y = 478.0
+w = 135.0
+h = 52.0
+modelled = false
+
+[[blocks]]
+id = "temp_sensor"
+label = "Temp Sensor"
+category = "unmodelled"
+x = 605.0
+y = 478.0
+w = 150.0
+h = 52.0
+modelled = false
+
+[[blocks]]
+id = "wireless"
+label = "Wi-Fi / BLE"
+category = "unmodelled"
+x = 770.0
+y = 478.0
+w = 205.0
+h = 52.0
+modelled = false

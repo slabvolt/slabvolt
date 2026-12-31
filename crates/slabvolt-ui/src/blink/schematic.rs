@@ -19,6 +19,7 @@ pub(crate) fn show(
     let mut hit = SchematicHit::default();
     crate::kit::framed(ui, |ui| {
         crate::wire_flow::title(ui, meters.wires);
+        crate::signal_flow::schematic_overlay::title_legend(ui, meters.signal_flow);
         hit = draw(ui, board, brightness, supply, meters);
         ui.horizontal(|ui| {
             let pct = (brightness * 100.0).round() as i32;
@@ -287,7 +288,15 @@ fn draw(
         },
     ];
     crate::wire_flow::paint(ui, &painter, "blink", board, meters.wires, |p| fit.screen(p.x, p.y));
+    let focused_pin =
+        crate::signal_flow::schematic_overlay::paint(ui, &painter, "blink", board, meters.signal_flow, |p| {
+            fit.screen(p.x, p.y)
+        });
     crate::dc_values::paint(&painter, board, meters.dc, |p| fit.screen(p.x, p.y));
     let probe = meter_layer(ui, point, &painter, &probes, meters, muted);
-    SchematicHit { button: false, probe }
+    SchematicHit {
+        button: false,
+        probe,
+        focused_pin,
+    }
 }
