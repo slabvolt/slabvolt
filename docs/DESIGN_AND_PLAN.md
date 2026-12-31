@@ -533,7 +533,7 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC",
 | P2 ESP32-C3 MVP | 12–28 | RV32IMC core, ROM boot, GPIO/IOMUX, UART, timers, ADC, LEDC; schematic editor; scope and logic analyser; BOM v1 | MVP release 0.1 |
 | P3 Editor (schematic editor for 0.2; breadth deferred to P3b, 0.3; 10 December 2026) | 28–42 | Classic ESP32 via QEMU sidecar; I2C, SPI, RMT, DAC; breadboard view; official examples and file-based sharing; first compatibility checks; 50 parts (JLCSearch-guided backlog); part creator first slices; KiCad and XLSX export; SPICE import, analog waveform files and WaveDrom; interactive HTML BOM and rebuild-and-buy packs | 0.2: common hobby projects run |
 | P4 Own Xtensa and web | 40–60 | LX6/LX7 core, web app, Wi-Fi virtual radio with a fidelity page, MicroPython on the C3, sleep modes and power profiler; Verilog-A sidecar; part-creator KiCad and datasheet import | 0.4: classic ESP32 in the browser |
-| P5 Realism | 56–72 | Monte Carlo, thermal, fault injection, hardware-in-the-loop lab, supplier price plugins, optional converter switch mode, IBIS pin models | 0.4: validation report published |
+| P5 Realism | 56–72 | Monte Carlo, thermal, fault injection, hardware-in-the-loop lab, supplier price plugins, optional converter switch mode, IBIS pin models | 0.5: validation report published |
 | P6 1.0 | 70–84 | Stable component API and WASM SDK, ESP32-S3 and C6, docs complete, standalone part creator, optional HDL sidecar, BLE stretch | 1.0 |
 
 ```mermaid

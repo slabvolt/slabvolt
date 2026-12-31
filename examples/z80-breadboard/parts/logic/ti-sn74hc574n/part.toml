@@ -1,0 +1,113 @@
+# TI SN74HC574N octal edge-triggered D-type flip-flop with 3-state outputs (PDIP-20).
+# Powers up unknown or deterministically seeded (never zero-cleared).
+format = 1
+
+[part]
+id = "ti.sn74hc574n"
+name = "SN74HC574N Octal D-Type Flip-Flop"
+category = "ic/logic"
+datasheet = "https://www.ti.com/lit/ds/symlink/sn74hc574.pdf"
+model = "rust:hc574"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "OE"
+kind = "input"
+[[pin]]
+number = "2"
+name = "D0"
+kind = "input"
+[[pin]]
+number = "3"
+name = "D1"
+kind = "input"
+[[pin]]
+number = "4"
+name = "D2"
+kind = "input"
+[[pin]]
+number = "5"
+name = "D3"
+kind = "input"
+[[pin]]
+number = "6"
+name = "D4"
+kind = "input"
+[[pin]]
+number = "7"
+name = "D5"
+kind = "input"
+[[pin]]
+number = "8"
+name = "D6"
+kind = "input"
+[[pin]]
+number = "9"
+name = "D7"
+kind = "input"
+[[pin]]
+number = "10"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "11"
+name = "CLK"
+kind = "input"
+[[pin]]
+number = "12"
+name = "Q7"
+kind = "output"
+[[pin]]
+number = "13"
+name = "Q6"
+kind = "output"
+[[pin]]
+number = "14"
+name = "Q5"
+kind = "output"
+[[pin]]
+number = "15"
+name = "Q4"
+kind = "output"
+[[pin]]
+number = "16"
+name = "Q3"
+kind = "output"
+[[pin]]
+number = "17"
+name = "Q2"
+kind = "output"
+[[pin]]
+number = "18"
+name = "Q1"
+kind = "output"
+[[pin]]
+number = "19"
+name = "Q0"
+kind = "output"
+[[pin]]
+number = "20"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 2.0, typ = 5.0, max = 6.0, unit = "V", note = "TI SCLS148" }
+tpd = { typ = 15e-9, max = 30e-9, unit = "s", note = "CLK to Q at VCC = 4.5 V, CL = 50 pF" }
+
+[[variant]]
+label = "SN74HC574N, PDIP-20"
+mpn = "SN74HC574N"
+manufacturer = "Texas Instruments"
+footprint = "Package_DIP:DIP-20_W7.62mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "74HC574"
+body = [0.0, 0.0, 112.0, 200.0]

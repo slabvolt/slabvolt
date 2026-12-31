@@ -9,14 +9,13 @@ use egui::{
 };
 
 use super::log::{Entry, EntryId, Filter, Level, Log, Settings, Source};
-use crate::theme::{LED_RED, PANEL, TEAL};
+use crate::theme::{AMBER, LED_RED, PANEL, TEAL};
 
 /// Default and smallest panel width (points).
 pub const DEFAULT_WIDTH: f32 = 560.0;
 pub const MIN_WIDTH: f32 = 340.0;
 const ROW_H: f32 = 18.0;
 const SLIDE_S: f32 = 0.18;
-const AMBER: Color32 = Color32::from_rgb(232, 168, 56);
 
 /// The simulation's run state, for the console's own sim button. It is read
 /// from the same snapshot as the main Play/Pause, so the two always agree.
@@ -237,7 +236,7 @@ impl Console {
         ui.horizontal(|ui| {
             if self.log.is_paused() {
                 let n = self.log.new_since_pause();
-                let label = RichText::new(format!("Resume  +{n} new")).color(Color32::from_rgb(12, 35, 31));
+                let label = RichText::new(format!("Resume  +{n} new")).color(crate::theme::ON_ACCENT_INK);
                 if ui.add(egui::Button::new(label).fill(TEAL)).clicked() {
                     self.log.resume();
                 }
@@ -357,7 +356,7 @@ impl Console {
     fn settings_ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut s = self.log.settings();
         crate::theme::panel(ui)
-            .fill(Color32::from_rgb(30, 35, 43))
+            .fill(crate::theme::CONSOLE_SETTINGS_FILL)
             .show(ui, |ui| {
                 egui::Grid::new("of-console-settings")
                     .num_columns(2)

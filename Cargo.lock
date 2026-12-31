@@ -1233,6 +1233,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
+name = "hg80"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d3e19bbacda8e3d6c4b4935858d30a59203d4feca5fc2e34ced89b15910c418"
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2718,6 +2724,7 @@ dependencies = [
  "slabvolt-netlist",
  "slabvolt-parts",
  "slabvolt-soc-esp32c3",
+ "slabvolt-sweep",
 ]
 
 [[package]]
@@ -2766,8 +2773,20 @@ name = "slabvolt-cpu-xtensa"
 version = "0.0.1"
 
 [[package]]
+name = "slabvolt-cpu-z80"
+version = "0.0.1"
+dependencies = [
+ "hg80",
+ "slabvolt-core",
+ "slabvolt-digital",
+]
+
+[[package]]
 name = "slabvolt-digital"
 version = "0.0.1"
+dependencies = [
+ "slabvolt-core",
+]
 
 [[package]]
 name = "slabvolt-engine"
@@ -2873,6 +2892,22 @@ dependencies = [
  "slabvolt-instruments",
  "slabvolt-parts",
  "thiserror 2.0.27",
+]
+
+[[package]]
+name = "slabvolt-sweep"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "slabvolt-circuit",
+ "slabvolt-components",
+ "slabvolt-core",
+ "slabvolt-engine",
+ "slabvolt-instruments",
+ "slabvolt-parts",
+ "slabvolt-soc-esp32c3",
+ "thiserror 2.0.27",
+ "toml",
 ]
 
 [[package]]

@@ -69,7 +69,7 @@ fn rom_demo_runs_or_says_the_rom_is_missing() {
     let o = run(&["circuits/demos/fade.circuit.toml", "--until", "1ms", "--uart"]);
     if !o.status.success() && stderr(&o).contains("not bundled") {
         assert!(
-            std::env::var_os("OF_REQUIRE_ESP_ROM").is_none(),
+            slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_none(),
             "OF_REQUIRE_ESP_ROM is set: {}",
             stderr(&o)
         );
