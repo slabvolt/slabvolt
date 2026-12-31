@@ -1069,7 +1069,10 @@ mod tests {
         use crate::kind::DemoKind;
 
         let live = super::LiveSession::start(DemoKind::Ne555Monostable);
-        live.send(Command::SetSpeed(MAX_SPEED));
+        // Run at 1x real time (~220 ms total): at MAX_SPEED (10x), 10-15 ms of
+        // CI thread scheduling jitter advances past the 110 ms monostable pulse
+        // before the test checks `lit`.
+        live.send(Command::SetSpeed(1.0));
         let idle = wait_for(&live, |s| !s.booting && s.time > 20e-3);
         assert_eq!(idle.error, None);
         assert!(idle.led_instant < 0.01, "idle {} mA", idle.led_instant);
