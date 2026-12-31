@@ -1,0 +1,146 @@
+# Hitachi HM62256LP-70 32K x 8 Static RAM (PDIP-28).
+# Powers up unknown or deterministically seeded (never zero-cleared).
+format = 1
+
+[part]
+id = "hitachi.hm62256"
+name = "HM62256LP-70 32Kx8 Static RAM"
+category = "ic/memory"
+datasheet = "https://www.futurlec.com/Datasheet/Memory/62256.pdf"
+model = "rust:sram"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "A14"
+kind = "input"
+[[pin]]
+number = "2"
+name = "A12"
+kind = "input"
+[[pin]]
+number = "3"
+name = "A7"
+kind = "input"
+[[pin]]
+number = "4"
+name = "A6"
+kind = "input"
+[[pin]]
+number = "5"
+name = "A5"
+kind = "input"
+[[pin]]
+number = "6"
+name = "A4"
+kind = "input"
+[[pin]]
+number = "7"
+name = "A3"
+kind = "input"
+[[pin]]
+number = "8"
+name = "A2"
+kind = "input"
+[[pin]]
+number = "9"
+name = "A1"
+kind = "input"
+[[pin]]
+number = "10"
+name = "A0"
+kind = "input"
+[[pin]]
+number = "11"
+name = "D0"
+kind = "io"
+[[pin]]
+number = "12"
+name = "D1"
+kind = "io"
+[[pin]]
+number = "13"
+name = "D2"
+kind = "io"
+[[pin]]
+number = "14"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "15"
+name = "D3"
+kind = "io"
+[[pin]]
+number = "16"
+name = "D4"
+kind = "io"
+[[pin]]
+number = "17"
+name = "D5"
+kind = "io"
+[[pin]]
+number = "18"
+name = "D6"
+kind = "io"
+[[pin]]
+number = "19"
+name = "D7"
+kind = "io"
+[[pin]]
+number = "20"
+name = "CS"
+kind = "input"
+[[pin]]
+number = "21"
+name = "A10"
+kind = "input"
+[[pin]]
+number = "22"
+name = "OE"
+kind = "input"
+[[pin]]
+number = "23"
+name = "A11"
+kind = "input"
+[[pin]]
+number = "24"
+name = "A9"
+kind = "input"
+[[pin]]
+number = "25"
+name = "A8"
+kind = "input"
+[[pin]]
+number = "26"
+name = "A13"
+kind = "input"
+[[pin]]
+number = "27"
+name = "WE"
+kind = "input"
+[[pin]]
+number = "28"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 4.5, typ = 5.0, max = 5.5, unit = "V" }
+taa = { max = 70e-9, unit = "s", note = "Address access time (-70 grade)" }
+toe = { max = 35e-9, unit = "s", note = "OE access time" }
+
+[[variant]]
+label = "HM62256LP-70, PDIP-28"
+mpn = "HM62256LP-70"
+manufacturer = "Hitachi"
+footprint = "Package_DIP:DIP-28_W15.24mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "HM62256"
+body = [0.0, 0.0, 120.0, 240.0]
