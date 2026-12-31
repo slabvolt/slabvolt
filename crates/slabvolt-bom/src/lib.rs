@@ -16,6 +16,7 @@
 //! reference: a BOM never falls back to a different part.
 
 pub mod html;
+mod json;
 pub mod xlsx;
 
 use std::collections::BTreeMap;
@@ -312,6 +313,15 @@ impl Bom {
             total
         );
         out
+    }
+
+    /// JSON export with the same lines and totals as the CSV export.
+    ///
+    /// Prices are given both in ZAR and as integer ZAR cents. Unknown values
+    /// are null; the total counts only lines with a known price.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        json::encode_json(self)
     }
 
     /// Markdown build checklist: buy list, then generic pre-power and first-power steps.
@@ -619,6 +629,28 @@ artwork = "CC-BY-SA-4.0"
 
     fn r(refdes: &str, ohms: f64) -> BomPlacement {
         BomPlacement::new(refdes, "generic.resistor").with_param("resistance", ohms)
+    }
+
+    #[test]
+    fn json_matches_csv_and_escapes_strings() {
+        let mut bom = Bom::from_placements(&library(), &[r("R1", 330.0), r("R2", 330.0), r("R3", 10000.0)]).unwrap();
+        bom.lines[0].manufacturer = "A \"quoted\"\nname\\".into();
+        bom.lines[1].sku = None;
+        let json = bom.to_json();
+        for expected in [
+            r#""references": ["R1", "R2"]"#,
+            r#""manufacturer": "A \"quoted\"\nname\\""#,
+            r#""quantity": 2"#,
+            r#""unit_price_zar": 0.12"#,
+            r#""extended_price_zar": 0.24"#,
+            r#""unit_price_zar": null"#,
+            r#""sku": null"#,
+            r#""totals": {"quantity": 3, "price_zar": 0.24, "price_zar_cents": 24, "unpriced_lines": 1}"#,
+        ] {
+            assert!(json.contains(expected), "missing {expected} in {json}");
+        }
+        let empty = Bom::default().to_json();
+        assert!(empty.contains(r#""lines": []"#), "{empty}");
     }
 
     #[test]
