@@ -19,6 +19,7 @@ toml.workspace = true
 slabvolt-parts = { workspace = true, optional = true }
 slabvolt-firmware = { workspace = true, optional = true }
 slabvolt-core = { workspace = true, optional = true }
+slabvolt-analog = { workspace = true, optional = true }
 slabvolt-component-api = { workspace = true, optional = true }
 slabvolt-engine = { workspace = true, optional = true }
 slabvolt-instruments = { workspace = true, optional = true }
@@ -39,7 +40,7 @@ default = []
 # Also resolves `[[probe]]` and `[[instrument]]` signals (`library::check_signals`).
 # Headless Electrical Rule Checks (ERC) shared by desktop UI and CLI.
 erc = ["dep:slabvolt-parts"]
-engine = ["erc", "dep:slabvolt-firmware", "dep:slabvolt-core", "dep:slabvolt-component-api", "dep:slabvolt-engine", "dep:slabvolt-instruments"]
+engine = ["erc", "dep:slabvolt-analog", "dep:slabvolt-firmware", "dep:slabvolt-core", "dep:slabvolt-component-api", "dep:slabvolt-engine", "dep:slabvolt-instruments"]
 # Host file system: `FsResolver`, file loading, the parts-directory loader and
 # the fetched-ROM lookup. Not for wasm32.
 fs = ["engine", "dep:flate2"]

@@ -2798,6 +2798,7 @@ version = "0.0.1"
 dependencies = [
  "flate2",
  "serde",
+ "slabvolt-analog",
  "slabvolt-bom",
  "slabvolt-circuit",
  "slabvolt-circuit-format",

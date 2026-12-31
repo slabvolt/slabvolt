@@ -17,6 +17,7 @@
 
 mod error;
 mod format;
+mod interconnect;
 mod parse;
 pub mod project;
 mod save;
@@ -25,6 +26,7 @@ pub mod validate;
 
 pub use error::CircuitError;
 pub use format::*;
+pub use interconnect::*;
 pub use parse::{parse, parse_unchecked};
 pub use save::{same_content, save};
 pub use toml::Spanned;
