@@ -115,6 +115,10 @@ fn esp32c3_gpspi2_sd_card_cmd0_over_real_pins_and_spi_decoder() {
     // SD CMD0 + 3 dummy bytes so the R1 response (0x01) clocks back on MISO.
     let cmd0 = [0x40u8, 0x00, 0x00, 0x00, 0x00, 0x95, 0xFF, 0xFF, 0xFF];
     start_spi2_transfer(&mut soc, &cmd0);
+    // 1 MHz SCK (pre-divider 2, N + 1 = 40): the reset default is 20 MHz,
+    // whose 25 ns half periods the 200 ns logic-analyser sampling misses.
+    let clock = (1 << 18) | (39 << 12) | (19 << 6) | 39;
+    write_w(&mut soc, map::SPI2_BASE + spi::reg::CLOCK, clock);
 
     let mut eb = EngineBuilder::new("gnd");
     eb.net("3v3").net("sck").net("mosi").net("miso").net("cs");
