@@ -31,6 +31,10 @@ image = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
 
+# The web build reads the browser's prefers-reduced-motion setting (#200).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "MediaQueryList"] }
+
 # The log console's native Save dialog (desktop only).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rfd = { workspace = true, optional = true }
