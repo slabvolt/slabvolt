@@ -635,3 +635,40 @@ fn session_backend_rejects_unknown_mcu_refdes() {
     let err = SessionBackend::new(session, "U99").unwrap_err();
     assert!(err.to_string().contains("U99"), "err: {err}");
 }
+
+#[test]
+fn tcp_rsp_memory_reads_do_not_pop_uart_fifo_or_advance_rng() {
+    let mut soc = soc_with_program(&[addi(1, 0, 7), jal(0, 0)]);
+    soc.bus.uart0.push_rx(b"xy");
+    let server = GdbServer::bind("127.0.0.1:0").expect("bind");
+    let addr = server.local_addr().expect("local addr");
+
+    let handle = thread::spawn(move || {
+        let mut backend = SocBackend::new(soc);
+        server.serve_one(&mut backend).expect("serve_one")
+    });
+
+    let mut client = RspClient::connect(addr);
+    let uart_fifo = 0x6000_0000u32;
+    let rng_data = 0x6002_60b0u32;
+
+    // Repeated debugger reads of UART_FIFO keep returning the first queued
+    // byte: inspection must not pop it.
+    for _ in 0..3 {
+        let v = le32_from_hex(&client.exchange(&format!("m{uart_fifo:x},4")));
+        assert_eq!(v & 0xff, u32::from(b'x'), "UART_FIFO read popped or changed");
+    }
+    // RNG_DATA_REG reads do not advance the generator.
+    let r1 = client.exchange(&format!("m{rng_data:x},4"));
+    let r2 = client.exchange(&format!("m{rng_data:x},4"));
+    assert_eq!(r1, r2, "RNG advanced on debugger read");
+    // Unreadable address as the first access reports an error.
+    assert!(client.exchange("m0,4").starts_with('E'));
+
+    assert_eq!(client.exchange("D"), "OK");
+    drop(client);
+    assert_eq!(
+        handle.join().expect("server join"),
+        DisconnectReason::ClientDisconnected
+    );
+}
