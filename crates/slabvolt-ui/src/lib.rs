@@ -20,6 +20,8 @@ pub mod brand;
 #[cfg(feature = "gui")]
 mod button;
 #[cfg(feature = "gui")]
+mod canvas_theme;
+#[cfg(feature = "gui")]
 mod command_palette;
 #[cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
 mod console;
