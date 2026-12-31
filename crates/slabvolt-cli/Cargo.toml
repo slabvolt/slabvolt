@@ -30,6 +30,7 @@ slabvolt-soc-esp32c3.workspace = true
 slabvolt-netlist.workspace = true
 slabvolt-parts.workspace = true
 slabvolt-sweep.workspace = true
+slabvolt-ui.workspace = true
 
 [[bin]]
 name = "slabvolt"

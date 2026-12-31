@@ -61,6 +61,7 @@ use slabvolt_netlist::spice::{self, Analysis};
 mod availability;
 mod circuit;
 mod gdb;
+mod layout;
 mod pack;
 mod pack_test_run;
 mod part;
@@ -82,6 +83,8 @@ const USAGE: &str = "Usage:
   slabvolt circuit check [--json | --format text|json] [--junit FILE.xml] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit diff [--json] <A.circuit.toml> <B.circuit.toml>
+  slabvolt layout check [--format text|json] [--grid STEP] [--parts DIR]... <FILE.circuit.toml>
+  slabvolt layout auto [--out FILE] [--format text|json] [--parts DIR]... <FILE.circuit.toml>
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
   slabvolt pack <PROJECT_DIR|FILE.circuit.toml> [--out FILE.slabvolt] [--parts DIR] [--name TITLE] [--share-url HTTPS_URL]
   slabvolt unpack [--list] [--force] <ARCHIVE.slabvolt|ARCHIVE.zip|DIR|file://...> [DEST_DIR]
@@ -507,6 +510,7 @@ fn main() -> ExitCode {
         Some("pack") => pack::run_pack(&args[1..]),
         Some("unpack") => pack::run_unpack(&args[1..]),
         Some("circuit") => circuit::run(&args[1..]),
+        Some("layout") => layout::run(&args[1..]),
         Some("gdb") => match gdb::parse_args(&args[1..]).and_then(|a| gdb::run(&a)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

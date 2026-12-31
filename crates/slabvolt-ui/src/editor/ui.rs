@@ -206,6 +206,69 @@ pub(crate) fn show_editor_canvas(
                 }
             }
         }
+        ui.separator();
+        if ui
+            .add_enabled(!doc.file.components.is_empty(), egui::Button::new("Auto-layout"))
+            .on_hover_text("Automatically place components to minimize crossings (L2; one undoable step)")
+            .clicked()
+        {
+            match crate::wiring::layout::auto_layout(
+                &doc.file,
+                catalog(),
+                &crate::wiring::layout::AutoLayoutOptions::default(),
+            ) {
+                Ok(res) => {
+                    match doc.apply(super::doc::EditCommand::ReplaceFile {
+                        label: "Auto-layout".to_owned(),
+                        file: Box::new(res.file),
+                    }) {
+                        Ok(()) => *last_error = None,
+                        Err(e) => *last_error = Some(e.to_string()),
+                    }
+                }
+                Err(e) => *last_error = Some(e),
+            }
+        }
+
+        // L1 layout metrics & lint status bar readout
+        let layout_rep = crate::wiring::layout::lint(
+            &board,
+            Some(&doc.file),
+            Some(catalog()),
+            &crate::wiring::layout::LintConfig::default(),
+        );
+        let lm = &layout_rep.metrics;
+        let summary = format!(
+            "X:{}  Bends:{}  Len:{:.0}g  Labels:{}  Lint:{}",
+            lm.crossings,
+            lm.bends,
+            lm.wire_length_grid,
+            lm.label_count,
+            if layout_rep.is_clean() {
+                "OK".to_owned()
+            } else {
+                format!("{}!", lm.violation_count)
+            }
+        );
+        let color = if layout_rep.is_clean() {
+            ui.visuals().weak_text_color()
+        } else {
+            pal.warn
+        };
+        ui.separator();
+        let resp = ui.label(RichText::new(summary).monospace().size(11.0).color(color));
+        if layout_rep.is_clean() {
+            resp.on_hover_text("Layout metrics: crossings, bends, wire length in grid units, labels, and lint status");
+        } else {
+            let tip = layout_rep
+                .violations
+                .iter()
+                .take(8)
+                .map(crate::wiring::layout::LintViolation::line)
+                .collect::<Vec<_>>()
+                .join("\n");
+            resp.on_hover_text(tip);
+        }
     });
 
     // Compact E4 Groups/Layers view-only filter strip (shown when the circuit has groups)

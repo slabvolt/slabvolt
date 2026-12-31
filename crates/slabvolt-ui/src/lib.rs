@@ -5,6 +5,9 @@ pub mod editor;
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod wiring;
 
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub use wiring::layout;
+
 #[cfg(feature = "gui")]
 mod about;
 #[cfg(feature = "gui")]
@@ -25,6 +28,7 @@ mod command_palette;
 mod console;
 #[cfg(feature = "gui")]
 mod dc_values;
+#[cfg(feature = "gui")]
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
@@ -69,6 +73,7 @@ mod stats;
 mod status;
 #[cfg(feature = "gui")]
 mod status_sentence;
+#[cfg(feature = "gui")]
 mod stress;
 #[cfg(feature = "gui")]
 mod supply;
