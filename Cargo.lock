@@ -3094,6 +3094,7 @@ dependencies = [
  "slabvolt-parts",
  "slabvolt-soc-esp32c3",
  "toml",
+ "web-sys",
 ]
 
 [[package]]

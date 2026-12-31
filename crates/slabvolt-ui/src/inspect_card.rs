@@ -930,12 +930,21 @@ mod ui_tests {
         h.settle();
         h.app.open_editor_for_test();
         h.settle();
-        // Click where R1 sits on the run-view drawing; the editor lays the
-        // same board out, and a click there must select, not inspect.
+        // Click where R1/D1/U1 sits on the editor canvas; a click there must
+        // select for editing, not open an inspect card.
+        let (origin, scale) = crate::editor::ui::last_editor_transform(&h.ctx).expect("editor transform");
+        let board = boards::board(DemoKind::Blink, None);
         let mut selected = Vec::new();
         let mut text = Vec::new();
         for reference in ["R1", "D1", "U1"] {
-            let pos = h.part_centre(reference);
+            let c = board
+                .components
+                .iter()
+                .find(|c| c.reference == reference)
+                .expect("part");
+            let cx = (c.body.min.x + c.body.max.x) * 0.5;
+            let cy = (c.body.min.y + c.body.max.y) * 0.5;
+            let pos = egui::pos2(origin.x + cx * scale, origin.y + cy * scale);
             text = h.click(pos);
             selected = h.app.editor_selection_for_test();
             if !selected.is_empty() {
