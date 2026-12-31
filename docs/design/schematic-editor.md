@@ -294,6 +294,7 @@ Grounded in `UX-Research/Screens/schematic-editor-canvas.md`:
 | Properties | Select part (or double-click part) | Focuses Inspector value field (e.g. `330 Ω`, `10 kΩ`, `100 nF`) with SI-suffix parsing (`slabvolt_netlist::spice::parse_value`) |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) | Steps `CircuitDocument::history` |
 | Save / Pause | `Ctrl+S` / `Space` (when not dragging) or Pause button | Saves canonical TOML / toggles live simulation |
+| Search palette | `Ctrl+K` (`Cmd+K` on macOS), ignored while a text field has focus | Searches components, nets, instruments, demos, recent files and commands; `Up` / `Down` move, `Enter` chooses, `Esc` closes (#207) |
 
 ### 6.4 Voltage colouring and Current flow overlays
 
