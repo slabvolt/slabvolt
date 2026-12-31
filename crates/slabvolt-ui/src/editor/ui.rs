@@ -80,7 +80,7 @@ pub fn show_palette(ui: &mut Ui, editor: &mut EditorState) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             if matches.is_empty() {
-                ui.weak("No matching parts");
+                ui.weak("No matching parts. Clear the search or pick another category.");
                 return;
             }
             let mut last_cat: Option<PaletteCategory> = None;
@@ -1900,7 +1900,10 @@ pub fn show_onboarding(
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        // 560 pt on wide windows; on a narrow window (the app allows 560 pt)
+        // shrink so the panel and its text stay inside the screen.
         .fixed_size([560.0, 0.0])
+        .max_width((ctx.viewport_rect().width() - 32.0).max(280.0))
         .frame(frame)
         .show(ctx, |ui| {
             ui.label(
