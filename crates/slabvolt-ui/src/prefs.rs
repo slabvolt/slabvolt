@@ -38,6 +38,11 @@ pub struct AppPrefs {
     /// When `true`, skip showing the first-launch editor onboarding panel on startup.
     #[serde(default)]
     pub onboarding_dismissed: bool,
+    /// Reduce motion (#200): `Some(true)` or `Some(false)` is the user's own
+    /// choice; `None` (unset) follows the system preference where the
+    /// platform exposes one. See [`resolve_reduce_motion`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduce_motion: Option<bool>,
 }
 
 /// The most recent circuit files kept.
@@ -272,6 +277,7 @@ impl Default for AppPrefs {
             scope: ScopePrefs::default(),
             open: OpenPrefs::default(),
             onboarding_dismissed: false,
+            reduce_motion: None,
         }
     }
 }
@@ -411,6 +417,34 @@ pub fn save(prefs: &AppPrefs) -> std::io::Result<()> {
 /// [`crate::splash::ENABLED`] is off.
 pub fn should_play_splash(cli_no_splash: bool, show_startup_animation: bool) -> bool {
     crate::splash::ENABLED && splash_choice(cli_no_splash, crate::splash::blocked_by_env(), show_startup_animation)
+}
+
+/// Whether reduce motion is on: the user's saved choice, or `system` (see
+/// [`system_prefers_reduced_motion`]) while the user has not chosen.
+pub fn resolve_reduce_motion(choice: Option<bool>, system: bool) -> bool {
+    choice.unwrap_or(system)
+}
+
+/// The system "reduce motion" preference, where the platform exposes one:
+/// `prefers-reduced-motion: reduce` on the web. Desktop platforms are not
+/// queried, so it is `false` there.
+pub fn system_prefers_reduced_motion() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok().flatten())
+            .is_some_and(|m| m.matches())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        false
+    }
+}
+
+/// Whether the startup animation may play: `plays` is [`should_play_splash`]'s
+/// answer, and reduce motion skips it.
+pub fn splash_allowed(plays: bool, reduce_motion: bool) -> bool {
+    plays && !reduce_motion
 }
 
 /// Pure policy used by [`should_play_splash`]. `env_blocked` is [`crate::splash::blocked_by_env`].
@@ -746,5 +780,50 @@ mod tests {
         assert!(back.show_dc_values);
         assert!(!back.show_current_flow);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reduce_motion_is_unset_by_default_and_saved_with_the_other_preferences() {
+        assert_eq!(AppPrefs::default().reduce_motion, None, "unset follows the system");
+        let old: AppPrefs = toml::from_str("show_current_flow = true").expect("older file");
+        assert_eq!(old.reduce_motion, None);
+        let dir = std::env::temp_dir().join(format!("slabvolt-reduce-motion-prefs-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        for choice in [Some(true), Some(false)] {
+            save_to(
+                &path,
+                &AppPrefs {
+                    reduce_motion: choice,
+                    ..AppPrefs::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(load_from(&path).reduce_motion, choice);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reduce_motion_follows_the_system_until_the_user_chooses() {
+        assert!(
+            resolve_reduce_motion(None, true),
+            "unset follows a system that asks for less motion"
+        );
+        assert!(!resolve_reduce_motion(None, false));
+        assert!(
+            !resolve_reduce_motion(Some(false), true),
+            "the user's off wins over the system"
+        );
+        assert!(
+            resolve_reduce_motion(Some(true), false),
+            "the user's on wins over the system"
+        );
+    }
+
+    #[test]
+    fn reduce_motion_skips_the_startup_animation() {
+        assert!(splash_allowed(true, false));
+        assert!(!splash_allowed(true, true), "reduce motion skips the startup animation");
+        assert!(!splash_allowed(false, false));
     }
 }

@@ -113,6 +113,12 @@ pub struct SlabvoltDemo {
     fits_stale: bool,
     /// Moving-current wires on the schematic (COD-13; off by default).
     show_current_flow: bool,
+    /// The user's Reduce motion choice (#200); `None` follows the system.
+    reduce_motion: Option<bool>,
+    /// The system reduce-motion preference, read once at startup.
+    system_reduce_motion: bool,
+    /// The reduce-motion state last applied to the context and theme.
+    applied_reduce_motion: Option<bool>,
     /// Click-to-inspect part or net card (#199), run view only.
     inspect: crate::inspect_card::Inspect,
     /// DC values written on the schematic (#213; off by default).
@@ -262,6 +268,10 @@ impl SlabvoltDemo {
             fits_stale: true,
             show_startup_animation: prefs.show_startup_animation,
             show_current_flow: prefs.show_current_flow,
+            // Tests always start with motion on, whatever this machine has saved.
+            reduce_motion: if cfg!(test) { None } else { prefs.reduce_motion },
+            system_reduce_motion: !cfg!(test) && crate::prefs::system_prefers_reduced_motion(),
+            applied_reduce_motion: None,
             inspect: crate::inspect_card::Inspect::default(),
             show_dc_values: prefs.show_dc_values,
             theme: appearance.theme(),
@@ -733,20 +743,42 @@ impl SlabvoltDemo {
         self.save_prefs(|p| p.show_dc_values = on);
     }
 
-    /// The wires draw the same snapshot as the rest of the view.
+    /// The wires draw the same snapshot as the rest of the view. With
+    /// reduce motion on, the dots stand still as in a pinned view.
     fn wire_overlay(&self, view_snap: &Snapshot) -> Option<crate::wire_flow::Overlay> {
         if !self.show_current_flow {
             return None;
         }
-        if self.is_editor_active() {
-            Some(crate::wire_flow::Overlay::from_file(
-                &self.doc.file,
-                view_snap,
-                self.pin.is_some() || !view_snap.playing,
-            ))
+        let mut overlay = if self.is_editor_active() {
+            crate::wire_flow::Overlay::from_file(&self.doc.file, view_snap, self.pin.is_some() || !view_snap.playing)
         } else {
-            crate::wire_flow::Overlay::new(self.kind, view_snap, self.pin.is_some())
+            crate::wire_flow::Overlay::new(self.kind, view_snap, self.pin.is_some())?
+        };
+        if self.reduce_motion_on() {
+            overlay.stand_still();
         }
+        Some(overlay)
+    }
+
+    /// Whether reduce motion is on now.
+    fn reduce_motion_on(&self) -> bool {
+        crate::prefs::resolve_reduce_motion(self.reduce_motion, self.system_reduce_motion)
+    }
+
+    /// The header's "Reduce motion" box: saved, applied at once, and logged
+    /// on a change.
+    fn reduce_motion_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut on = self.reduce_motion_on();
+        let r = ui.checkbox(&mut on, "Reduce motion").on_hover_text(
+            "Keep current-flow dots still, skip the startup animation and make view transitions instant; follows the system setting until changed",
+        );
+        if !r.changed() {
+            return;
+        }
+        self.reduce_motion = Some(on);
+        let text = if on { "Reduce motion on" } else { "Reduce motion off" };
+        self.log(Level::Info, Source::Ui, text, Some(sim));
+        self.save_prefs(|p| p.reduce_motion = Some(on));
     }
 
     fn save_console_prefs(&mut self) {
@@ -1495,6 +1527,12 @@ impl SlabvoltDemo {
         }
 
         // Keep the look in step with the setting (once per change).
+        let reduced = self.reduce_motion_on();
+        if self.applied_reduce_motion != Some(reduced) {
+            crate::motion::set(ui.ctx(), reduced);
+            self.applied_reduce_motion = Some(reduced);
+            self.applied_theme = None;
+        }
         if self.applied_theme != Some(self.theme) {
             crate::theme::apply(ui.ctx(), self.theme);
             self.applied_theme = Some(self.theme);
@@ -1729,6 +1767,7 @@ impl SlabvoltDemo {
                     ui.add_space(12.0);
                     self.current_flow_toggle(ui, snap.time);
                     self.dc_values_toggle(ui, snap.time);
+                    self.reduce_motion_toggle(ui, snap.time);
                     self.about_button(ui);
                     ui.add_space(12.0);
                 });
@@ -2130,6 +2169,8 @@ impl SlabvoltDemo {
                 self.current_flow_toggle(ui, snap.time);
                 ui.add_space(8.0);
                 self.dc_values_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.reduce_motion_toggle(ui, snap.time);
             });
         });
     }
