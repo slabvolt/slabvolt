@@ -166,10 +166,12 @@ impl Console {
                 self.open = false;
             }
         }
+        // Reduce motion: the console appears and disappears in place.
+        let slide_s = if crate::motion::reduced(ctx) { 0.0 } else { SLIDE_S };
         let t = ctx.animate_bool_with_time_and_easing(
             Id::unique("of-console-slide"),
             self.open,
-            SLIDE_S,
+            slide_s,
             egui::emath::easing::cubic_out,
         );
         if t <= 0.0 {

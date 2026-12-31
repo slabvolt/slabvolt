@@ -271,6 +271,7 @@ fn draw(
         label(116.0, 262.0, Align2::CENTER_CENTER, "GND", muted);
     }
     // Scale the drawing into place; hit targets and meters use screen points.
+    crate::labels::arrange(&fit, &painter, board);
     fit.finish(&painter);
     let painter = fit.painter();
     let point = |x, y| fit.screen(x, y);

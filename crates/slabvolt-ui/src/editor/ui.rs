@@ -126,6 +126,11 @@ pub fn show_palette(ui: &mut Ui, editor: &mut EditorState) {
 /// Interactive schematic editor canvas: renders the current `CircuitDocument`
 /// in Classic (default) or Cyber-brutalist theme, handles placement ghost,
 /// selection, coalesced drag-move, and rubber-band box selection.
+#[cfg(test)]
+pub(crate) fn last_editor_transform(ctx: &egui::Context) -> Option<(Pos2, f32)> {
+    ctx.data(|d| d.get_temp::<(Pos2, f32)>(egui::Id::NULL.with("slabvolt-last-editor-transform")))
+}
+
 pub(crate) fn show_editor_canvas(
     ui: &mut Ui,
     doc: &mut CircuitDocument,
@@ -290,6 +295,10 @@ pub(crate) fn show_editor_canvas(
             );
         }
         let origin = rect.min + vec2(12.0 + editor.view_shift[0], 12.0 + editor.view_shift[1]);
+        #[cfg(test)]
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(egui::Id::NULL.with("slabvolt-last-editor-transform"), (origin, scale));
+        });
         let to_screen = |x: f32, y: f32| pos2(origin.x + x * scale, origin.y + y * scale);
         let pt = |p: Point| to_screen(p.x, p.y);
         let to_world = |s: Pos2| [(s.x - origin.x) / scale, (s.y - origin.y) / scale];
