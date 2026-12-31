@@ -19,6 +19,8 @@ mod boards;
 pub mod brand;
 #[cfg(feature = "gui")]
 mod button;
+#[cfg(feature = "gui")]
+mod command_palette;
 #[cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
 mod console;
 #[cfg(feature = "gui")]
