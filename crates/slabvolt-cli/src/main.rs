@@ -59,6 +59,7 @@ use slabvolt_analog::{analysis, netlist};
 use slabvolt_netlist::spice::{self, Analysis};
 
 mod circuit;
+mod gdb;
 mod pack;
 mod pack_test_run;
 mod part;
@@ -78,6 +79,7 @@ const USAGE: &str = "Usage:
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
   slabvolt pack <PROJECT_DIR|FILE.circuit.toml> [--out FILE.slabvolt] [--parts DIR] [--name TITLE] [--share-url HTTPS_URL]
   slabvolt unpack [--list] [--force] <ARCHIVE.slabvolt|ARCHIVE.zip|DIR|file://...> [DEST_DIR]
+  slabvolt gdb <FILE.circuit.toml|FILE.elf> [--port 3333] [--mcu REFDES] [--parts DIR]...
   slabvolt sweep [run] <FILE.sweep.toml> [--jobs N] [--parts DIR]... [--format text|csv|json|junit] [--out FILE] [--csv FILE.csv]
   slabvolt --version";
 
@@ -494,6 +496,13 @@ fn main() -> ExitCode {
         Some("pack") => pack::run_pack(&args[1..]),
         Some("unpack") => pack::run_unpack(&args[1..]),
         Some("circuit") => circuit::run(&args[1..]),
+        Some("gdb") => match gdb::parse_args(&args[1..]).and_then(|a| gdb::run(&a)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Some("--help" | "-h") => {
             println!("{USAGE}");
             ExitCode::SUCCESS

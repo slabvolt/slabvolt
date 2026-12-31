@@ -28,6 +28,8 @@ pub struct MeterView<'a> {
     pub bench: BenchProfiles,
     /// The moving-current wires, when they are on (COD-13).
     pub wires: Option<&'a crate::wire_flow::Overlay>,
+    /// The DC values overlay, when it is on (#213).
+    pub dc: Option<&'a crate::dc_values::DcOverlay>,
 }
 
 impl MeterView<'_> {
