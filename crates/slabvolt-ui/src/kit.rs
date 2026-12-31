@@ -135,7 +135,7 @@ pub(crate) fn on_off_pill(ui: &mut Ui, on: bool) -> Response {
     let radius = f32::from(t.radius.min(4));
     let ink = if on {
         painter.rect_filled(rect, radius, t.ok);
-        Color32::BLACK
+        theme::ON_PILL_INK
     } else {
         let w = ui.visuals().widgets.inactive;
         painter.rect_stroke(rect, radius, w.bg_stroke, egui::StrokeKind::Inside);
@@ -330,7 +330,7 @@ pub(crate) fn big_readout(ui: &mut Ui, value: &str, unit: &str, colour: Color32)
 pub(crate) fn status_pill(ui: &mut Ui, status: Status, text: &str) -> Response {
     let t = theme::current(ui.ctx());
     let font = FontId::monospace(12.0);
-    let galley = ui.painter().layout_no_wrap(t.caps(text), font, Color32::BLACK);
+    let galley = ui.painter().layout_no_wrap(t.caps(text), font, theme::ON_PILL_INK);
     let size = galley.size() + vec2(12.0, 4.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter_at(rect);
@@ -338,7 +338,7 @@ pub(crate) fn status_pill(ui: &mut Ui, status: Status, text: &str) -> Response {
     let ink = match status.colour(&t) {
         Some(c) => {
             painter.rect_filled(rect, radius, c);
-            Color32::BLACK
+            theme::ON_PILL_INK
         }
         None => {
             let w = ui.visuals().widgets.noninteractive;

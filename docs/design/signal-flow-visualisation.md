@@ -1,6 +1,6 @@
 # Signal flow and memory: seeing where signals go
 
-Status: proposed (design only, no code). Phase G0 is this document (P2). G1 to G3 are planned in P3b / 0.3, G4 to G7 in P4 / 0.4 and G8 in P5 / 0.4 (section 7).
+Status: proposed (design only, no code). Phase G0 is this document (P2). G1 to G3 are planned in P3b / 0.3, G4 to G7 in P4 / 0.4 and G8 in P5 / 0.5 (section 7).
 Date: 2026-11-24.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (accuracy tiers), §9 (user interface, logic analyser, scope); [`engine-components.md`](engine-components.md) (base engine, instruments); [`interconnects.md`](interconnects.md) (ideal nets today, parasitics in W4); [`buses.md`](buses.md) (pin-level edges, transaction packets, decoders); [`component-stress-states.md`](component-stress-states.md) (additive visuals, reduce-motion); [`schematic-themes.md`](schematic-themes.md) (canvas-only theme colours); [`wire-routing.md`](wire-routing.md) (routed net paths, schematic look and feel); [`editor-integration.md`](editor-integration.md) (I3 `slabvolt-gdb`, later source-level debug); [`arduino-idf-mvp-demos.md`](arduino-idf-mvp-demos.md).
 

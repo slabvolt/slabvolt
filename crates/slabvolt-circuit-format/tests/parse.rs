@@ -96,3 +96,27 @@ fn parses_firmware_schematic_symbols_keepouts_and_probes() {
     assert_eq!(f.probes[0].signal(), "i(R1)");
     assert_eq!(f.nets[0].waypoints, vec![[40.0, 10.5]]);
 }
+
+#[test]
+fn parses_image_boot_kind() {
+    let src = r#"
+format = 1
+[circuit]
+name = "rom"
+[[component]]
+ref = "U2"
+part = "winbond.w27c512"
+[component.firmware]
+app = "fw/rom.bin"
+app_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+boot = "image"
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = []
+"#;
+    let f = parse(src).unwrap();
+    let fw = f.components[0].firmware.as_ref().unwrap();
+    assert_eq!(fw.boot, BootKind::Image);
+    assert_eq!(fw.boot.as_str(), "image");
+}

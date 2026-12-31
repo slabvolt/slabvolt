@@ -18,7 +18,7 @@ Slabvolt already has its own analog solver, checked against ngspice as an extern
 Goals:
 
 - State each technique, the phase it belongs in, and the acceptance bar, so later work does not have to rediscover them.
-- Keep licence hygiene first: unencrypted public models with a recorded licence; encrypted models refused; restrictive models fetched by the user and never committed; GPL and LGPL tools only as sidecars, like the planned QEMU bridge.
+- Keep licence hygiene first: unencrypted public models with a recorded licence; encrypted models refused; restrictive models fetched by the user and never committed; GPL and LGPL tools only as sidecars, like the QEMU bridge.
 - Prefer formats that already appear in Slabvolt or in open standards (SPICE netlists and raw files, VCD, Verilog-A, IBIS, Verilog/VHDL) over inventing a parallel ecosystem.
 
 Non-goals:

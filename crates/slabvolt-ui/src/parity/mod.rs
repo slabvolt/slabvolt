@@ -147,7 +147,7 @@ pub(crate) fn play(demo: &mut dyn DemoRun, script: &[Step]) -> Result<DemoTrace,
 pub(crate) fn skip_without_rom(err: &str) -> bool {
     if err.contains("not bundled") {
         assert!(
-            std::env::var_os("OF_REQUIRE_ESP_ROM").is_none(),
+            slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_none(),
             "OF_REQUIRE_ESP_ROM is set but the ROM was not found: {err}"
         );
         eprintln!("skipping: {err}");
@@ -158,7 +158,7 @@ pub(crate) fn skip_without_rom(err: &str) -> bool {
 
 /// Write `trace` to `$OF_PARITY_DUMP/<demo>.<kind>.trace.txt` when set.
 fn dump(demo: Demo, kind: &str, trace: &DemoTrace) {
-    if let Some(dir) = std::env::var_os("OF_PARITY_DUMP") {
+    if let Some(dir) = slabvolt_core::env::env_var("PARITY_DUMP") {
         let path = std::path::Path::new(&dir).join(format!("{}.{kind}.trace.txt", demo.name()));
         std::fs::write(path, serialize(demo.name(), trace)).expect("dump");
     }
@@ -167,7 +167,7 @@ fn dump(demo: Demo, kind: &str, trace: &DemoTrace) {
 /// Compare `got` with its golden, or rewrite the golden with `OF_BLESS=1`.
 fn check_or_bless(demo: Demo, got: &DemoTrace) {
     let text = serialize(demo.name(), got);
-    if std::env::var_os("OF_BLESS").is_some() {
+    if slabvolt_core::env::env_var("BLESS").is_some() {
         std::fs::write(demo.golden_path(), &text).expect("write golden");
         eprintln!("blessed {}", demo.golden_path().display());
         return;
@@ -302,7 +302,7 @@ fn shipped_blink_file_matches_the_idle_draw_golden() {
     let mut sim = file::start(Demo::Blink, file::IdleDraw::AsShipped).expect("blink file");
     let trace = play(sim.as_mut(), &Demo::Blink.script()).expect("run");
     let text = serialize(IDLE_GOLDEN, &trace);
-    if std::env::var_os("OF_BLESS").is_some() {
+    if slabvolt_core::env::env_var("BLESS").is_some() {
         std::fs::write(idle_golden_path(), &text).expect("write golden");
         eprintln!("blessed {}", idle_golden_path().display());
     } else {

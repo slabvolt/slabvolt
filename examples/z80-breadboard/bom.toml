@@ -1,0 +1,122 @@
+# Hand-entered Bill of Materials for the Z80 breadboard computer example.
+# All unit prices are in South African Rand (ZAR), VAT-inclusive (15%) as quoted.
+format = 1
+
+[bom]
+title = "Z80 breadboard computer"
+currency = "ZAR"
+vat_inclusive = true
+supply_rail = "VCC"
+supply_voltage = 5.0
+
+[[line]]
+refs = ["U1"]
+part = "zilog.z84c0008pec"
+mpn = "Z84C0008PEC"
+quantity = 1
+unit_price_zar = 96.70
+note = "8 MHz CMOS Z80 CPU, PDIP-40 (VAT-inclusive)"
+
+[[line]]
+refs = ["U2"]
+part = "winbond.w27c512"
+mpn = "W27C512-12"
+quantity = 1
+unit_price_zar = 25.30
+note = "64Kx8 parallel EEPROM, PDIP-28; -12 (120 ns) assumed"
+
+[[line]]
+refs = ["U3"]
+part = "hitachi.hm62256"
+mpn = "HM62256LP-70"
+quantity = 1
+unit_price_zar = 35.00
+note = "32Kx8 static RAM, PDIP-28"
+
+[[line]]
+refs = ["U4"]
+part = "ti.sn74hct32n"
+mpn = "SN74HCT32N"
+quantity = 1
+unit_price_zar = 8.50
+note = "Quad 2-input OR gate (TTL-compatible HCT), PDIP-14"
+
+[[line]]
+refs = ["U5"]
+part = "ti.sn74hct04n"
+mpn = "SN74HCT04N"
+quantity = 1
+unit_price_zar = 8.50
+note = "Hex inverter (TTL-compatible HCT), PDIP-14"
+
+[[line]]
+refs = ["U6"]
+part = "hitachi.hd63b50p"
+mpn = "HD63B50P"
+quantity = 1
+unit_price_zar = 65.00
+note = "6850 ACIA UART, PDIP-24 (fc max 1.5 MHz)"
+
+[[line]]
+refs = ["U7"]
+part = "ti.sn74hc574n"
+mpn = "SN74HC574N"
+quantity = 1
+unit_price_zar = 9.50
+note = "Octal D-type flip-flop, PDIP-20"
+
+[[line]]
+refs = ["X1", "X2"]
+part = "generic.clock-oscillator"
+mpn = "ACO-3.6864MHZ-EK"
+quantity = 2
+unit_price_zar = 24.00
+note = "5 V CMOS DIP-14 oscillators (X1 = 3.6864 MHz CPU, X2 = 921.6 kHz ACIA)"
+
+[[line]]
+refs = ["J1"]
+part = "generic.pin-header-1x03"
+mpn = "61300311121"
+quantity = 1
+unit_price_zar = 3.00
+note = "1x3 2.54 mm straight header (external USB-TTL adapter is separate bench equipment)"
+
+[[line]]
+refs = ["R1", "R11"]
+part = "generic.resistor"
+mpn = "RC0603FR-0710KL"
+quantity = 2
+unit_price_zar = 0.50
+note = "10 kΩ (R1 reset pull-up, R11 RXD idle-high pull-up)"
+
+[[line]]
+refs = ["R2", "R3"]
+part = "generic.resistor"
+mpn = "RC0603FR-074K7L"
+quantity = 2
+unit_price_zar = 0.50
+note = "4.7 kΩ (R2 /INT pull-up, R3 LED current limiter)"
+
+[[line]]
+refs = ["C9", "C10"]
+part = "nichicon.uvr1e101mdd"
+mpn = "ECA-1EM100"
+quantity = 2
+unit_price_zar = 2.50
+note = "10 µF electrolytic (C9 reset RC, C10 bulk decoupling)"
+
+[[line]]
+refs = ["SW1"]
+part = "generic.pushbutton"
+mpn = "B3F-1000"
+quantity = 1
+unit_price_zar = 2.50
+note = "6 mm tactile reset pushbutton"
+
+[[line]]
+refs = ["D1"]
+part = "generic.led-red-0603"
+mpn = "LTST-C190CKT"
+quantity = 1
+unit_price_zar = 1.20
+note = "Status LED on U7.Q0"

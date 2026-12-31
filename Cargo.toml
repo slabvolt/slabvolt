@@ -15,12 +15,13 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates currently depended on by another crate via `x.workspace = true`.
-# Stub crates (slabvolt-digital, slabvolt-cpu-xtensa, slabvolt-cpu-qemu-ipc, slabvolt-soc-esp32, slabvolt-plugin-wasm,
+# Stub crates (slabvolt-digital, slabvolt-cpu-xtensa, slabvolt-plugin-wasm,
 # slabvolt-gdb) stay workspace members; re-add them here when a consumer lands.
 # Planned dependency direction: see AGENTS.md crate map.
 slabvolt-core = { path = "crates/slabvolt-core" }
 slabvolt-netlist = { path = "crates/slabvolt-netlist" }
 slabvolt-analog = { path = "crates/slabvolt-analog" }
+slabvolt-digital = { path = "crates/slabvolt-digital" }
 slabvolt-component-api = { path = "crates/slabvolt-component-api" }
 slabvolt-components = { path = "crates/slabvolt-components" }
 slabvolt-engine = { path = "crates/slabvolt-engine" }
@@ -40,6 +41,8 @@ slabvolt-ui = { path = "crates/slabvolt-ui" }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 thiserror = "2"
+# Edge-stepped Z80 CPU core (MIT OR Apache-2.0, zero dependencies).
+hg80 = "1.3"
 # Pure-Rust raw deflate for project pack ZIP archives (MIT OR Apache-2.0; already in Cargo.lock).
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # Sparse LU with symbolic reuse for the MNA solver (MIT). Single-threaded build.
