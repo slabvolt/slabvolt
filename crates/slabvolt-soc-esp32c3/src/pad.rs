@@ -22,7 +22,7 @@
 use slabvolt_analog::devices::{Diode, DiodeModel, PinDriver};
 use slabvolt_analog::{AnalogEngine, Circuit, CircuitError, SetParam, Var};
 
-use crate::engine::all_pin_codes;
+use crate::engine::all_pin_codes_for;
 use crate::gpio::{PinOut, R_PULL};
 
 /// A pad doing nothing is this many ohms to ground, so the net stays defined.
@@ -147,11 +147,18 @@ pub fn pin_actions(refdes: &str, pin: u8, out: PinOut) -> Vec<SetParam> {
     ]
 }
 
-/// Register every GPIO event code for `pin` as a high/low-side resistance change.
-pub fn hook_pin(analog: &mut AnalogEngine, refdes: &str, pin: u8) {
-    for (code, out) in all_pin_codes(pin) {
+/// Register every GPIO event code for `pin` on `engine_id` as a high/low-side
+/// resistance change.
+pub fn hook_pin_for(analog: &mut AnalogEngine, engine_id: u32, refdes: &str, pin: u8) {
+    for (code, out) in all_pin_codes_for(engine_id, pin) {
         analog.on_code(code, pin_actions(refdes, pin, out));
     }
+}
+
+/// Register every GPIO event code for `pin` on engine `0` as a high/low-side
+/// resistance change.
+pub fn hook_pin(analog: &mut AnalogEngine, refdes: &str, pin: u8) {
+    hook_pin_for(analog, 0, refdes, pin);
 }
 
 #[cfg(test)]
