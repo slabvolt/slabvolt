@@ -151,6 +151,20 @@ pub struct AppearancePrefs {
     pub theme: String,
     /// `classic` or `dashboard`.
     pub layout: String,
+    /// Schematic theme id (#144): `slabvolt` (today's look) or a built-in theme.
+    #[serde(default = "default_schematic_theme")]
+    pub schematic_theme: String,
+    /// Symbol style (#144): `ansi` (ANSI/IEEE 315, today's zigzag) or `iec` (IEC 60617).
+    #[serde(default = "default_symbol_style")]
+    pub symbol_style: String,
+}
+
+fn default_schematic_theme() -> String {
+    "slabvolt".to_owned()
+}
+
+fn default_symbol_style() -> String {
+    "ansi".to_owned()
 }
 
 impl Default for AppearancePrefs {
@@ -165,6 +179,8 @@ impl AppearancePrefs {
         Self {
             theme: theme.name().to_owned(),
             layout: layout.name().to_owned(),
+            schematic_theme: default_schematic_theme(),
+            symbol_style: default_symbol_style(),
         }
     }
 

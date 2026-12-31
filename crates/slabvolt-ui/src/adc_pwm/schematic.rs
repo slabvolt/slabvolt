@@ -61,12 +61,22 @@ fn draw(
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &description));
 
     let point = |x, y| fit.raw(x, y);
-    let text = ui.visuals().text_color();
-    let muted = ui.visuals().weak_text_color();
+    let text = crate::canvas_theme::label(ui.ctx(), ui.visuals().text_color());
+    let muted = crate::canvas_theme::muted(ui.ctx(), ui.visuals().weak_text_color());
     let pal = crate::theme::current(ui.ctx());
-    let wire = Stroke::new(1.7, pal.wire.unwrap_or(muted));
+    let wire = Stroke::new(
+        crate::canvas_theme::wire_width(ui.ctx(), 1.7),
+        crate::canvas_theme::wire(ui.ctx(), pal.wire.unwrap_or(muted)),
+    );
     let on = brightness > 0.02;
-    let signal = if on { Stroke::new(2.0, pal.data) } else { wire };
+    let signal = if on {
+        Stroke::new(
+            crate::canvas_theme::live_width(ui.ctx(), 2.0),
+            crate::canvas_theme::live(ui.ctx(), pal.data),
+        )
+    } else {
+        wire
+    };
     let label = |x, y, align, name: &str, color| {
         painter.text(point(x, y), align, name, FontId::monospace(12.0), color);
     };
@@ -130,6 +140,13 @@ fn draw(
         .map(|c| c.body)
         .map(crate::schematic::inline_zigzag)
         .unwrap_or_default();
+    // IEC 60617: a straight lead through the body; the rectangle is painted below.
+    let iec = crate::canvas_theme::iec_symbols(ui.ctx());
+    let zigzag = if iec && zigzag.len() >= 2 {
+        vec![zigzag[0], zigzag[zigzag.len() - 1]]
+    } else {
+        zigzag
+    };
     if signal_pts.last().is_some_and(|p| p.distance(r2_p1) <= 1e-4) {
         signal_pts.extend(zigzag.iter().copied().skip(1));
     } else {
@@ -146,6 +163,15 @@ fn draw(
         }
     }
     paint_poly(&signal_pts, signal);
+    if iec
+        && let Some(body) = board
+            .components
+            .iter()
+            .find(|c| c.reference == RESISTOR_REF)
+            .map(|c| c.body)
+    {
+        crate::schematic::paint_inline_iec(&painter, body, signal, &point);
+    }
     label(182.0, 34.0, Align2::CENTER_CENTER, RESISTOR_REF, text);
     label(182.0, 53.0, Align2::CENTER_CENTER, "330 Ω", muted);
 
@@ -172,7 +198,11 @@ fn draw(
             }
         }
         for p in &route.junctions {
-            painter.circle_filled(point(p.x, p.y), 3.0, pal.wire.unwrap_or(muted));
+            painter.circle_filled(
+                point(p.x, p.y),
+                3.0,
+                crate::canvas_theme::wire(ui.ctx(), pal.wire.unwrap_or(muted)),
+            );
         }
     }
     // The ground mark's `inline` view on the GND symbol's body.
@@ -214,8 +244,14 @@ fn draw(
         // position 0 is pin 1 (bottom), 1 is pin 3 (top).
         let wy = 228.0 - 60.0 * pos as f32;
         let wiper = point(72.0, wy);
-        painter.line_segment([point(52.0, wy), point(86.0, wy)], Stroke::new(2.0, pal.data));
-        painter.circle_filled(wiper, 4.0, pal.data);
+        painter.line_segment(
+            [point(52.0, wy), point(86.0, wy)],
+            Stroke::new(
+                crate::canvas_theme::live_width(ui.ctx(), 2.0),
+                crate::canvas_theme::live(ui.ctx(), pal.data),
+            ),
+        );
+        painter.circle_filled(wiper, 4.0, crate::canvas_theme::live(ui.ctx(), pal.data));
         label(98.0, 238.0, Align2::CENTER_CENTER, POT_REF, text);
         label(98.0, 168.0, Align2::LEFT_CENTER, "10 kΩ", muted);
         hover_tooltip(
@@ -246,14 +282,26 @@ fn draw(
     if let Some(route) = board.net("vdd").and_then(|n| n.route.as_ref()) {
         for poly in &route.polylines {
             for piece in wiring::poly_with_hops(poly, &route.hops) {
-                paint_poly(&piece, Stroke::new(1.7, pal.data));
+                paint_poly(
+                    &piece,
+                    Stroke::new(
+                        crate::canvas_theme::wire_width(ui.ctx(), 1.7),
+                        crate::canvas_theme::live(ui.ctx(), pal.data),
+                    ),
+                );
             }
         }
     }
     if let Some(route) = board.net("gpio2").and_then(|n| n.route.as_ref()) {
         for poly in &route.polylines {
             for piece in wiring::poly_with_hops(poly, &route.hops) {
-                paint_poly(&piece, Stroke::new(1.7, pal.data));
+                paint_poly(
+                    &piece,
+                    Stroke::new(
+                        crate::canvas_theme::wire_width(ui.ctx(), 1.7),
+                        crate::canvas_theme::live(ui.ctx(), pal.data),
+                    ),
+                );
             }
         }
     }

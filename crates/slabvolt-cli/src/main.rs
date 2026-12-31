@@ -68,6 +68,7 @@ mod report;
 mod run_circuit;
 mod serve;
 mod sweep;
+mod themes;
 
 const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--format text|json] [--junit FILE.xml] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
@@ -88,6 +89,7 @@ const USAGE: &str = "Usage:
   slabvolt gdb <FILE.circuit.toml|FILE.elf> [--port 3333] [--mcu REFDES] [--parts DIR]...
   slabvolt sweep [run] <FILE.sweep.toml> [--jobs N] [--parts DIR]... [--format text|csv|json|junit] [--out FILE] [--csv FILE.csv]
   slabvolt serve [FILE.circuit.toml] [--elf FILE.elf|FILE.bin] [--listen 127.0.0.1:0] [--unix PATH] [--rfc2217 127.0.0.1:0] [--raw-serial 127.0.0.1:0] [--pty] [--watch PATH] [--session-file PATH] [--paused]
+  slabvolt themes <list|check> [FILE.toml]...
   slabvolt --version";
 
 #[derive(Debug, Default)]
@@ -515,6 +517,7 @@ fn main() -> ExitCode {
             }
         },
         Some("serve") => serve::run(&args[1..]),
+        Some("themes") => themes::run(&args[1..]),
         Some("--help" | "-h") => {
             println!("{USAGE}");
             ExitCode::SUCCESS

@@ -120,6 +120,9 @@ pub fn fit_canvas(ui: &mut Ui, name: &str, design: Vec2) -> (Response, Painter, 
     let scale = fit_scale(avail, FIT_MAX_HEIGHT, padded.size());
     let (response, screen) = ui.allocate_painter(vec2(avail, padded.height() * scale), Sense::hover());
     let frame = response.rect;
+    // A custom schematic theme paints its own canvas background (#144);
+    // the default theme leaves the panel as it is.
+    crate::canvas_theme::paint_background(&screen, frame);
     // Design point d draws at raw `origin + d` and lands on screen at
     // `p0 + (d - padded.min) * scale`.
     let origin = pos2(
@@ -260,8 +263,14 @@ pub fn hold_press(ui: &Ui, rect: Rect, id: &'static str, tooltip: &str) -> bool 
 pub fn board_style(painter: &Painter, muted: Color32) -> crate::pack_symbol::Style {
     let pal = crate::theme::current(painter.ctx());
     crate::pack_symbol::Style {
-        wire: Stroke::new(1.7, pal.wire.unwrap_or(muted)),
-        lit: Stroke::new(2.0, pal.data),
+        wire: Stroke::new(
+            crate::canvas_theme::wire_width(painter.ctx(), 1.7),
+            crate::canvas_theme::wire(painter.ctx(), pal.wire.unwrap_or(muted)),
+        ),
+        lit: Stroke::new(
+            crate::canvas_theme::live_width(painter.ctx(), 2.0),
+            crate::canvas_theme::live(painter.ctx(), pal.data),
+        ),
         muted,
         text: muted,
     }
@@ -316,6 +325,26 @@ pub fn draw_ground(painter: &Painter, view: Option<&str>, frame: crate::pack_sym
     );
 }
 
+/// Paint the IEC 60617 rectangle of a fixed demo board's inline series
+/// resistor on `body`, filled with the canvas behind it so the straight lead
+/// through the body does not show inside. Pins stay where the zigzag had them.
+pub fn paint_inline_iec(
+    painter: &Painter,
+    body: crate::wiring::Rect,
+    stroke: Stroke,
+    point: &dyn Fn(f32, f32) -> Pos2,
+) {
+    let (x0, x1) = (body.min.x, body.max.x);
+    let cy = (body.min.y + body.max.y) * 0.5;
+    let lead = (x1 - x0) * 0.1;
+    let half = 8.0;
+    let rect = Rect::from_min_max(point(x0 + lead, cy - half), point(x1 - lead, cy + half));
+    let fill = crate::canvas_theme::background(painter.ctx())
+        .unwrap_or_else(|| crate::theme::current(painter.ctx()).panel_fill);
+    painter.rect_filled(rect, 0.0, fill);
+    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Middle);
+}
+
 /// The series resistor's zigzag in design points, from pin 1 to pin 2 of
 /// the body `body` (the resistor pack's `inline` view), for the caller to
 /// splice into the signal wire.
@@ -360,7 +389,11 @@ pub fn draw_psu(
             egui::Align2::CENTER_CENTER,
             label,
             font.clone(),
-            if on { pal.data } else { muted },
+            if on {
+                crate::canvas_theme::live(painter.ctx(), pal.data)
+            } else {
+                crate::canvas_theme::muted(painter.ctx(), muted)
+            },
         );
         if on {
             let ma = amps * 1e3;
@@ -376,7 +409,7 @@ pub fn draw_psu(
                 egui::Align2::CENTER_CENTER,
                 i_label,
                 font.clone(),
-                pal.data,
+                crate::canvas_theme::live(painter.ctx(), pal.data),
             );
         }
     };

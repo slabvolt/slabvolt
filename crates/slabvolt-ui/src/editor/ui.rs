@@ -255,6 +255,7 @@ pub(crate) fn show_editor_canvas(
         let desired = vec2(avail_w, (world_size.y * scale).clamp(240.0, 560.0));
         let (rect, response) = ui.allocate_exact_size(desired, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
+        crate::canvas_theme::paint_background(&painter, rect);
 
         // Command palette reveal: centre the chosen item when the canvas
         // clips the circuit, and scroll the page so the canvas is in view.
@@ -502,10 +503,16 @@ pub(crate) fn show_editor_canvas(
         }
 
         // Paint routed wires and junctions
-        let text = ui.visuals().text_color();
-        let muted = ui.visuals().weak_text_color();
-        let wire = Stroke::new(1.7, pal.wire.unwrap_or(muted));
-        let lit = Stroke::new(2.0, pal.data);
+        let text = crate::canvas_theme::label(ui.ctx(), ui.visuals().text_color());
+        let muted = crate::canvas_theme::muted(ui.ctx(), ui.visuals().weak_text_color());
+        let wire = Stroke::new(
+            crate::canvas_theme::wire_width(ui.ctx(), 1.7),
+            crate::canvas_theme::wire(ui.ctx(), pal.wire.unwrap_or(muted)),
+        );
+        let lit = Stroke::new(
+            crate::canvas_theme::live_width(ui.ctx(), 2.0),
+            crate::canvas_theme::live(ui.ctx(), pal.data),
+        );
 
         for net in &board.nets {
             let Some(route) = &net.route else { continue };
