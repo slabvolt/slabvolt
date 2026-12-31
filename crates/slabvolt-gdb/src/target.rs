@@ -114,7 +114,10 @@ impl<B: DebugBackend> SingleThreadBase for SlabvoltGdbTarget<'_, B> {
     }
 
     fn read_addrs(&mut self, start_addr: u32, data: &mut [u8]) -> TargetResult<usize, Self> {
-        let bus = &mut self.backend.soc_mut().bus;
+        // Debugger reads must not change the simulation: `debug_read`
+        // leaves FIFOs, the RNG, interrupt latches and the peripheral sync
+        // request as they are.
+        let bus = &self.backend.soc().bus;
         let mut offset = 0usize;
         while offset < data.len() {
             let Some(addr) = u32::try_from(offset).ok().and_then(|o| start_addr.checked_add(o)) else {
@@ -130,7 +133,7 @@ impl<B: DebugBackend> SingleThreadBase for SlabvoltGdbTarget<'_, B> {
             } else {
                 (Size::Byte, 1)
             };
-            match bus.read(addr, size, AccessKind::Load) {
+            match bus.debug_read(addr, size) {
                 Ok(val) => {
                     let bytes = val.to_le_bytes();
                     data[offset..offset + width].copy_from_slice(&bytes[..width]);
@@ -138,15 +141,12 @@ impl<B: DebugBackend> SingleThreadBase for SlabvoltGdbTarget<'_, B> {
                 }
                 Err(_) => {
                     if offset == 0 {
-                        let _ = bus.take_sync_request();
                         return Err(TargetError::Errno(14));
                     }
                     break;
                 }
             }
         }
-        // Clear any peripheral sync flag triggered by debugger inspection.
-        let _ = bus.take_sync_request();
         Ok(offset)
     }
 
@@ -155,7 +155,7 @@ impl<B: DebugBackend> SingleThreadBase for SlabvoltGdbTarget<'_, B> {
         let mut offset = 0usize;
         while offset < data.len() {
             let Some(addr) = u32::try_from(offset).ok().and_then(|o| start_addr.checked_add(o)) else {
-                let _ = soc.bus.take_sync_request();
+                soc.hart.invalidate_icache();
                 return Err(TargetError::Errno(14));
             };
             let remaining = data.len() - offset;
@@ -171,13 +171,13 @@ impl<B: DebugBackend> SingleThreadBase for SlabvoltGdbTarget<'_, B> {
                 (Size::Byte, 1, u32::from(data[offset]))
             };
             if soc.bus.write(addr, size, val, AccessKind::Store).is_err() {
-                let _ = soc.bus.take_sync_request();
+                soc.hart.invalidate_icache();
                 return Err(TargetError::Errno(14));
             }
             offset += width;
         }
         let _ = soc.bus.take_sync_request();
-        soc.hart.flush_decode_cache();
+        soc.hart.invalidate_icache();
         Ok(())
     }
 

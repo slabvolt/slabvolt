@@ -12,6 +12,7 @@
 - [Wireless simulation](guide/wireless.md)
 - [Waveform export](guide/waveform-export.md)
 - [Machine-readable output and CI](guide/cli-ci.md)
+- [Editor integration and virtual serial port](guide/editor-integration.md)
 - [Arduino-ESP32 validation suite](guide/arduino-validation.md)
 - [Authoring a part](guide/part-creator.md)
 - [From a circuit to a fabrication service](guide/fabrication.md)

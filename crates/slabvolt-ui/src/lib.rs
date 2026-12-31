@@ -30,6 +30,8 @@ mod demo;
 mod digital_ui;
 pub mod first_run;
 #[cfg(feature = "gui")]
+mod focus_ring;
+#[cfg(feature = "gui")]
 mod inspect_card;
 #[cfg(feature = "gui")]
 mod kind;

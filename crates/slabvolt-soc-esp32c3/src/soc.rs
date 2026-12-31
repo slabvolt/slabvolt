@@ -176,6 +176,7 @@ impl Esp32c3 {
         self.bus.system = System::pll_160mhz();
         self.apply_cpu_clock();
         self.hart.set_pc(booted.entry());
+        self.bus.mark_icache_stale();
         self.boot = Some(Boot::Flash);
         Ok(booted)
     }
@@ -184,6 +185,7 @@ impl Esp32c3 {
     /// write_flash` would; erased bytes are `0xFF`).
     pub fn write_flash(&mut self, offset: u32, bytes: &[u8]) {
         self.bus.flash.write_raw(offset, bytes);
+        self.bus.mark_icache_stale();
     }
 
     /// Direct boot from an ELF: copy every segment into its memory (`.bss`
@@ -255,6 +257,7 @@ impl Esp32c3 {
         self.bus.system = System::pll_160mhz();
         self.apply_cpu_clock();
         self.hart.set_pc(boot.entry);
+        self.bus.mark_icache_stale();
         self.boot = Some(Boot::Image(boot));
         Ok(())
     }
@@ -474,6 +477,37 @@ impl Esp32c3 {
             None => {}
         }
         self.stamp_pins(self.hart.local_time());
+    }
+
+    /// Perform an external chip reset (EN pin, power-on, or auto-reset into
+    /// download mode).
+    ///
+    /// `ResetKind::Core` models an EN-pin reset (preserves RTC fast memory);
+    /// `ResetKind::System` models a full power-on reset. When `strapping` is
+    /// `Some`, `GPIO_STRAP_REG` is latched to that value before rebooting
+    /// (for example [`crate::bus::STRAP_DOWNLOAD`] or [`crate::bus::STRAP_SPI_BOOT`]).
+    pub fn external_reset(&mut self, kind: ResetKind, strapping: Option<u32>) {
+        if let Some(strap) = strapping {
+            self.bus.strapping = strap;
+        }
+        self.hart.reset();
+        self.bus.reset_peripherals(kind);
+        self.apply_cpu_clock();
+        self.bus
+            .rtc_cntl
+            .set_reset_cause(crate::rtc_cntl::reset_cause::POWER_ON);
+        if self.boot_watchdogs && kind != ResetKind::Cpu {
+            self.bus.arm_boot_watchdogs(self.hart.local_time());
+        }
+        match self.boot.take() {
+            Some(Boot::Image(image)) => {
+                let _ = self.boot_from(image);
+            }
+            Some(Boot::Flash) => {
+                let _ = self.boot_flash();
+            }
+            None => {}
+        }
     }
 
     /// Watchdog resets so far, oldest first.

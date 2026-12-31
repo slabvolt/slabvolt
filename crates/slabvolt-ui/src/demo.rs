@@ -1595,6 +1595,8 @@ impl SlabvoltDemo {
         if snap.playing || snap.booting {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
+
+        crate::focus_ring::paint(&ctx);
     }
 
     /// The page margin the app frame should leave (the dashboard runs
