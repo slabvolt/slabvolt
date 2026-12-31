@@ -45,6 +45,8 @@ mod meters;
 #[cfg(feature = "gui")]
 mod meters_ui;
 #[cfg(feature = "gui")]
+pub mod motion;
+#[cfg(feature = "gui")]
 mod ne555;
 #[cfg(feature = "gui")]
 mod open;

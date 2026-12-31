@@ -9,6 +9,8 @@ Add a line under **Unreleased** in every pull request with a user-visible change
 Nothing has been released yet. Everything below is on `main` and spans several phases of the [roadmap](docs/ROADMAP.md): P2 ESP32-C3 MVP (0.1), P3 Editor (0.2) and P3b Breadth (0.3). The current package version is 0.0.1.
 
 ### Added
+
+- **Reduce-motion preference (#200):** a **Reduce motion** checkbox in the header, saved with the other preferences and applied at once, keeps the current-flow dots still (the hover text then says which way the current runs), skips the startup animation and makes view transitions instant: the log console appears in place, widgets do not ease, and scrolling a widget into view jumps there. Until the user chooses, it follows the system setting, which on the web is `prefers-reduced-motion`.
 - **Non-overlapping schematic labels and a Hide labels toggle (#201):** part references, values and net labels on the built-in demos are placed so that no two visible labels overlap and no label overlaps a symbol body or a wire. A label whose spot is taken moves to a free spot nearby and gets a thin leader line back to its part or net. Placement is deterministic, so snapshots and goldens stay stable. A **Hide labels** checkbox in the header, off by default and saved with the other view preferences, hides the labels and their leader lines; showing them again restores the same placement.
 - **Documentation recordings:** four animated GIFs of the Slabvolt™ desktop app, shown in the README and user guides, cover the live oscilloscope, DC values and component inspection, Ctrl+K search and the Parts palette, and component stress warnings.
 
