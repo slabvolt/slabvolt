@@ -28,6 +28,7 @@ mod dc_values;
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
+pub mod first_run;
 #[cfg(feature = "gui")]
 mod inspect_card;
 #[cfg(feature = "gui")]

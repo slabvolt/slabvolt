@@ -5,6 +5,7 @@
 
 # Guides
 
+- [Install Slabvolt](guide/install.md)
 - [Your first schematic](guide/first-schematic.md)
 - [Official examples and sharing](guide/examples-and-sharing.md)
 - [Compatibility and wiring checks](guide/compatibility-checks.md)

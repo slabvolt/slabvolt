@@ -38,6 +38,10 @@ pub struct AppPrefs {
     /// When `true`, skip showing the first-launch editor onboarding panel on startup.
     #[serde(default)]
     pub onboarding_dismissed: bool,
+    /// When `true`, the skippable first-run prompt (#226) has been finished or
+    /// skipped, so it does not show again.
+    #[serde(default)]
+    pub first_run_completed: bool,
 }
 
 /// The most recent circuit files kept.
@@ -272,6 +276,7 @@ impl Default for AppPrefs {
             scope: ScopePrefs::default(),
             open: OpenPrefs::default(),
             onboarding_dismissed: false,
+            first_run_completed: false,
         }
     }
 }
@@ -431,6 +436,21 @@ mod tests {
         let text = toml::to_string(&modified).expect("serialize");
         let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
         assert!(back.onboarding_dismissed);
+    }
+    #[test]
+    fn first_run_completed_defaults_false_and_roundtrips() {
+        let def = AppPrefs::default();
+        assert!(!def.first_run_completed, "a fresh install shows the first-run prompt");
+        let parsed: AppPrefs = toml::from_str("onboarding_dismissed = true").expect("older prefs");
+        assert!(
+            !parsed.first_run_completed,
+            "prefs saved before #226 still show it once"
+        );
+        let mut modified = def;
+        modified.first_run_completed = true;
+        let text = toml::to_string(&modified).expect("serialize");
+        let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
+        assert!(back.first_run_completed);
     }
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};

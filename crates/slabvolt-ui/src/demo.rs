@@ -171,6 +171,8 @@ pub struct SlabvoltDemo {
     pending_dc_op: bool,
     /// First-launch welcome & quick-start onboarding state (Editor E7, #170).
     onboarding: crate::editor::OnboardingState,
+    /// Skippable three-step first-run prompt, shown once (#226).
+    first_run: crate::first_run::FirstRun,
     /// Unified Ctrl+K / Cmd+K command and part search palette (#207).
     command_palette: crate::command_palette::PaletteState,
     /// Keys the palette consumed this frame.
@@ -302,6 +304,8 @@ impl SlabvoltDemo {
             } else {
                 prefs.onboarding_dismissed
             }),
+            // Tests start with the prompt closed, like the editor welcome.
+            first_run: crate::first_run::FirstRun::from_pref(cfg!(test) || prefs.first_run_completed),
             command_palette: crate::command_palette::PaletteState::default(),
             palette_keys: crate::command_palette::PaletteKeys::default(),
             palette_scroll: None,
@@ -853,6 +857,37 @@ impl SlabvoltDemo {
             format!("Opened example: {} (edit to fork an unsaved copy)", ex.title),
             None,
         );
+    }
+
+    /// Show the skippable first-run prompt (#226) and apply its outcome.
+    fn show_first_run_window(&mut self, ctx: &egui::Context) {
+        use crate::first_run::{FirstRunOutcome, Starter};
+        match crate::first_run::show(ctx, &mut self.first_run) {
+            FirstRunOutcome::None => return,
+            FirstRunOutcome::Skipped => {}
+            FirstRunOutcome::Start(starter) => {
+                let kind = match starter {
+                    Starter::Blink => DemoKind::Blink,
+                    Starter::Ne555Astable => DemoKind::Ne555Astable,
+                    Starter::Ne555Monostable => DemoKind::Ne555Monostable,
+                };
+                self.select(kind);
+                // Starter circuits start running; resume one the user paused.
+                if !self.session.snapshot().playing {
+                    self.session.send(Command::SetPlaying(true));
+                }
+            }
+            FirstRunOutcome::OpenFile => self.request_open(ctx),
+        }
+        let completed = self.first_run.completed;
+        // The first-run prompt replaces the editor welcome on a fresh install,
+        // so the welcome does not pop up on the next start. The Examples menu
+        // still reopens it.
+        self.onboarding.dismiss(true);
+        self.save_prefs(|p| {
+            p.first_run_completed = completed;
+            p.onboarding_dismissed = true;
+        });
     }
 
     /// Show the first-launch welcome / quick-start onboarding window and handle its action.
@@ -1548,7 +1583,13 @@ impl SlabvoltDemo {
         }
 
         self.sync_live_editor(&ctx, &snap);
-        self.show_onboarding_window(&ctx);
+        // The editor welcome waits until the first-run prompt is done, so a
+        // fresh install never stacks two welcome windows.
+        if self.first_run.open {
+            self.show_first_run_window(&ctx);
+        } else {
+            self.show_onboarding_window(&ctx);
+        }
         self.show_command_palette(&ctx);
 
         if snap.playing || snap.booting {
