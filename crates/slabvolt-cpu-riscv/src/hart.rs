@@ -367,9 +367,15 @@ impl Hart {
     pub fn breakpoints(&self) -> impl Iterator<Item = u32> + '_ {
         self.breakpoints.iter().copied()
     }
-    /// Invalidate the instruction decode cache (call after patching code memory).
-    pub fn flush_decode_cache(&mut self) {
+    /// Invalidate the instruction decode cache (call after patching code
+    /// memory, remapping flash or changing the SoC instruction cache).
+    pub fn invalidate_icache(&mut self) {
         self.dcache.invalidate();
+    }
+
+    /// Older name of [`Self::invalidate_icache`].
+    pub fn flush_decode_cache(&mut self) {
+        self.invalidate_icache();
     }
 
     // ----- time ---------------------------------------------------------
@@ -578,6 +584,12 @@ impl Hart {
         pc: u32,
     ) -> Result<(u32, Instr, Flow, u32), (Exception, u32, u32)> {
         let no_cycles = |(e, v): (Exception, u32)| (e, v, 0);
+        // The SoC changed what an instruction address holds (flash MMU
+        // remap, cache disable, newly loaded code): drop decoded copies
+        // before looking this PC up, so a hit cannot skip the bus check.
+        if bus.take_icache_invalidate() {
+            self.dcache.invalidate();
+        }
         // On a hit, skip the bus fetch: the cache is an I-cache that follows
         // RISC-V `fence.i` coherence (stores alone do not invalidate it).
         let (raw, len, instr) = if let Some((raw, len, _word, instr)) = self.dcache.lookup(pc) {
