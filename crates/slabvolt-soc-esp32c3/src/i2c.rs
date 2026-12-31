@@ -866,8 +866,38 @@ impl I2c {
             | u32::from(self.scl_state & 7) << 28
     }
 
-    /// Read a register (FIFO reads pop). `None` if not modelled.
+    /// Read `I2C_DATA_REG`: pop one RX FIFO byte, or raise the underflow
+    /// interrupt and return the byte at the read pointer if it is empty.
+    pub fn pop_data(&mut self) -> u32 {
+        match self.rx.pop() {
+            Some(b) => {
+                self.update_fifo_ints();
+                u32::from(b)
+            }
+            None => {
+                self.int_raw |= int::RXFIFO_UDF;
+                u32::from(self.rx.ram[self.rx.raddr as usize])
+            }
+        }
+    }
+
+    /// The byte a `DATA` read would return, without popping the RX FIFO or
+    /// raising the underflow interrupt (debugger reads).
+    pub fn peek_data(&self) -> u32 {
+        u32::from(self.rx.ram[self.rx.raddr as usize])
+    }
+
+    /// Read a register (a `DATA` read pops the RX FIFO). `None` if not modelled.
     pub fn read(&mut self, off: u32) -> Option<u32> {
+        if off == reg::DATA {
+            return Some(self.pop_data());
+        }
+        self.peek(off)
+    }
+
+    /// Read a register without side effects: `DATA` returns the next RX
+    /// byte without popping it (debugger reads). `None` if not modelled.
+    pub fn peek(&self, off: u32) -> Option<u32> {
         Some(match off {
             reg::SCL_LOW_PERIOD => self.scl_low,
             reg::CTR => self.ctr,
@@ -876,16 +906,7 @@ impl I2c {
             reg::SLAVE_ADDR => self.slave_addr,
             reg::FIFO_ST => self.fifo_st(),
             reg::FIFO_CONF => self.fifo_conf,
-            reg::DATA => match self.rx.pop() {
-                Some(b) => {
-                    self.update_fifo_ints();
-                    u32::from(b)
-                }
-                None => {
-                    self.int_raw |= int::RXFIFO_UDF;
-                    u32::from(self.rx.ram[self.rx.raddr as usize])
-                }
-            },
+            reg::DATA => self.peek_data(),
             reg::INT_RAW => self.int_raw,
             reg::INT_CLR => 0,
             reg::INT_ENA => self.int_ena,
