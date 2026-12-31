@@ -60,6 +60,15 @@ pub(crate) enum Command {
     SetScopeWindow(f64),
     /// The placed meters (id, meter); replaces the previous set (E5c).
     SetMeters(Vec<(u64, Multimeter)>),
+    /// Enable or disable live G2/G3 chip & memory snapshots (#74).
+    SetInspectChip(bool),
+    /// Update the G3 memory window / follow-PC / follow-SP request (#74).
+    SetMemoryRequest(crate::signal_flow::MemoryViewRequest),
+    /// Debugger byte poke into writable RAM (ignored while playing, #74).
+    PokeMemory {
+        addr: u32,
+        byte: u8,
+    },
     /// Re-elaborate the simulation from an edited schematic document (Editor E5, #168).
     LoadDocument {
         revision: u64,
@@ -133,6 +142,10 @@ pub(crate) struct Snapshot {
     pub doc_revision: Option<u64>,
     /// Normal simulation vs. DC operating point Preview fallback (M0 §7.1 #4).
     pub sim_mode: SimMode,
+    /// Live ESP32-C3 chip-view snapshot when the Chip & Memory panel is open (#74).
+    pub chip_flow: Option<slabvolt_soc_esp32c3::signal_flow::ChipFlowSnapshot>,
+    /// Live ESP32-C3 memory map & hex snapshot when the Chip & Memory panel is open (#74).
+    pub memory: Option<slabvolt_soc_esp32c3::signal_flow::MemorySnapshot>,
 }
 
 /// The solved circuit at one instant: node voltages and branch currents.
@@ -185,6 +198,8 @@ impl Snapshot {
             stress_events: Vec::new(),
             doc_revision: None,
             sim_mode: SimMode::Normal,
+            chip_flow: None,
+            memory: None,
         }
     }
 }
@@ -261,6 +276,12 @@ struct Worker {
     sim_mode: SimMode,
     /// Consecutive slices where transient stepping stalled (for Preview fallback).
     stall_slices: u32,
+    /// Whether to populate G2/G3 chip & memory snapshots (#74).
+    inspect_chip: bool,
+    /// Active G3 memory window request.
+    memory_req: crate::signal_flow::MemoryViewRequest,
+    /// Sampled memory access heat tracker (zero bus hot-path overhead).
+    memory_heat: slabvolt_soc_esp32c3::signal_flow::MemoryHeatTracker,
 }
 
 impl Worker {
@@ -449,6 +470,10 @@ impl Worker {
             Ok(s) => {
                 file_snapshot(s, &mut snap);
                 snap.meter_readings = self.meters.iter().map(|(id, m)| (*id, s.read_meter(m))).collect();
+                if self.inspect_chip {
+                    snap.chip_flow = s.chip_flow_snapshot();
+                    snap.memory = s.memory_snapshot(&self.memory_req, &mut self.memory_heat);
+                }
                 self.last_good = Some(snap.clone());
             }
         }
@@ -548,6 +573,9 @@ fn worker(rx: Receiver<Command>, shared: Arc<Mutex<Snapshot>>, start: DemoKind, 
         active_doc: None,
         sim_mode: SimMode::Normal,
         stall_slices: 0,
+        inspect_chip: false,
+        memory_req: crate::signal_flow::MemoryViewRequest::default(),
+        memory_heat: slabvolt_soc_esp32c3::signal_flow::MemoryHeatTracker::new(),
     };
     // Publish a booting/starting snapshot, then build the first sim.
     publish(&shared, w.snapshot());
@@ -767,6 +795,22 @@ fn handle(w: &mut Worker, cmd: Command, shared: &Arc<Mutex<Snapshot>>) -> bool {
             w.meters = meters;
             w.apply_meters();
             publish(shared, w.snapshot());
+        }
+        Command::SetInspectChip(on) => {
+            w.inspect_chip = on;
+            publish(shared, w.snapshot());
+        }
+        Command::SetMemoryRequest(req) => {
+            w.memory_req = req;
+            publish(shared, w.snapshot());
+        }
+        Command::PokeMemory { addr, byte } => {
+            if !w.playing {
+                if let Ok(sim) = &mut w.sim {
+                    let _ = sim.poke_memory(addr, byte);
+                }
+                publish(shared, w.snapshot());
+            }
         }
         Command::LoadDocument {
             revision,

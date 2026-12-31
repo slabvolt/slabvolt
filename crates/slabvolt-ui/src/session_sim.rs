@@ -1159,11 +1159,65 @@ impl SessionSim {
     }
 
     fn cpu(&mut self) -> &mut Esp32c3Engine {
+        self.try_cpu().expect("chip engine")
+    }
+
+    fn try_cpu(&mut self) -> Option<&mut Esp32c3Engine> {
+        if !self.kind.has_mcu() {
+            return None;
+        }
         let chip = match (self.kind, opened()) {
             (DemoKind::Open, Some(o)) => o.mcu.as_deref().unwrap_or("U1"),
             _ => "U1",
         };
-        self.s.engine_as::<Esp32c3Engine>(chip).expect("chip engine")
+        self.s.engine_as::<Esp32c3Engine>(chip)
+    }
+
+    /// Live ESP32-C3 chip-view route snapshot (G2, #74).
+    pub(crate) fn chip_flow_snapshot(&mut self) -> Option<slabvolt_soc_esp32c3::signal_flow::ChipFlowSnapshot> {
+        let engine = self.try_cpu()?;
+        Some(slabvolt_soc_esp32c3::signal_flow::chip_flow_snapshot(&engine.soc))
+    }
+
+    /// Live ESP32-C3 memory map, hex window, and sampled heat snapshot (G3, #74).
+    pub(crate) fn memory_snapshot(
+        &mut self,
+        req: &crate::signal_flow::MemoryViewRequest,
+        heat: &mut slabvolt_soc_esp32c3::signal_flow::MemoryHeatTracker,
+    ) -> Option<slabvolt_soc_esp32c3::signal_flow::MemorySnapshot> {
+        let engine = self.try_cpu()?;
+        let soc = &engine.soc;
+        if req.raw_flash {
+            return Some(slabvolt_soc_esp32c3::signal_flow::memory_snapshot_flash(
+                soc,
+                req.window_base,
+                req.window_len,
+                heat,
+            ));
+        }
+        let base = if req.follow_pc {
+            (soc.hart.pc() & !0xf).saturating_sub(0x20)
+        } else if req.follow_sp {
+            (soc.hart.reg(2) & !0xf).saturating_sub(0x20)
+        } else {
+            req.window_base
+        };
+        Some(slabvolt_soc_esp32c3::signal_flow::memory_snapshot(
+            soc,
+            base,
+            req.window_len,
+            heat,
+        ))
+    }
+
+    /// Debugger byte poke into writable RAM while paused (G3, #74).
+    pub(crate) fn poke_memory(&mut self, addr: u32, byte: u8) -> Result<(), String> {
+        let engine = self.try_cpu().ok_or_else(|| "no ESP32-C3 in this circuit".to_owned())?;
+        engine
+            .soc
+            .bus
+            .poke_memory(addr, byte)
+            .map_err(|e| format!("poke failed at 0x{:08x}", e.addr))
     }
 
     /// The series resistor of the LED (`R1` on blink, `R2` elsewhere).

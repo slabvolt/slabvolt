@@ -91,6 +91,10 @@ pub struct Esp32c3 {
     resets: Vec<WatchdogReset>,
     /// The CPU clock the hart runs at (from [`SocBus::system`]).
     cpu_hz: u64,
+    /// Whether Espressif's mask ROM has been loaded via [`Self::power_on_rom`].
+    rom_loaded: bool,
+    /// Symbols retained from the most recently loaded ELF / ROM image.
+    symbols: Vec<slabvolt_firmware::Symbol>,
 }
 
 impl Default for Esp32c3 {
@@ -123,6 +127,8 @@ impl Esp32c3 {
             boot_watchdogs: false,
             resets: Vec::new(),
             cpu_hz,
+            rom_loaded: false,
+            symbols: Vec::new(),
         }
     }
 
@@ -157,6 +163,7 @@ impl Esp32c3 {
     pub fn power_on_rom(&mut self, rom: &RomImage) {
         // The ROM region is exactly the image size, so this cannot fail.
         let _ = self.bus.load(map::IROM_INTERNAL.0, rom.bytes());
+        self.rom_loaded = true;
         self.boot = None;
         self.hart.reset();
         // The ROM starts on the reset clock (XTAL / 2) and sets its own.
@@ -204,10 +211,34 @@ impl Esp32c3 {
                 (s.vaddr, bytes)
             })
             .collect();
+        self.symbols = img.symbols.clone();
+        self.symbols.sort_by_key(|s| s.value);
         self.boot_from(BootImage {
             entry: img.entry,
             chunks,
         })
+    }
+
+    /// Whether the real mask ROM has been fetched and loaded via [`Self::power_on_rom`].
+    #[must_use]
+    pub fn rom_loaded(&self) -> bool {
+        self.rom_loaded
+    }
+
+    /// Symbols retained from the loaded ELF image, sorted by address.
+    #[must_use]
+    pub fn symbols(&self) -> &[slabvolt_firmware::Symbol] {
+        &self.symbols
+    }
+
+    /// Look up the symbol covering `addr`, returning `(name, offset_from_start)`.
+    #[must_use]
+    pub fn symbol_at(&self, addr: u32) -> Option<(&str, u32)> {
+        let idx = self.symbols.partition_point(|s| s.value <= addr);
+        let sym = self.symbols.get(idx.checked_sub(1)?)?;
+        let off = addr - sym.value;
+        let inside = if sym.size > 0 { off < sym.size } else { off == 0 };
+        inside.then_some((sym.name.as_str(), off))
     }
 
     /// Direct boot from an ESP flash image (an app `.bin` as written by

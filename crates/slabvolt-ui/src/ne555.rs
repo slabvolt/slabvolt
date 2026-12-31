@@ -122,6 +122,7 @@ pub(crate) fn show(
         .map(|c| c.reference.clone());
     crate::kit::framed(ui, |ui| {
         crate::wire_flow::title(ui, meters.wires);
+        crate::signal_flow::schematic_overlay::title_legend(ui, meters.signal_flow);
         let (probe, pressed) = draw(ui, file, board, brightness, glows, closed, supply, meters);
         hit.probe = probe;
         hit.button = pressed;
@@ -511,6 +512,14 @@ fn draw(
     crate::wire_flow::paint(ui, &painter, file.circuit.name.as_str(), board, meters.wires, |p| {
         fit.screen(p.x, p.y + 4.0)
     });
+    let _ = crate::signal_flow::schematic_overlay::paint(
+        ui,
+        &painter,
+        file.circuit.name.as_str(),
+        board,
+        meters.signal_flow,
+        |p| fit.screen(p.x, p.y + 4.0),
+    );
     crate::dc_values::paint(&painter, board, meters.dc, |p| fit.screen(p.x, p.y + 4.0));
     (meter_layer(ui, xy, &painter, &points, meters, muted), pressed)
 }
@@ -549,6 +558,7 @@ mod tests {
             bench: Default::default(),
             wires: None,
             dc: None,
+            signal_flow: None,
         };
         let led = super::LedState {
             duty: None,

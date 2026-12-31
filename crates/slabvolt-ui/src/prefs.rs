@@ -23,6 +23,12 @@ pub struct AppPrefs {
     /// DC values written on the schematic (#213); off by default.
     #[serde(default)]
     pub show_dc_values: bool,
+    /// Signal flow logic-level & summary overlay (#74); off by default.
+    #[serde(default)]
+    pub show_signal_flow: bool,
+    /// On-screen frequency threshold (Hz) for automatic summarised mode (#74).
+    #[serde(default = "default_signal_flow_threshold_hz")]
+    pub signal_flow_threshold_hz: u32,
     /// Hide part references, values and net labels on the schematic (#201);
     /// off by default.
     #[serde(default)]
@@ -290,12 +296,18 @@ fn default_true() -> bool {
     true
 }
 
+fn default_signal_flow_threshold_hz() -> u32 {
+    30
+}
+
 impl Default for AppPrefs {
     fn default() -> Self {
         Self {
             show_startup_animation: true,
             show_current_flow: false,
             show_dc_values: false,
+            show_signal_flow: false,
+            signal_flow_threshold_hz: default_signal_flow_threshold_hz(),
             hide_labels: false,
             console: ConsolePrefs::default(),
             appearance: AppearancePrefs::default(),

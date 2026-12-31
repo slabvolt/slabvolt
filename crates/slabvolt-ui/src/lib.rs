@@ -77,6 +77,8 @@ mod session_sim;
 #[cfg(all(feature = "gui", test))]
 mod shape_dump;
 #[cfg(feature = "gui")]
+mod signal_flow;
+#[cfg(feature = "gui")]
 pub mod splash;
 #[cfg(all(feature = "gui", test))]
 mod stats;
