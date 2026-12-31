@@ -1,0 +1,194 @@
+# Zilog Z84C0008PEC CMOS Z80 CPU (8 MHz, PDIP-40).
+# Datasheet: Zilog Z84C00 PS0178.
+format = 1
+
+[part]
+id = "zilog.z84c0008pec"
+name = "Z84C0008PEC CMOS Z80 CPU (8 MHz)"
+category = "ic/cpu"
+datasheet = "https://www.zilog.com/docs/z80/ps0178.pdf"
+model = "rust:z80"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "A11"
+kind = "output"
+[[pin]]
+number = "2"
+name = "A12"
+kind = "output"
+[[pin]]
+number = "3"
+name = "A13"
+kind = "output"
+[[pin]]
+number = "4"
+name = "A14"
+kind = "output"
+[[pin]]
+number = "5"
+name = "A15"
+kind = "output"
+[[pin]]
+number = "6"
+name = "CLK"
+kind = "input"
+[[pin]]
+number = "7"
+name = "D4"
+kind = "io"
+[[pin]]
+number = "8"
+name = "D3"
+kind = "io"
+[[pin]]
+number = "9"
+name = "D5"
+kind = "io"
+[[pin]]
+number = "10"
+name = "D6"
+kind = "io"
+[[pin]]
+number = "11"
+name = "VCC"
+kind = "power"
+[[pin]]
+number = "12"
+name = "D2"
+kind = "io"
+[[pin]]
+number = "13"
+name = "D7"
+kind = "io"
+[[pin]]
+number = "14"
+name = "D0"
+kind = "io"
+[[pin]]
+number = "15"
+name = "D1"
+kind = "io"
+[[pin]]
+number = "16"
+name = "INT"
+kind = "input"
+[[pin]]
+number = "17"
+name = "NMI"
+kind = "input"
+[[pin]]
+number = "18"
+name = "HALT"
+kind = "output"
+[[pin]]
+number = "19"
+name = "MREQ"
+kind = "output"
+[[pin]]
+number = "20"
+name = "IORQ"
+kind = "output"
+[[pin]]
+number = "21"
+name = "RD"
+kind = "output"
+[[pin]]
+number = "22"
+name = "WR"
+kind = "output"
+[[pin]]
+number = "23"
+name = "BUSACK"
+kind = "output"
+[[pin]]
+number = "24"
+name = "WAIT"
+kind = "input"
+[[pin]]
+number = "25"
+name = "BUSRQ"
+kind = "input"
+[[pin]]
+number = "26"
+name = "RESET"
+kind = "input"
+[[pin]]
+number = "27"
+name = "M1"
+kind = "output"
+[[pin]]
+number = "28"
+name = "RFSH"
+kind = "output"
+[[pin]]
+number = "29"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "30"
+name = "A0"
+kind = "output"
+[[pin]]
+number = "31"
+name = "A1"
+kind = "output"
+[[pin]]
+number = "32"
+name = "A2"
+kind = "output"
+[[pin]]
+number = "33"
+name = "A3"
+kind = "output"
+[[pin]]
+number = "34"
+name = "A4"
+kind = "output"
+[[pin]]
+number = "35"
+name = "A5"
+kind = "output"
+[[pin]]
+number = "36"
+name = "A6"
+kind = "output"
+[[pin]]
+number = "37"
+name = "A7"
+kind = "output"
+[[pin]]
+number = "38"
+name = "A8"
+kind = "output"
+[[pin]]
+number = "39"
+name = "A9"
+kind = "output"
+[[pin]]
+number = "40"
+name = "A10"
+kind = "output"
+
+[electrical]
+vcc = { min = 4.5, typ = 5.0, max = 5.5, unit = "V", note = "Zilog PS0178 Recommended Operating Conditions" }
+fclk = { max = 8e6, unit = "Hz", note = "Z84C0008 grade max clock" }
+vclk_ih = { min = 4.4, unit = "V", note = "VCC - 0.6 V CMOS clock input high level" }
+
+[[variant]]
+label = "Z84C0008PEC, PDIP-40"
+mpn = "Z84C0008PEC"
+manufacturer = "Zilog"
+footprint = "Package_DIP:DIP-40_W15.24mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "Z84C0008"
+body = [0.0, 0.0, 140.0, 340.0]

@@ -105,7 +105,7 @@ fn the_resistance_picks_the_variant() {
 
     let r1 = file.components.iter_mut().find(|c| c.reference() == "R1").unwrap();
     r1.params
-        .insert("resistance".into(), slabvolt_circuit::ParamValue::Number(4.7e3));
+        .insert("resistance".into(), slabvolt_circuit::ParamValue::Number(470e3));
     let err = slabvolt_circuit::bom::bom(&file, &lib).unwrap_err();
     assert!(
         matches!(&err, BomError::NoMatchingVariant { refdes, .. } if refdes == "R1"),
@@ -113,7 +113,7 @@ fn the_resistance_picks_the_variant() {
     );
     assert!(
         err.to_string()
-            .starts_with("R1: no generic.resistor variant has resistance = 4.7k"),
+            .starts_with("R1: no generic.resistor variant has resistance = 470k"),
         "{err}"
     );
     // Lenient: the rest of the board is still listed.

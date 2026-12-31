@@ -37,7 +37,7 @@ Default: official when the path is inside a checkout's `parts/` directory, perso
 
 ## 4. Tooling and sidecars
 
-ngspice, OpenVAF, and any GPL or LGPL simulator stay **out of process**, like the planned QEMU sidecar. Generated objects from a Verilog-A compile need a licence review before they are committed (see [`../model-and-waveform-interop.md`](../model-and-waveform-interop.md)). The creator must not vendor those compilers.
+ngspice, OpenVAF, and any GPL or LGPL simulator stay **out of process**, like the QEMU sidecar. Generated objects from a Verilog-A compile need a licence review before they are committed (see [`../model-and-waveform-interop.md`](../model-and-waveform-interop.md)). The creator must not vendor those compilers.
 
 ## 5. Exports
 

@@ -1,0 +1,18 @@
+[package]
+name = "slabvolt-cpu-z80"
+description = "Z80 CPU core (hg80) and Grant Searle breadboard digital companion models."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hg80.workspace = true
+slabvolt-core.workspace = true
+slabvolt-digital.workspace = true

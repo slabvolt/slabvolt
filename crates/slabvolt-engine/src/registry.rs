@@ -26,6 +26,8 @@ pub enum Firmware {
         /// UART text that marks the end of boot (for example the app banner).
         ready_text: Option<String>,
     },
+    /// A raw binary image loaded directly into a memory device (such as a parallel ROM).
+    Image(Vec<u8>),
     /// A chip that is already booted (for example from a desktop cache). The
     /// chip crate downcasts it to its SoC type.
     Booted(Box<dyn Any + Send>),
@@ -38,6 +40,7 @@ impl fmt::Debug for Firmware {
             Self::Rom { app, ready_text, .. } => {
                 write!(f, "Rom {{ app: {} bytes, ready_text: {ready_text:?} }}", app.len())
             }
+            Self::Image(b) => write!(f, "Image({} bytes)", b.len()),
             Self::Booted(_) => f.write_str("Booted(..)"),
         }
     }
