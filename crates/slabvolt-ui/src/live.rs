@@ -125,6 +125,10 @@ pub(crate) struct Snapshot {
     /// Every net's voltage and every part's pin currents at `time` (time
     /// travel keeps them; moving-current wires will draw from them).
     pub circuit: CircuitState,
+    /// Latest component stress states (#143).
+    pub stress: Vec<slabvolt_circuit::stress::ComponentStress>,
+    /// Every stress state change so far, oldest first (the UI logs new ones).
+    pub stress_events: Vec<slabvolt_circuit::stress::StressEvent>,
     /// Document revision last elaborated via `Command::LoadDocument`, if any.
     pub doc_revision: Option<u64>,
     /// Normal simulation vs. DC operating point Preview fallback (M0 §7.1 #4).
@@ -177,6 +181,8 @@ impl Snapshot {
             scope_warning: None,
             generation: 0,
             circuit: CircuitState::default(),
+            stress: Vec::new(),
+            stress_events: Vec::new(),
             doc_revision: None,
             sim_mode: SimMode::Normal,
         }
@@ -515,6 +521,8 @@ fn file_snapshot(s: &mut SessionSim, snap: &mut Snapshot) {
     snap.logic = s.logic();
     snap.layout = s.layout();
     snap.circuit = s.circuit_state(&snap.layout);
+    snap.stress = s.stress();
+    snap.stress_events = s.stress_events();
     snap.scope_warning = s.scope_history_warning();
 }
 

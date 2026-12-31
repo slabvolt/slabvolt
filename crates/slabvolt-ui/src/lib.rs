@@ -69,6 +69,7 @@ mod stats;
 mod status;
 #[cfg(feature = "gui")]
 mod status_sentence;
+mod stress;
 #[cfg(feature = "gui")]
 mod supply;
 #[cfg(feature = "gui")]

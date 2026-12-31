@@ -306,6 +306,7 @@ fn resistor_current(b: &mut Built, signal: &str) -> Option<f64> {
 fn run_to(
     b: &mut Built,
     t: f64,
+    stress: &mut slabvolt_circuit::stress::StressMonitor,
     warned: &mut BTreeSet<(String, bool)>,
     cap: &mut Option<&mut RunReport>,
 ) -> Result<(), String> {
@@ -324,8 +325,9 @@ fn run_to(
             }
         }
     }
-    let healths = b.session.commit().map_err(|e| e.to_string())?;
-    for (refdes, health) in healths {
+    let health = b.session.commit().map_err(|e| e.to_string())?;
+    stress.observe(&mut b.session, &health);
+    for (refdes, health) in health {
         match health {
             Health::Ok => {}
             Health::Warning(msg) => {
@@ -387,6 +389,9 @@ pub fn run(a: &Args, mut cap: Option<&mut RunReport>) -> Result<(), String> {
         record_circuit_error(&mut cap, &e, "run.build");
         e.with_path(&a.file).to_string()
     })?;
+    // Component stress (#143): observed at the start and after every step.
+    let mut stress = slabvolt_circuit::stress::StressMonitor::new(&b.file, &parts);
+    stress.observe(&mut b.session, &[]);
 
     let names = signals(&b.file);
     let log = match &a.log {
@@ -413,14 +418,14 @@ pub fn run(a: &Args, mut cap: Option<&mut RunReport>) -> Result<(), String> {
         let t = (k as f64 * a.step).min(a.until);
         if k > 0 {
             if uarts.is_empty() {
-                run_to(&mut b, t, &mut warned, &mut cap)?;
+                run_to(&mut b, t, &mut stress, &mut warned, &mut cap)?;
             } else {
                 // Step at an eighth of the fastest bit time so every bit
                 // centre is seen, as the console's receiver samples it.
                 let mut tt = b.session.now().as_secs_f64();
                 while tt < t {
                     tt = (tt + uart_dt).min(t);
-                    run_to(&mut b, tt, &mut warned, &mut cap)?;
+                    run_to(&mut b, tt, &mut stress, &mut warned, &mut cap)?;
                     let now = b.session.now().as_secs_f64();
                     for u in &mut uarts {
                         u.sample(&mut b.session, now)?;
@@ -471,6 +476,10 @@ pub fn run(a: &Args, mut cap: Option<&mut RunReport>) -> Result<(), String> {
         x.len(),
         b.session.now().as_secs_f64()
     );
+    eprint!("{}", stress.summary());
+    for e in stress.events() {
+        eprintln!("stress: {}", e.message);
+    }
     let waves = Waveforms::from_columns("time", x, names, columns);
     let json = a.format == Format::Json;
     if let Some(c) = cap.as_deref_mut() {
