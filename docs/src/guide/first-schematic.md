@@ -90,6 +90,12 @@ All five examples live in `circuits/examples/` and can be opened directly from t
 | LM358 non-inverting amplifier (x2) | `circuits/examples/lm358-amplifier.circuit.toml` | Intermediate | LM358 SPICE macromodel, resistive feedback gain (1 + R4/R3 = 2), channel-2 termination | `v(vin) = 2.09 V`, `v(vout) = 4.19 V` |
 | 74HC08 AND gate logic indicator | `circuits/examples/hc08-and-gate.circuit.toml` | Intermediate | SN74HC08N DIP-14 pinout, 100 nF VCC decoupling (C1), grounded unused CMOS inputs, `nc` unused outputs | `v(out_y) = 4.86 V`, `i(R3) = 4.01 mA` |
 
+## Find parts, nets and commands with Ctrl+K
+
+Press `Ctrl+K` (`Cmd+K` on macOS) to open the search palette from the demo view or the editor. It searches the components in the open circuit (by reference such as `R1`, value or part name), nets (by name or label), the instruments, the demo circuits, starter examples and recently opened files, and the editor and app commands. Results are ranked by how well they match and grouped by kind, and each command shows its shortcut where it has one.
+
+Use `Up` and `Down` to move through the results and `Enter` to choose one. Choosing a component or net selects it and brings it into view on the canvas; choosing an instrument scrolls to it, and choosing a demo, example or recent file opens it. `Escape` closes the palette. The shortcut does nothing while the user is typing in a text field, so it does not interfere with editing values or naming nets.
+
 ## What comes next
 
 - Firmware-bearing MCU placement (such as placing an ESP32-C3 from the palette and attaching firmware in the UI) is planned for P3b (0.3). Today, the bundled ESP32-C3 demos remain in `circuits/demos/` and run in both the desktop picker and `slabvolt run`.
