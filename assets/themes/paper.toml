@@ -1,0 +1,24 @@
+# Paper / print. Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "paper"
+name = "Paper / print"
+base = "light"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#ffffff"
+grid = { colour = "#e4e4e4" }
+
+[net]
+signal_live = "#0b5f55"
+width = { wire = 1.4, live = 2.0 }
+
+[component]
+stroke = "#1a1a1a"
+led_on = "#c0202a"
+
+[text]
+label = "#000000"
+muted = "#4a4a4a"

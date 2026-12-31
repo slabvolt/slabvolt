@@ -1,0 +1,24 @@
+# Wasteland Terminal (green). Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "wasteland-green"
+name = "Wasteland Terminal (green)"
+base = "dark"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#0a0f0a"
+grid = { colour = "#16301a" }
+
+[net]
+signal_live = "#7dff9a"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#3fbf5f"
+led_on = "#b6ffc8"
+
+[text]
+label = "#9dffb0"
+muted = "#5fdc7a"

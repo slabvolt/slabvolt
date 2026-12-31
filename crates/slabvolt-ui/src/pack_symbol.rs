@@ -300,7 +300,7 @@ fn paint_shapes(
 ) {
     let brightness = state.brightness.clamp(0.0, 1.0);
     let lit = brightness > LED_ON;
-    let led = state.led.unwrap_or(LED_RED);
+    let led = crate::canvas_theme::led(painter.ctx(), state.led.unwrap_or(LED_RED));
     for shape in shapes {
         if !drawn(shape, frame, lit, state) {
             continue;
@@ -392,6 +392,12 @@ fn paint_shapes(
                 let (Some((a, z)), Some(n), Some(amp)) = (frame.ends, shape.segments, shape.amplitude) else {
                     continue;
                 };
+                if crate::canvas_theme::iec_symbols(painter.ctx()) {
+                    // IEC 60617: a rectangle between the same two ends, so the
+                    // pins and the routed wires stay where they are.
+                    iec_resistor(painter, a, z, amp, outline.unwrap_or(Stroke::NONE));
+                    continue;
+                }
                 painter.add(Shape::line(
                     zigzag(a, z, n, amp, frame.vertical),
                     outline.unwrap_or(Stroke::NONE),
@@ -414,6 +420,26 @@ fn zigzag(a: Pos2, z: Pos2, n: u32, amp: f32, vertical: bool) -> Vec<Pos2> {
     }
     pts.push(z);
     pts
+}
+
+/// The IEC 60617 resistor: leads from `a` and `z` to a rectangle along the
+/// axis, 60 % of its length and `2 * amp` wide.
+fn iec_resistor(painter: &Painter, a: Pos2, z: Pos2, amp: f32, stroke: Stroke) {
+    let axis = z - a;
+    let len = axis.length();
+    if len <= 0.0 {
+        return;
+    }
+    let u = axis / len;
+    let n = vec2(-u.y, u.x);
+    let (b0, b1) = (a + u * (len * 0.2), a + u * (len * 0.8));
+    let w = amp.max(1.0);
+    painter.line_segment([a, b0], stroke);
+    painter.line_segment([b1, z], stroke);
+    painter.add(Shape::closed_line(
+        vec![b0 + n * w, b1 + n * w, b1 - n * w, b0 - n * w],
+        stroke,
+    ));
 }
 
 /// The amplitude of a symbol's zigzag (a pot's wiper arrow sits past it).

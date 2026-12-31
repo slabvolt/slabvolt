@@ -1,0 +1,24 @@
+# KiCad-like. Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "kicad-like"
+name = "KiCad-like"
+base = "light"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#f5f4ef"
+grid = { colour = "#e2e0d8" }
+
+[net]
+signal_live = "#006060"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#008484"
+led_on = "#c0202a"
+
+[text]
+label = "#840000"
+muted = "#5a5a5a"
