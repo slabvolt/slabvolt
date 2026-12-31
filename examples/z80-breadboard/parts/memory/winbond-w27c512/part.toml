@@ -1,0 +1,147 @@
+# Winbond W27C512-12 64K x 8 EEPROM (PDIP-28, 120 ns speed grade assumed).
+# Datasheet: Winbond W27C512 §12 Read Operation AC Characteristics.
+format = 1
+
+[part]
+id = "winbond.w27c512"
+name = "W27C512-12 64Kx8 Parallel EEPROM"
+category = "ic/memory"
+datasheet = "https://www.jameco.com/Jameco/Products/ProdDS/2281327.pdf"
+model = "rust:parallel-rom"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "A15"
+kind = "input"
+[[pin]]
+number = "2"
+name = "A12"
+kind = "input"
+[[pin]]
+number = "3"
+name = "A7"
+kind = "input"
+[[pin]]
+number = "4"
+name = "A6"
+kind = "input"
+[[pin]]
+number = "5"
+name = "A5"
+kind = "input"
+[[pin]]
+number = "6"
+name = "A4"
+kind = "input"
+[[pin]]
+number = "7"
+name = "A3"
+kind = "input"
+[[pin]]
+number = "8"
+name = "A2"
+kind = "input"
+[[pin]]
+number = "9"
+name = "A1"
+kind = "input"
+[[pin]]
+number = "10"
+name = "A0"
+kind = "input"
+[[pin]]
+number = "11"
+name = "Q0"
+kind = "output"
+[[pin]]
+number = "12"
+name = "Q1"
+kind = "output"
+[[pin]]
+number = "13"
+name = "Q2"
+kind = "output"
+[[pin]]
+number = "14"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "15"
+name = "Q3"
+kind = "output"
+[[pin]]
+number = "16"
+name = "Q4"
+kind = "output"
+[[pin]]
+number = "17"
+name = "Q5"
+kind = "output"
+[[pin]]
+number = "18"
+name = "Q6"
+kind = "output"
+[[pin]]
+number = "19"
+name = "Q7"
+kind = "output"
+[[pin]]
+number = "20"
+name = "CE"
+kind = "input"
+[[pin]]
+number = "21"
+name = "A10"
+kind = "input"
+[[pin]]
+number = "22"
+name = "OE"
+kind = "input"
+[[pin]]
+number = "23"
+name = "A11"
+kind = "input"
+[[pin]]
+number = "24"
+name = "A9"
+kind = "input"
+[[pin]]
+number = "25"
+name = "A8"
+kind = "input"
+[[pin]]
+number = "26"
+name = "A13"
+kind = "input"
+[[pin]]
+number = "27"
+name = "A14"
+kind = "input"
+[[pin]]
+number = "28"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 4.75, typ = 5.0, max = 5.25, unit = "V", note = "Winbond W27C512-12" }
+tacc = { max = 120e-9, unit = "s", note = "Address / CE access time (-12 grade)" }
+toe = { max = 55e-9, unit = "s", note = "OE to output valid (-12 grade)" }
+tdf = { max = 30e-9, unit = "s", note = "OE high to HighZ (-12 grade)" }
+
+[[variant]]
+label = "W27C512-12, PDIP-28"
+mpn = "W27C512-12"
+manufacturer = "Winbond"
+footprint = "Package_DIP:DIP-28_W15.24mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "W27C512"
+body = [0.0, 0.0, 120.0, 240.0]

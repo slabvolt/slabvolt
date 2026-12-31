@@ -1,0 +1,130 @@
+# Hitachi HD63B50P (MC6850-compatible) Asynchronous Communications Interface Adapter (PDIP-24).
+# Rated maximum RXCLK / TXCLK frequency fc is 1.5 MHz (do not feed 3.6864 MHz directly).
+format = 1
+
+[part]
+id = "hitachi.hd63b50p"
+name = "HD63B50P 6850 ACIA UART"
+category = "ic/interface"
+datasheet = "https://www.renesas.com/en/document/dst/hd6350-hd63a50-hd63b50-datasheet"
+model = "rust:mc6850"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "2"
+name = "RXDATA"
+kind = "input"
+[[pin]]
+number = "3"
+name = "RXCLK"
+kind = "input"
+[[pin]]
+number = "4"
+name = "TXCLK"
+kind = "input"
+[[pin]]
+number = "5"
+name = "RTS"
+kind = "output"
+[[pin]]
+number = "6"
+name = "TXDATA"
+kind = "output"
+[[pin]]
+number = "7"
+name = "IRQ"
+kind = "output"
+[[pin]]
+number = "8"
+name = "CS0"
+kind = "input"
+[[pin]]
+number = "9"
+name = "CS2"
+kind = "input"
+[[pin]]
+number = "10"
+name = "CS1"
+kind = "input"
+[[pin]]
+number = "11"
+name = "RS"
+kind = "input"
+[[pin]]
+number = "12"
+name = "VCC"
+kind = "power"
+[[pin]]
+number = "13"
+name = "RW"
+kind = "input"
+[[pin]]
+number = "14"
+name = "E"
+kind = "input"
+[[pin]]
+number = "15"
+name = "D7"
+kind = "io"
+[[pin]]
+number = "16"
+name = "D6"
+kind = "io"
+[[pin]]
+number = "17"
+name = "D5"
+kind = "io"
+[[pin]]
+number = "18"
+name = "D4"
+kind = "io"
+[[pin]]
+number = "19"
+name = "D3"
+kind = "io"
+[[pin]]
+number = "20"
+name = "D2"
+kind = "io"
+[[pin]]
+number = "21"
+name = "D1"
+kind = "io"
+[[pin]]
+number = "22"
+name = "D0"
+kind = "io"
+[[pin]]
+number = "23"
+name = "DCD"
+kind = "input"
+[[pin]]
+number = "24"
+name = "CTS"
+kind = "input"
+
+[electrical]
+vcc = { min = 4.5, typ = 5.0, max = 5.5, unit = "V" }
+fc = { max = 1.5e6, unit = "Hz", note = "HD63B50 / MC68B50 rated maximum RXCLK / TXCLK frequency (1.5 MHz)" }
+tah = { min = 10e-9, unit = "s", note = "Address and R/W hold time after E falling edge" }
+
+[[variant]]
+label = "HD63B50P, PDIP-24"
+mpn = "HD63B50P"
+manufacturer = "Hitachi"
+footprint = "Package_DIP:DIP-24_W15.24mm"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "HD63B50P"
+body = [0.0, 0.0, 120.0, 220.0]

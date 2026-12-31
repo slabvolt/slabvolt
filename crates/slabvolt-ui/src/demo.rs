@@ -4,8 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::{
-    Align2, Color32, ComboBox, Event, FontId, Frame, Margin, Pos2, Rect, RichText, Sense, Shape, Slider, Stroke, Ui,
-    pos2, vec2,
+    Align2, ComboBox, Event, FontId, Frame, Margin, Pos2, Rect, RichText, Sense, Shape, Slider, Stroke, Ui, pos2, vec2,
 };
 use slabvolt_core::SimTime;
 use slabvolt_instruments::{Candidate, Delivery, Multimeter, PartPins, SerialMonitor, candidates};
@@ -1086,7 +1085,12 @@ impl SlabvoltDemo {
                         } else {
                             self.file_history.error = None;
                             self.editor.palette_open = true;
-                            self.log(Level::Info, Source::Ui, format!("{label} (undoable with Ctrl+Z)"), None);
+                            self.log(
+                                Level::Info,
+                                Source::Ui,
+                                format!("{label} (undoable with {})", crate::theme::shortcut_label("Z")),
+                                None,
+                            );
                         }
                     }
                     Err(e) => {
@@ -2258,7 +2262,10 @@ impl SlabvoltDemo {
         let ctx = ui.ctx().clone();
         if ui
             .button("New")
-            .on_hover_text("Create a new empty circuit (Ctrl+N)")
+            .on_hover_text(format!(
+                "Create a new empty circuit ({})",
+                crate::theme::shortcut_label("N")
+            ))
             .clicked()
         {
             self.request_new();
@@ -2266,7 +2273,10 @@ impl SlabvoltDemo {
         let open_busy = self.open_rx.is_some();
         if ui
             .add_enabled(!open_busy, egui::Button::new("Open circuit..."))
-            .on_hover_text("Run any .circuit.toml file, not just the bundled demos (Ctrl+O)")
+            .on_hover_text(format!(
+                "Run any .circuit.toml file, not just the bundled demos ({})",
+                crate::theme::shortcut_label("O")
+            ))
             .clicked()
         {
             self.request_open(&ctx);
@@ -2318,22 +2328,28 @@ impl SlabvoltDemo {
         let save_label = if self.doc.is_dirty() { "Save*" } else { "Save" };
         if ui
             .add_enabled(!save_busy, egui::Button::new(save_label))
-            .on_hover_text("Save circuit in canonical .circuit.toml format (Ctrl+S)")
+            .on_hover_text(format!(
+                "Save circuit in canonical .circuit.toml format ({})",
+                crate::theme::shortcut_label("S")
+            ))
             .clicked()
         {
             self.save_current(&ctx);
         }
         if ui
             .add_enabled(!save_busy, egui::Button::new("Save As..."))
-            .on_hover_text("Save circuit to a new file (Ctrl+Shift+S)")
+            .on_hover_text(format!(
+                "Save circuit to a new file ({})",
+                crate::theme::shortcut_label("Shift+S")
+            ))
             .clicked()
         {
             self.start_save_as(&ctx);
         }
-        let undo_tip = self
-            .doc
-            .undo_label()
-            .map_or_else(|| "Undo (Ctrl+Z)".to_owned(), |l| format!("Undo {l} (Ctrl+Z)"));
+        let undo_tip = self.doc.undo_label().map_or_else(
+            || format!("Undo ({})", crate::theme::shortcut_label("Z")),
+            |l| format!("Undo {l} ({})", crate::theme::shortcut_label("Z")),
+        );
         if ui
             .add_enabled(self.doc.can_undo(), egui::Button::new("Undo"))
             .on_hover_text(undo_tip)
@@ -2341,10 +2357,10 @@ impl SlabvoltDemo {
         {
             self.perform_undo();
         }
-        let redo_tip = self
-            .doc
-            .redo_label()
-            .map_or_else(|| "Redo (Ctrl+Y)".to_owned(), |l| format!("Redo {l} (Ctrl+Y)"));
+        let redo_tip = self.doc.redo_label().map_or_else(
+            || format!("Redo ({})", crate::theme::shortcut_label("Y")),
+            |l| format!("Redo {l} ({})", crate::theme::shortcut_label("Y")),
+        );
         if ui
             .add_enabled(self.doc.can_redo(), egui::Button::new("Redo"))
             .on_hover_text(redo_tip)
@@ -2454,7 +2470,7 @@ impl SlabvoltDemo {
             } else {
                 "Play"
             };
-            let play = egui::Button::new(RichText::new(action).strong().color(Color32::from_rgb(12, 35, 31)))
+            let play = egui::Button::new(RichText::new(action).strong().color(crate::theme::ON_ACCENT_INK))
                 .fill(accent)
                 .min_size(vec2(86.0, 32.0));
             let can_play = snap.error.is_none() && !snap.booting;

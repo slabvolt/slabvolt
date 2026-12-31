@@ -45,6 +45,46 @@ pub(crate) fn led_colour(wavelength: f64) -> Color32 {
 pub(crate) const PANEL: Color32 = Color32::from_rgb(22, 26, 32);
 /// Classic warning amber (the status strip and console use it).
 pub(crate) const AMBER: Color32 = Color32::from_rgb(232, 168, 56);
+/// Text and glyphs drawn on a filled teal (or other bright data) button.
+pub(crate) const ON_ACCENT_INK: Color32 = Color32::from_rgb(12, 35, 31);
+/// Text on a solid status pill or on/off pill.
+pub(crate) const ON_PILL_INK: Color32 = Color32::BLACK;
+/// Fill of the console settings panel (Classic).
+pub(crate) const CONSOLE_SETTINGS_FILL: Color32 = Color32::from_rgb(30, 35, 43);
+/// Brand orange of the editor onboarding primary action.
+pub(crate) const BRAND_ORANGE: Color32 = Color32::from_rgb(0xff, 0x5a, 0x14);
+/// Text on the brand-orange primary action.
+pub(crate) const ON_BRAND_INK: Color32 = Color32::WHITE;
+/// Editor status line: an error.
+pub(crate) const EDITOR_ERROR: Color32 = Color32::from_rgb(220, 80, 60);
+/// Editor status line: a routing-check warning.
+pub(crate) const EDITOR_WARNING: Color32 = Color32::from_rgb(220, 150, 50);
+/// Serial monitor search hits.
+pub(crate) const SEARCH_HIT: Color32 = Color32::from_rgb(24, 160, 150);
+/// Schematic diff overlay colours (added, removed, modified, moved, focus).
+pub(crate) const DIFF_ADDED: Color32 = Color32::from_rgb(46, 204, 113);
+pub(crate) const DIFF_REMOVED: Color32 = Color32::from_rgb(235, 87, 87);
+pub(crate) const DIFF_MODIFIED: Color32 = Color32::from_rgb(242, 180, 56);
+pub(crate) const DIFF_MOVED: Color32 = Color32::from_rgb(86, 180, 233);
+pub(crate) const DIFF_FOCUS: Color32 = Color32::from_rgb(255, 255, 255);
+/// Backdrop behind a schematic diff label.
+pub(crate) fn diff_label_bg() -> Color32 {
+    Color32::from_rgba_unmultiplied(18, 20, 24, 220)
+}
+/// Neutral symbol preview strokes and text (part creator preview).
+#[cfg(test)]
+pub(crate) const SYMBOL_PREVIEW_MUTED: Color32 = Color32::from_gray(140);
+#[cfg(test)]
+pub(crate) const SYMBOL_PREVIEW_TEXT: Color32 = Color32::from_gray(220);
+
+/// The platform's command modifier as shortcut labels show it: Cmd on
+/// macOS, Ctrl elsewhere (egui maps modifiers.command the same way).
+pub(crate) const COMMAND_KEY: &str = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+
+/// A shortcut label such as Ctrl+Shift+S (Cmd+Shift+S on macOS).
+pub(crate) fn shortcut_label(keys: &str) -> String {
+    format!("{COMMAND_KEY}+{keys}")
+}
 /// The weak text colour the Classic theme sets (the app always used it).
 const CLASSIC_WEAK: Color32 = Color32::from_rgb(163, 173, 186);
 
