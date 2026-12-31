@@ -31,13 +31,23 @@ impl Rng {
         Self { state: SEED }
     }
 
+    /// The value the next [`Self::next_word`] returns, without advancing
+    /// the generator (debugger reads).
+    pub fn peek_word(&self) -> u32 {
+        Self::step(self.state)
+    }
+
     /// Read `RNG_DATA_REG`: the next value.
     pub fn next_word(&mut self) -> u32 {
-        let mut x = self.state;
+        self.state = Self::step(self.state);
+        self.state
+    }
+
+    fn step(state: u32) -> u32 {
+        let mut x = state;
         x ^= x << 13;
         x ^= x >> 17;
         x ^= x << 5;
-        self.state = x;
         x
     }
 }
