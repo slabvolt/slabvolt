@@ -120,9 +120,26 @@ struct PinMasterTx {
     cpha: bool,
     order: SpiBitOrder,
     cs_signal: Option<usize>,
-    half: SimTime,
+    /// Time SCK stays at its active level (`!CPOL`) each bit.
+    active: SimTime,
+    /// Time SCK stays at its idle level (`CPOL`) each bit.
+    idle: SimTime,
     next_at: SimTime,
     phase: PinPhase,
+}
+
+/// APB clock that feeds GPSPI2 while the CPU runs from the PLL (TRM
+/// chapter 1: APB_CLK is 80 MHz).
+const APB_PS: u64 = 12_500;
+
+/// First half of `d`, rounded down to the picosecond.
+fn half_of(d: SimTime) -> SimTime {
+    SimTime(d.0 / 2)
+}
+
+/// What is left of `d` after [`half_of`].
+fn rest_after_half(d: SimTime) -> SimTime {
+    SimTime(d.0 - d.0 / 2)
 }
 
 /// ESP32-C3 GPSPI2 peripheral (master and slave).
@@ -512,7 +529,8 @@ impl Gpspi2 {
             Some(2) => Some(crate::gpio::FSPICS2_OUT),
             _ => None,
         };
-        let half = SimTime::from_ns(500); // 1 MHz nominal SCK cadence
+        let (high, low) = self.sck_phase_times();
+        let (active, idle) = if cpol { (low, high) } else { (high, low) };
         let rx_cap = tx.len();
         self.pin_tx = Some(PinMasterTx {
             tx,
@@ -524,11 +542,40 @@ impl Gpspi2 {
             cpha,
             order: self.tx_bit_order(),
             cs_signal,
-            half,
+            active,
+            idle,
             next_at: start,
             phase: PinPhase::AssertCs,
         });
         true
+    }
+
+    /// SCK high and low times for a pin-level master transfer, from
+    /// `SPI_CLOCK_REG` (TRM register 27.12).
+    ///
+    /// `SPI_CLK` is `f_apb / (CLKDIV_PRE + 1) / (CLKCNT_N + 1)`, or
+    /// `f_apb` when `CLK_EQU_SYSCLK` is set. One period spans
+    /// `CLKCNT_N + 1` divider ticks: SCK is high for `CLKCNT_H + 1` of
+    /// them and low for the rest (`CLKCNT_L` must equal `CLKCNT_N` in
+    /// master mode). Each phase is at least one picosecond, so a
+    /// transfer always makes progress.
+    fn sck_phase_times(&self) -> (SimTime, SimTime) {
+        let clk = self.clock;
+        if clk & (1 << 31) != 0 {
+            return (SimTime(APB_PS / 2), SimTime(APB_PS - APB_PS / 2));
+        }
+        let pre = u64::from(clk >> 18 & 0xf) + 1;
+        let n = u64::from(clk >> 12 & 0x3f);
+        let h = u64::from(clk >> 6 & 0x3f);
+        let ticks = n + 1;
+        // Keep both phases non-empty even if CLKCNT_H is out of range.
+        let high_ticks = (h + 1).min(ticks.saturating_sub(1)).max(1);
+        let low_ticks = ticks.saturating_sub(high_ticks).max(1);
+        let tick_ps = APB_PS * pre;
+        (
+            SimTime((tick_ps * high_ticks).max(1)),
+            SimTime((tick_ps * low_ticks).max(1)),
+        )
     }
 
     /// Advance an active pin-level master transaction up to `now`.
@@ -556,10 +603,10 @@ impl Gpspi2 {
                     }
                     if st.tx.is_empty() {
                         st.phase = PinPhase::DeassertCs;
-                        st.next_at = at.saturating_add(st.half);
+                        st.next_at = at.saturating_add(st.idle);
                     } else {
                         st.phase = PinPhase::SetupMosi;
-                        st.next_at = at.saturating_add(SimTime::from_ns(250));
+                        st.next_at = at.saturating_add(half_of(st.idle));
                     }
                     self.pin_tx = Some(st);
                 }
@@ -576,7 +623,7 @@ impl Gpspi2 {
                         level: mb,
                     });
                     st.phase = PinPhase::LeadEdge;
-                    st.next_at = at.saturating_add(SimTime::from_ns(250));
+                    st.next_at = at.saturating_add(rest_after_half(st.idle));
                     self.pin_tx = Some(st);
                 }
                 PinPhase::LeadEdge => {
@@ -595,7 +642,7 @@ impl Gpspi2 {
                         }
                     }
                     st.phase = PinPhase::TrailEdge;
-                    st.next_at = at.saturating_add(st.half);
+                    st.next_at = at.saturating_add(st.active);
                     self.pin_tx = Some(st);
                 }
                 PinPhase::TrailEdge => {
@@ -622,10 +669,10 @@ impl Gpspi2 {
                     }
                     if st.byte_idx >= st.tx.len() {
                         st.phase = PinPhase::DeassertCs;
-                        st.next_at = at.saturating_add(st.half);
+                        st.next_at = at.saturating_add(st.idle);
                     } else {
                         st.phase = PinPhase::SetupMosi;
-                        st.next_at = at.saturating_add(SimTime::from_ns(250));
+                        st.next_at = at.saturating_add(half_of(st.idle));
                     }
                     self.pin_tx = Some(st);
                 }

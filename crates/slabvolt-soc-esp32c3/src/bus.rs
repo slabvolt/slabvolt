@@ -1,6 +1,7 @@
 //! The ESP32-C3 system bus: memories and peripheral dispatch.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 
 use crate::spi::Gpspi2;
 
@@ -93,9 +94,15 @@ pub struct SocBus {
     deferred: Vec<(u32, u32)>,
     regs: BTreeMap<u32, u32>,
     unmodelled: BTreeMap<u32, u64>,
+    /// Unmodelled peripheral blocks (4 KiB bases) firmware accessed that
+    /// deserve a warning, shared with the chip component (see
+    /// [`Self::share_unmodelled_blocks`]).
+    unmodelled_blocks: Arc<Mutex<BTreeSet<u32>>>,
     sync: bool,
     pins_dirty: bool,
     input_horizon: Option<SimTime>,
+    /// GPIO pads the circuit watches (see [`Self::note_linked_pin`]).
+    linked_pins: u32,
     /// Set when flash contents or the cache/MMU mapping changed, so the
     /// hart must drop decoded instructions before its next fetch.
     icache_stale: bool,
@@ -116,6 +123,77 @@ const GPIO_STRAP: u32 = 0x38;
 /// `SYSTEM_PERIP_RST_EN0_REG` and its `I2C_EXT0_RST` bit.
 const PERIP_RST_EN0: u32 = 0x18;
 const PERIP_RST_I2C_EXT0: u32 = 1 << 7;
+
+/// Human-readable name of the unmodelled ESP32-C3 peripheral block at
+/// 4 KiB-aligned `block`, or `None` when accesses there should not warn:
+/// modelled blocks (including their unmodelled registers) and the blocks
+/// the mask ROM, the bootloader and ordinary startup code probe (RTC I2C
+/// analog master, the radio front ends FE/FE2/NRX/BB, SENSITIVE and
+/// ASSIST_DEBUG).
+#[must_use]
+pub fn unmodelled_block_name(block: u32) -> Option<&'static str> {
+    Some(match block {
+        0x6001_4000 => "UHCI0",
+        0x6001_6000 => "RMT",
+        0x6002_b000 => "TWAI",
+        0x6002_d000 => "I2S",
+        0x6003_a000 => "AES",
+        0x6003_c000 => "RSA",
+        0x6003_d000 => "DS",
+        0x6003_e000 => "HMAC",
+        0x6003_f000 => "GDMA",
+        0x600c_c000 => "XTS_AES",
+        0x600c_f000 => "DEDICATED_GPIO",
+        0x600d_0000 => "WORLD_CNTL",
+        _ => return None,
+    })
+}
+
+/// Whether a sub-word (`SB`/`SH`) write to `block + off` must not read the
+/// register first: FIFOs and data ports whose read pops or advances state,
+/// and write-1-to-set/clear, interrupt-clear and command registers where
+/// writing back the bits read would repeat an action. Such a write applies
+/// only the bits written, with zeros in the other lanes.
+fn subword_write_without_read(block: u32, off: u32) -> bool {
+    use crate::gpio::reg as gpio;
+    match block {
+        map::UART0_BASE | map::UART1_BASE => matches!(off, uart::reg::FIFO | uart::reg::INT_CLR),
+        map::GPIO_BASE => matches!(
+            off,
+            gpio::OUT_W1TS
+                | gpio::OUT_W1TC
+                | gpio::ENABLE_W1TS
+                | gpio::ENABLE_W1TC
+                | gpio::STATUS_W1TS
+                | gpio::STATUS_W1TC
+        ),
+        map::I2C0_BASE => matches!(off, crate::i2c::reg::DATA | crate::i2c::reg::INT_CLR),
+        map::SYSTIMER_BASE => matches!(off, 0x50..=0x60 | 0x68 | crate::systimer::reg::INT_CLR),
+        map::TIMG0_BASE | map::TIMG1_BASE => matches!(
+            off,
+            crate::timg::reg::T0UPDATE
+                | crate::timg::reg::T0LOAD
+                | crate::timg::reg::WDTFEED
+                | crate::timg::reg::INT_RAW
+                | crate::timg::reg::INT_CLR
+        ),
+        map::RTC_CNTL_BASE => matches!(off, crate::rtc_cntl::reg::INT_CLR | crate::rtc_cntl::reg::WDTFEED),
+        map::LEDC_BASE => off == crate::ledc::reg::INT_CLR,
+        map::APB_SARADC_BASE => off == crate::saradc::reg::INT_CLR,
+        map::APB_CTRL_BASE => off == rng::DATA,
+        map::SPI2_BASE => matches!(off, crate::spi::reg::CMD | crate::spi::reg::DMA_INT_CLR),
+        map::INTERRUPT_BASE => off == crate::intmatrix::reg::CPU_INT_CLEAR,
+        map::USB_SERIAL_JTAG_BASE => off == crate::usb_serial::reg::EP1,
+        map::SHA_BASE => matches!(
+            off,
+            crate::sha::reg::START
+                | crate::sha::reg::CONTINUE
+                | crate::sha::reg::DMA_START
+                | crate::sha::reg::DMA_CONTINUE
+        ),
+        _ => false,
+    }
+}
 
 impl SocBus {
     /// Power-on state: zeroed memories, an erased 4 MiB flash, peripherals
@@ -156,9 +234,11 @@ impl SocBus {
             deferred: Vec::new(),
             regs: BTreeMap::new(),
             unmodelled: BTreeMap::new(),
+            unmodelled_blocks: Arc::default(),
             sync: false,
             pins_dirty: false,
             input_horizon: None,
+            linked_pins: 0,
             icache_stale: false,
         };
         bus.sync_i2c_signals();
@@ -345,6 +425,31 @@ impl SocBus {
             .set_output_signal(usize::from(crate::ledc::SIGNAL_BASE + c.channel), c.level);
     }
 
+    /// Record that the circuit watches `pin`, so UART0 times its TX
+    /// frames on the line once `U0TXD_OUT` reaches a watched pad.
+    pub fn note_linked_pin(&mut self, pin: u8) {
+        if usize::from(pin) < crate::gpio::GPIO_COUNT {
+            self.linked_pins |= 1 << pin;
+        }
+        self.refresh_uart0_tx_line();
+    }
+
+    /// Time UART0's TX frames on `U0TXD` when GPIO21 (its IO MUX pin) is
+    /// watched, as before, or when `U0TXD_OUT` is routed through the GPIO
+    /// matrix to any other watched pad. Otherwise the line stays untimed,
+    /// so a run that only logs UART0 bytes costs no extra events.
+    fn refresh_uart0_tx_line(&mut self) {
+        use crate::gpio::{GPIO_COUNT, U0TXD_OUT, U0TXD_PIN};
+        if self.uart0.tx_line() {
+            return;
+        }
+        let watched = |pin: usize| self.linked_pins >> pin & 1 != 0;
+        let remapped = (0..GPIO_COUNT).any(|pin| watched(pin) && self.gpio.pin_routes_output(pin, U0TXD_OUT));
+        if watched(U0TXD_PIN) || remapped {
+            self.uart0.set_tx_line(true);
+        }
+    }
+
     /// Whether GPIO output state may have changed since the last call.
     pub fn take_pins_dirty(&mut self) -> bool {
         std::mem::take(&mut self.pins_dirty)
@@ -363,6 +468,97 @@ impl SocBus {
     /// address, with access counts. Useful to see what firmware expects.
     pub fn unmodelled(&self) -> &BTreeMap<u32, u64> {
         &self.unmodelled
+    }
+
+    /// Share the set of unmodelled peripheral blocks firmware has accessed
+    /// (see [`unmodelled_block_name`]) with `shared`, which then receives
+    /// every block recorded so far and every later one.
+    pub fn share_unmodelled_blocks(&mut self, shared: &Arc<Mutex<BTreeSet<u32>>>) {
+        {
+            let mut dst = shared.lock().expect("unmodelled block set");
+            dst.extend(
+                self.unmodelled_blocks
+                    .lock()
+                    .expect("unmodelled block set")
+                    .iter()
+                    .copied(),
+            );
+        }
+        self.unmodelled_blocks = Arc::clone(shared);
+    }
+
+    /// Record an access to the unmodelled register `addr`.
+    fn note_unmodelled(&mut self, addr: u32) {
+        *self.unmodelled.entry(addr).or_default() += 1;
+        let block = addr & !(map::BLOCK - 1);
+        if unmodelled_block_name(block).is_some() {
+            self.unmodelled_blocks
+                .lock()
+                .expect("unmodelled block set")
+                .insert(block);
+        }
+    }
+
+    /// The current 32-bit value of peripheral word `addr` for a sub-word
+    /// read-modify-write, without read side effects: a timed write still
+    /// waiting for [`Self::settle`] wins, FIFOs and `RNG_DATA_REG` are not
+    /// popped or advanced, and unmodelled registers are not counted again.
+    fn periph_rmw_value(&mut self, addr: u32) -> u32 {
+        if let Some(&(_, v)) = self.deferred.iter().rev().find(|&&(a, _)| a == addr) {
+            return v;
+        }
+        let block = addr & !(map::BLOCK - 1);
+        let off = addr - block;
+        let fifo = off == uart::reg::FIFO && (block == map::UART0_BASE || block == map::UART1_BASE);
+        if fifo || (block == map::I2C0_BASE && off == crate::i2c::reg::DATA) {
+            return 0;
+        }
+        if block == map::APB_CTRL_BASE && off == rng::DATA {
+            return 0;
+        }
+        if let Some(&v) = self.regs.get(&addr) {
+            return v;
+        }
+        let before = self.unmodelled.len();
+        let v = self.periph_read(addr);
+        if self.unmodelled.len() != before {
+            self.unmodelled.remove(&addr);
+        } else if let Some(n) = self.unmodelled.get_mut(&addr) {
+            *n -= 1;
+            if *n == 0 {
+                self.unmodelled.remove(&addr);
+            }
+        }
+        v
+    }
+
+    /// Whether `word` is a UART0/UART1 receive register (`FIFO`, `STATUS`,
+    /// `INT_RAW`, `INT_ST`) whose UART takes RX from an external pin.
+    fn uart_rx_load(&self, word: u32) -> bool {
+        use crate::gpio::{U0RXD_IN, U0RXD_PIN, U1RXD_IN};
+        let block = word & !(map::BLOCK - 1);
+        let off = word - block;
+        if !matches!(
+            off,
+            uart::reg::FIFO | uart::reg::STATUS | uart::reg::INT_RAW | uart::reg::INT_ST
+        ) {
+            return false;
+        }
+        let external = |pin: usize| self.gpio.is_external(pin);
+        match block {
+            map::UART0_BASE => match self.gpio.input_route(U0RXD_IN) {
+                Some(Ok(pin)) => external(pin),
+                Some(Err(_)) => false,
+                None => {
+                    let mux = self.gpio.io_mux_read(4 + 4 * U0RXD_PIN as u32).unwrap_or(0);
+                    external(U0RXD_PIN)
+                        && (mux >> crate::gpio::io_mux::MCU_SEL_SHIFT) & 7 == 0
+                        && mux & crate::gpio::io_mux::FUN_IE != 0
+                }
+            },
+            map::UART1_BASE => matches!(self.gpio.input_route(U1RXD_IN), Some(Ok(pin)) if external(pin)),
+            _ => false,
+        }
     }
 
     /// Arm the watchdogs the ROM leaves running after a power-on reset into
@@ -646,7 +842,7 @@ impl SocBus {
             _ => None,
         };
         v.unwrap_or_else(|| {
-            *self.unmodelled.entry(addr).or_default() += 1;
+            self.note_unmodelled(addr);
             self.regs.get(&addr).copied().unwrap_or(0)
         })
     }
@@ -657,6 +853,14 @@ impl SocBus {
         if block == map::SYSTEM_BASE && off == PERIP_RST_EN0 && v & PERIP_RST_I2C_EXT0 != 0 {
             // SYSTEM_I2C_EXT0_RST: esp-hal's FSM reset on the C3.
             self.i2c.reset();
+            // The reset releases SCL and SDA: put that on the GPIO matrix
+            // now, or a line held low stays low in the circuit. The
+            // release is stamped at the current time through
+            // `pins_dirty`; the controller would time-stamp it with its
+            // own last event, which can be well in the past.
+            let _ = self.i2c.take_changes();
+            self.sync_i2c_signals();
+            self.pins_dirty = true;
         }
         let handled = match block {
             map::GPIO_BASE if off == GPIO_STRAP => Some(()),
@@ -665,11 +869,15 @@ impl SocBus {
                 if self.gpio.signal_is_routed_out(crate::gpio::U1TXD_OUT) {
                     self.uart1.set_tx_line(true);
                 }
+                self.refresh_uart0_tx_line();
             }),
             map::RTC_CNTL_BASE if off >= map::EFUSE_OFFSET => self.efuse.write(off - map::EFUSE_OFFSET, v),
             map::USB_SERIAL_JTAG_BASE => self.usb_serial.write(off, v),
             map::SHA_BASE => self.sha.write(off, v),
-            map::IO_MUX_BASE => self.gpio.io_mux_write(off, v).map(|()| self.pins_dirty = true),
+            map::IO_MUX_BASE => self.gpio.io_mux_write(off, v).map(|()| {
+                self.pins_dirty = true;
+                self.refresh_uart0_tx_line();
+            }),
             map::SYSTIMER_BASE
             | map::TIMG0_BASE
             | map::TIMG1_BASE
@@ -722,7 +930,7 @@ impl SocBus {
             _ => None,
         };
         if handled.is_none() {
-            *self.unmodelled.entry(addr).or_default() += 1;
+            self.note_unmodelled(addr);
             self.regs.insert(addr, v);
         }
     }
@@ -833,8 +1041,27 @@ impl Bus for SocBus {
         let n = size.bytes();
         if within(map::PERIPHERALS, addr, n) {
             self.sync = true;
+            let word = addr & !3;
             let shift = 8 * (addr & 3);
-            self.periph_write(addr & !3, value << shift);
+            let v = if size == Size::Word {
+                value
+            } else {
+                // Narrow stores change only their own lanes: merge them
+                // into the current word, unless reading the register would
+                // pop a FIFO or writing back its bits would repeat an action.
+                let mask = match size {
+                    Size::Byte => 0xff,
+                    _ => 0xffff,
+                } << shift;
+                let block = word & !(map::BLOCK - 1);
+                let old = if subword_write_without_read(block, word - block) {
+                    0
+                } else {
+                    self.periph_rmw_value(word)
+                };
+                (old & !mask) | ((value << shift) & mask)
+            };
+            self.periph_write(word, v);
             return Ok(());
         }
         let (m, off) = self.locate(addr, n).ok_or(BusError { addr })?;
@@ -848,13 +1075,25 @@ impl Bus for SocBus {
     fn defer_load(&mut self, addr: u32, now: SimTime) -> bool {
         use crate::gpio::reg;
         let word = addr & !3;
-        self.input_horizon.is_some_and(|h| now > h)
-            && (word
-                .checked_sub(map::GPIO_BASE)
-                .is_some_and(|off| matches!(off, reg::IN | reg::STATUS | reg::PCPU_INT | reg::PCPU_NMI_INT))
-                // I2C0's state depends on line levels while it runs.
-                || (word & !(map::BLOCK - 1) == map::I2C0_BASE && self.i2c.active())
-                || (word & !(map::BLOCK - 1) == map::SPI2_BASE && self.spi2.active()))
+        let ahead = self.input_horizon.is_some_and(|h| now > h);
+        let gpio_input = word
+            .checked_sub(map::GPIO_BASE)
+            .is_some_and(|off| matches!(off, reg::IN | reg::STATUS | reg::PCPU_INT | reg::PCPU_NMI_INT));
+        // I2C0's state depends on line levels while it runs.
+        let i2c = word & !(map::BLOCK - 1) == map::I2C0_BASE && self.i2c.active();
+        let spi = word & !(map::BLOCK - 1) == map::SPI2_BASE && self.spi2.active();
+        let uart_rx = self.uart_rx_load(word);
+        if ahead && (gpio_input || i2c || spi || uart_rx) {
+            return true;
+        }
+        if uart_rx {
+            // Inputs are known up to `now`: bring the UART up to the load's
+            // time so a byte whose frame has finished is already in the FIFO.
+            self.route_uart_inputs(now);
+            self.uart0.advance(now, uart::APB_HZ);
+            self.uart1.advance(now, uart::APB_HZ);
+        }
+        false
     }
 
     fn take_sync_request(&mut self) -> bool {

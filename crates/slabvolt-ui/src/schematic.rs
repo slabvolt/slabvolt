@@ -216,6 +216,16 @@ impl Fit {
         }
     }
 
+    /// The first shape of this drawing and its layer, before [`Self::finish`].
+    pub(crate) fn range_start(&self) -> (ShapeIdx, LayerId) {
+        (self.start, self.layer)
+    }
+
+    /// Drawing-space origin: design point `d` is drawn at `origin + d`.
+    pub(crate) fn raw_origin(&self) -> Pos2 {
+        self.origin
+    }
+
     /// A painter in screen points, clipped to the canvas (meter overlays).
     pub fn painter(&self) -> Painter {
         self.screen.clone()

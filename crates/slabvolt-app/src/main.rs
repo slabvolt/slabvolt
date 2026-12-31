@@ -11,7 +11,14 @@
 fn main() -> eframe::Result<()> {
     let cli_no_splash = std::env::args().any(|arg| arg == "--no-splash");
     let prefs = slabvolt_ui::prefs::load();
-    let no_splash = !slabvolt_ui::prefs::should_play_splash(cli_no_splash, prefs.show_startup_animation);
+    let reduce_motion = slabvolt_ui::prefs::resolve_reduce_motion(
+        prefs.reduce_motion,
+        slabvolt_ui::prefs::system_prefers_reduced_motion(),
+    );
+    let no_splash = !slabvolt_ui::prefs::splash_allowed(
+        slabvolt_ui::prefs::should_play_splash(cli_no_splash, prefs.show_startup_animation),
+        reduce_motion,
+    );
     let theme = prefs.appearance.theme();
     let mut viewport = eframe::egui::ViewportBuilder::default()
         .with_inner_size([980.0, 720.0])
