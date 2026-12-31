@@ -18,9 +18,11 @@ fn resistor_values_pick_their_variants() {
     assert_eq!(mpns, ["RC0603FR-0710KL", "RC0603FR-07330RL"]);
     let one_k = Bom::from_placements(&parts(), &[r("R5", 1e3)]).unwrap();
     assert_eq!(one_k.lines[0].mpn, "RC0603FR-071KL");
+    let four_k7 = Bom::from_placements(&parts(), &[r("R6", 4.7e3)]).unwrap();
+    assert_eq!(four_k7.lines[0].mpn, "RC0603FR-074K7L");
     assert!(matches!(
-        Bom::from_placements(&parts(), &[r("R6", 4.7e3)]),
-        Err(BomError::NoMatchingVariant { refdes, .. }) if refdes == "R6"
+        Bom::from_placements(&parts(), &[r("R7", 47.5e3)]),
+        Err(BomError::NoMatchingVariant { refdes, .. }) if refdes == "R7"
     ));
 }
 
