@@ -236,6 +236,11 @@ impl Esp32c3Component {
         let boot = match spec.firmware.take() {
             None => return Err(ElabError::msg(format!("{refdes}: no firmware for the ESP32-C3"))),
             Some(Firmware::Elf(bytes)) => BootImage::Elf(bytes),
+            Some(Firmware::Image(_)) => {
+                return Err(ElabError::msg(format!(
+                    "{refdes}: raw binary image boot is not supported on the ESP32-C3 (use direct or rom)"
+                )));
+            }
             Some(Firmware::Rom {
                 app,
                 partitions,

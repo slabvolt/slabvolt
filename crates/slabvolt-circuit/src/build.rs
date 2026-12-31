@@ -436,6 +436,7 @@ fn resolve_firmware(
     let at_ref = |msg: String| CircuitError::at(src, c.reference.span(), format!("{r}: {msg}"));
     match fw.boot {
         BootKind::Direct => Ok(Firmware::Elf(read(&fw.app)?)),
+        BootKind::Image => Ok(Firmware::Image(read(&fw.app)?)),
         BootKind::Rom => {
             if let Some(ready) = &fw.ready_text
                 && let Some(booted) = res

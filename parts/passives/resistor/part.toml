@@ -93,6 +93,14 @@ offers = [
   { supplier = "lcsc", sku = "C98220", url = "https://www.lcsc.com/product-detail/C98220.html" },
 ]
 
+[[variant]]
+label = "4.7 kΩ 0603 1%, 100 mW"
+mpn = "RC0603FR-074K7L"
+manufacturer = "Yageo"
+footprint = "Resistor_SMD:R_0603_1608Metric"
+params = { resistance = 4700.0 }
+
+
 [license]
 data = "CC-BY-SA-4.0"
 artwork = "CC-BY-SA-4.0"
