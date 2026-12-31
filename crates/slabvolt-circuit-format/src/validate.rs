@@ -513,6 +513,9 @@ pub fn diagnostics(src: &str, file: &CircuitFile) -> Vec<CircuitError> {
     // Interconnect settings, [[wire]], and [[trace]] (W1, #142).
     check_interconnects(&mut s, src, file);
 
+    // Breadboard settings, component placements, and jumpers (#134).
+    check_breadboard(&mut s, file);
+
     let mut out = s.out;
     out.sort_by_key(|e| (e.line, e.column));
     out
@@ -790,6 +793,77 @@ fn check_interconnects(s: &mut Sink<'_>, src: &str, file: &CircuitFile) {
             && !(a.is_finite() && a > 0.0)
         {
             s.err(t.net.span(), format!("{label}: ampacity_a must be positive"));
+        }
+    }
+}
+
+fn check_breadboard(s: &mut Sink<'_>, file: &CircuitFile) {
+    let kind = file
+        .breadboard
+        .as_ref()
+        .map_or(crate::BreadboardKind::Board830, |b| b.board);
+    for c in &file.components {
+        let Some(bb) = &c.breadboard else { continue };
+        let r = c.reference();
+        if !valid_rot(bb.rot) {
+            s.err(
+                bb.hole.span(),
+                format!("{r}: breadboard rot must be 0, 90, 180 or 270 (got {})", bb.rot),
+            );
+        }
+        if !crate::is_valid_hole_coord(bb.hole.get_ref(), kind) {
+            s.err(
+                bb.hole.span(),
+                format!(
+                    "{r}: invalid breadboard hole '{}' for {}",
+                    bb.hole.get_ref(),
+                    kind.as_str()
+                ),
+            );
+        }
+        for (pin, hole) in &bb.pin_holes {
+            if !crate::is_valid_hole_coord(hole, kind) {
+                s.err(
+                    bb.hole.span(),
+                    format!("{r}.{pin}: invalid breadboard hole '{hole}' for {}", kind.as_str()),
+                );
+            }
+        }
+    }
+    if let Some(bb) = &file.breadboard {
+        for (idx, j) in bb.jumpers.iter().enumerate() {
+            if !crate::is_valid_hole_coord(j.from.get_ref(), kind) {
+                s.err(
+                    j.from.span(),
+                    format!(
+                        "breadboard jumper #{}: invalid breadboard hole '{}' for {}",
+                        idx + 1,
+                        j.from.get_ref(),
+                        kind.as_str()
+                    ),
+                );
+            }
+            if !crate::is_valid_hole_coord(j.to.get_ref(), kind) {
+                s.err(
+                    j.to.span(),
+                    format!(
+                        "breadboard jumper #{}: invalid breadboard hole '{}' for {}",
+                        idx + 1,
+                        j.to.get_ref(),
+                        kind.as_str()
+                    ),
+                );
+            }
+            if j.from.get_ref().eq_ignore_ascii_case(j.to.get_ref()) {
+                s.err(
+                    j.to.span(),
+                    format!(
+                        "breadboard jumper #{}: 'from' and 'to' are the same breadboard hole '{}'",
+                        idx + 1,
+                        j.to.get_ref()
+                    ),
+                );
+            }
         }
     }
 }

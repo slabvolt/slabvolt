@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use toml::Spanned;
 
+use crate::breadboard::{BreadboardSettings, ComponentBreadboard};
 use crate::interconnect::{DEFAULT_AMBIENT_C, InterconnectModel, InterconnectSettings, TraceEntry, WireEntry};
 
 /// Newest format this crate reads and writes.
@@ -68,6 +69,9 @@ pub struct CircuitFile {
     /// Physical PCB trace segments on nets (W1, #142; additive, `format` stays 1).
     #[serde(default, rename = "trace")]
     pub traces: Vec<TraceEntry>,
+    /// Optional breadboard type and explicit jumper wires (#134; additive, `format` stays 1).
+    #[serde(default)]
+    pub breadboard: Option<BreadboardSettings>,
 }
 
 impl CircuitFile {
@@ -279,6 +283,9 @@ pub struct ComponentEntry {
     /// Instance geometry (until E6 symbols).
     #[serde(default)]
     pub schematic: Option<ComponentSchematic>,
+    /// Optional breadboard placement (#134; additive, `format` stays 1).
+    #[serde(default)]
+    pub breadboard: Option<ComponentBreadboard>,
 }
 
 impl ComponentEntry {

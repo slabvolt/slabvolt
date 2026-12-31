@@ -80,6 +80,7 @@ pub fn measure_resistance(
             rot: 0,
             seed: None,
             schematic: None,
+            breadboard: None,
         });
         for net in &mut unpowered.nets {
             if net.name().eq_ignore_ascii_case(net_name) {

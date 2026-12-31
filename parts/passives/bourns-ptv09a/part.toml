@@ -97,3 +97,17 @@ kind = "dc"
 circuit = "tests/smoke.circuit.toml"
 expect = { signal = "v(wiper)", typ = 2.5, tol = 0.01, unit = "V" }
 note = "Bourns PTV09A linear taper: position = 0.5 divides 5.0 V to 2.5 V."
+
+[breadboard]
+style = "potentiometer"
+body_mm = [9.5, 9.5]
+spans_gutter = false
+[[breadboard.pin]]
+pin = "1"
+at = [0, 0]
+[[breadboard.pin]]
+pin = "2"
+at = [1, 0]
+[[breadboard.pin]]
+pin = "3"
+at = [2, 0]

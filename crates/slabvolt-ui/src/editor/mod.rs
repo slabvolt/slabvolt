@@ -5,6 +5,7 @@
 //! This module is pure Rust and compiles without the `gui` feature so it can
 //! be unit-tested headlessly and reused on `wasm32` or in future crates.
 
+pub mod breadboard;
 pub mod canvas;
 pub mod checks;
 pub mod diff_overlay;
@@ -21,6 +22,12 @@ pub mod synth;
 pub mod ui;
 pub mod wire;
 
+pub use breadboard::{
+    BreadboardDrag, BreadboardEditorState, BreadboardTool, WireBreadboardOutcome, delete_breadboard_selection,
+    hit_test_breadboard_component, hit_test_breadboard_jumper, move_component_on_breadboard,
+    place_existing_on_breadboard, place_palette_on_breadboard, rotate_selected_on_breadboard,
+    unplace_selected_from_breadboard, wire_breadboard_holes,
+};
 pub use canvas::{
     CanvasTool, EditorState, delete_selected, duplicate_selected, hit_test_box, hit_test_box_filtered, hit_test_ref,
     hit_test_ref_filtered, item_world_bounds, rotate_selected,

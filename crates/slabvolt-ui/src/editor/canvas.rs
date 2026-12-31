@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use slabvolt_circuit::{CircuitFile, spanned};
 
+use super::breadboard::BreadboardEditorState;
 use super::doc::{CircuitDocument, DocError, EditCommand, GRID, MergeKey, snap_pt};
 use super::inspector::GroupFilter;
 use super::palette::{PaletteCatalog, PaletteCategory, PaletteItemKind};
@@ -101,6 +102,8 @@ pub struct EditorState {
     /// View shift (screen points) applied to centre a revealed item when
     /// the canvas is taller than its visible area.
     pub view_shift: [f32; 2],
+    /// Interactive breadboard editor view state (#172).
+    pub breadboard: BreadboardEditorState,
 }
 
 /// What the command palette wants the canvas to bring into view.

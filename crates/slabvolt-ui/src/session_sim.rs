@@ -362,6 +362,11 @@ fn embedded_parts() -> Result<(PartsIndex, Arc<Library>), String> {
 }
 
 /// The parts `kind` builds from: the embedded ones, or the opened file's.
+/// The parts library index for `kind` (embedded or opened file's local parts).
+pub(crate) fn parts_index(kind: DemoKind) -> Result<&'static PartsIndex, String> {
+    parts_of(kind).map(|(i, _)| i)
+}
+
 fn parts_of(kind: DemoKind) -> Result<(&'static PartsIndex, &'static Arc<Library>), String> {
     if kind == DemoKind::Open {
         let o = opened().ok_or_else(|| "no circuit file is open".to_owned())?;

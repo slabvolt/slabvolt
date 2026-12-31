@@ -112,3 +112,15 @@ at = 0.001
 circuit = "tests/smoke.circuit.toml"
 expect = { signal = "v(cap)", typ = 2.086, tol = 0.06, unit = "V" }
 note = "Samsung CL10B104KA8NNNC: 100 nF * 10 kohm = 1 ms RC time constant."
+
+[breadboard]
+style = "radial"
+body_mm = [4.0, 2.5]
+spans_gutter = false
+flex_span = [1, 4]
+[[breadboard.pin]]
+pin = "1"
+at = [0, 0]
+[[breadboard.pin]]
+pin = "2"
+at = [2, 0]

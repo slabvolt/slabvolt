@@ -6,8 +6,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use slabvolt_circuit::{
-    CircuitFile, CircuitMeta, ComponentEntry, Dir, FORMAT_VERSION, LabelEntry, LabelKind, NetEntry, NetKind,
-    ParamValue, SchematicSettings, SimSettings, SymbolEntry, parse, save, spanned, validate,
+    BreadboardJumper, BreadboardKind, BreadboardSettings, CircuitFile, CircuitMeta, ComponentBreadboard,
+    ComponentEntry, Dir, FORMAT_VERSION, LabelEntry, LabelKind, NetEntry, NetKind, ParamValue, SchematicSettings,
+    SimSettings, SymbolEntry, is_valid_hole_coord, parse, save, spanned, validate,
 };
 
 /// Default maximum number of undo entries kept in memory.
@@ -134,6 +135,8 @@ pub enum MergeKey {
     EditWaypoints(String),
     /// Continuous group list edit over a selection hash.
     SetGroups(u64),
+    /// Continuous breadboard hole-to-hole move drag.
+    MoveBreadboard(u64),
 }
 
 /// Typed, deterministic schematic edit commands.
@@ -288,6 +291,45 @@ pub enum EditCommand {
         /// Replacement circuit file.
         file: Box<CircuitFile>,
     },
+    /// Switch the breadboard type (830-point or 400-point) on `[breadboard]`.
+    SetBreadboardKind {
+        /// Target solderless breadboard size.
+        kind: BreadboardKind,
+    },
+    /// Place, move, or rotate an existing component on the breadboard (`[component.breadboard]`).
+    PlaceOnBreadboard {
+        /// Component reference designator (e.g. `"R1"`).
+        refdes: String,
+        /// Anchor hole coordinate (e.g. `"E12"`).
+        hole: String,
+        /// Clockwise rotation in 90° steps (`0`, `90`, `180`, `270`).
+        rot: u16,
+        /// Optional explicit per-pin hole overrides.
+        pin_holes: BTreeMap<String, String>,
+    },
+    /// Remove a component's breadboard placement while keeping it in the schematic.
+    UnplaceFromBreadboard {
+        /// Component reference designator.
+        refdes: String,
+    },
+    /// Append an explicit hole-to-hole jumper wire (`[[breadboard.jumper]]`).
+    AddBreadboardJumper {
+        /// Starting hole coordinate (e.g. `"J12"`).
+        from: String,
+        /// Ending hole coordinate (e.g. `"A12"`).
+        to: String,
+        /// Optional wire insulation colour name.
+        color: Option<String>,
+        /// Optional schematic net hint.
+        net: Option<String>,
+        /// Optional free-text note.
+        note: Option<String>,
+    },
+    /// Remove one `[[breadboard.jumper]]` by index.
+    RemoveBreadboardJumper {
+        /// Zero-based index into `breadboard.jumpers`.
+        index: usize,
+    },
     /// Compound edit applied and undone as a single history step.
     Batch {
         /// Human-readable label shown in Undo/Redo tooltips.
@@ -369,6 +411,13 @@ impl EditCommand {
             EditCommand::SetSymbolNet { refdes, net } => format!("Set {refdes} net to {net}"),
             EditCommand::SetCircuitMeta { .. } => "Edit circuit info".to_owned(),
             EditCommand::ReplaceFile { label, .. } => label.clone(),
+            EditCommand::SetBreadboardKind { kind } => {
+                format!("Set board {}", kind.as_str().trim_start_matches("generic."))
+            }
+            EditCommand::PlaceOnBreadboard { refdes, hole, .. } => format!("Place {refdes} at {hole}"),
+            EditCommand::UnplaceFromBreadboard { refdes } => format!("Unplace {refdes} from breadboard"),
+            EditCommand::AddBreadboardJumper { from, to, .. } => format!("Jumper {from} to {to}"),
+            EditCommand::RemoveBreadboardJumper { .. } => "Remove jumper".to_owned(),
             EditCommand::Batch { label, .. } => label.clone(),
         }
     }
@@ -499,6 +548,7 @@ impl CircuitDocument {
             interconnect: slabvolt_circuit::InterconnectSettings::default(),
             wires: Vec::new(),
             traces: Vec::new(),
+            breadboard: None,
         };
         Self::from_file(file, None)
     }
@@ -1568,6 +1618,116 @@ fn execute_command(file: &mut CircuitFile, cmd: &EditCommand) -> Result<(), DocE
             *file = (**replacement).clone();
             Ok(())
         }
+        EditCommand::SetBreadboardKind { kind } => {
+            let bb = file.breadboard.get_or_insert_with(BreadboardSettings::default);
+            bb.board = *kind;
+            Ok(())
+        }
+        EditCommand::PlaceOnBreadboard {
+            refdes,
+            hole,
+            rot,
+            pin_holes,
+        } => {
+            if !slabvolt_circuit::valid_rot(*rot) {
+                return Err(DocError::Invalid(format!(
+                    "{refdes}: breadboard rot must be 0, 90, 180 or 270 (got {rot})"
+                )));
+            }
+            let board_kind = file.breadboard.as_ref().map_or(BreadboardKind::Board830, |b| b.board);
+            let norm_hole = hole.trim().to_ascii_uppercase();
+            if !is_valid_hole_coord(&norm_hole, board_kind) {
+                return Err(DocError::Invalid(format!(
+                    "{refdes}: invalid breadboard hole '{hole}' for {}",
+                    board_kind.as_str()
+                )));
+            }
+            let mut norm_pins = BTreeMap::new();
+            for (pin, coord) in pin_holes {
+                let norm = coord.trim().to_ascii_uppercase();
+                if !is_valid_hole_coord(&norm, board_kind) {
+                    return Err(DocError::Invalid(format!(
+                        "{refdes}.{pin}: invalid breadboard hole '{coord}' for {}",
+                        board_kind.as_str()
+                    )));
+                }
+                norm_pins.insert(pin.clone(), norm);
+            }
+            let Some(comp) = file
+                .components
+                .iter_mut()
+                .find(|c| c.reference().eq_ignore_ascii_case(refdes))
+            else {
+                return Err(DocError::NotFound(format!("unknown component '{refdes}'")));
+            };
+            let existing_board = comp.breadboard.as_ref().and_then(|b| b.board.clone());
+            comp.breadboard = Some(ComponentBreadboard {
+                board: existing_board,
+                hole: spanned(norm_hole),
+                rot: *rot % 360,
+                pin_holes: norm_pins,
+            });
+            file.breadboard.get_or_insert_with(BreadboardSettings::default);
+            Ok(())
+        }
+        EditCommand::UnplaceFromBreadboard { refdes } => {
+            let Some(comp) = file
+                .components
+                .iter_mut()
+                .find(|c| c.reference().eq_ignore_ascii_case(refdes))
+            else {
+                return Err(DocError::NotFound(format!("unknown component '{refdes}'")));
+            };
+            comp.breadboard = None;
+            Ok(())
+        }
+        EditCommand::AddBreadboardJumper {
+            from,
+            to,
+            color,
+            net,
+            note,
+        } => {
+            let board_kind = file.breadboard.as_ref().map_or(BreadboardKind::Board830, |b| b.board);
+            let norm_from = from.trim().to_ascii_uppercase();
+            let norm_to = to.trim().to_ascii_uppercase();
+            if !is_valid_hole_coord(&norm_from, board_kind) {
+                return Err(DocError::Invalid(format!(
+                    "invalid jumper start hole '{from}' for {}",
+                    board_kind.as_str()
+                )));
+            }
+            if !is_valid_hole_coord(&norm_to, board_kind) {
+                return Err(DocError::Invalid(format!(
+                    "invalid jumper end hole '{to}' for {}",
+                    board_kind.as_str()
+                )));
+            }
+            if norm_from == norm_to {
+                return Err(DocError::Invalid(format!(
+                    "jumper endpoints must differ (both '{norm_from}')"
+                )));
+            }
+            let bb = file.breadboard.get_or_insert_with(BreadboardSettings::default);
+            bb.jumpers.push(BreadboardJumper {
+                from: spanned(norm_from),
+                to: spanned(norm_to),
+                color: color.clone(),
+                net: net.clone(),
+                note: note.clone(),
+            });
+            Ok(())
+        }
+        EditCommand::RemoveBreadboardJumper { index } => {
+            let Some(bb) = file.breadboard.as_mut() else {
+                return Err(DocError::NotFound(format!("unknown jumper index {index}")));
+            };
+            if *index >= bb.jumpers.len() {
+                return Err(DocError::NotFound(format!("unknown jumper index {index}")));
+            }
+            bb.jumpers.remove(*index);
+            Ok(())
+        }
         EditCommand::Batch { cmds, .. } => {
             for c in cmds {
                 execute_command(file, c)?;
@@ -1656,6 +1816,7 @@ mod tests {
             seed: None,
             firmware: None,
             nc: Vec::new(),
+            breadboard: None,
             schematic: Some(ComponentSchematic {
                 id: None,
                 label: None,
@@ -1949,5 +2110,137 @@ mod tests {
         assert_eq!(reparsed.symbols.len(), 1);
         assert_eq!(reparsed.symbols[0].reference(), "PWR1");
         assert_eq!(reparsed.symbols[0].net.as_deref(), Some("vdd"));
+    }
+
+    #[test]
+    fn breadboard_place_move_unplace_and_undo_round_trip() {
+        let mut doc = CircuitDocument::new_empty();
+        doc.apply(EditCommand::PlaceComponent {
+            entry: Box::new(sample_resistor("R1", [40.0, 40.0])),
+        })
+        .unwrap();
+
+        doc.apply(EditCommand::PlaceOnBreadboard {
+            refdes: "R1".into(),
+            hole: "E12".into(),
+            rot: 0,
+            pin_holes: BTreeMap::new(),
+        })
+        .unwrap();
+        assert_eq!(
+            doc.file.components[0]
+                .breadboard
+                .as_ref()
+                .map(|b| b.hole.get_ref().as_str()),
+            Some("E12")
+        );
+
+        // Coalesced drag move across two holes collapses to a single undo step.
+        let mk = MergeKey::MoveBreadboard(7);
+        doc.apply_coalesced(
+            EditCommand::PlaceOnBreadboard {
+                refdes: "R1".into(),
+                hole: "E14".into(),
+                rot: 0,
+                pin_holes: BTreeMap::new(),
+            },
+            Some(mk.clone()),
+        )
+        .unwrap();
+        doc.apply_coalesced(
+            EditCommand::PlaceOnBreadboard {
+                refdes: "R1".into(),
+                hole: "E16".into(),
+                rot: 90,
+                pin_holes: BTreeMap::new(),
+            },
+            Some(mk),
+        )
+        .unwrap();
+        assert_eq!(
+            doc.file.components[0]
+                .breadboard
+                .as_ref()
+                .map(|b| (b.hole.get_ref().as_str(), b.rot)),
+            Some(("E16", 90))
+        );
+
+        assert!(doc.undo());
+        assert_eq!(
+            doc.file.components[0]
+                .breadboard
+                .as_ref()
+                .map(|b| (b.hole.get_ref().as_str(), b.rot)),
+            Some(("E12", 0))
+        );
+        assert!(doc.redo());
+        assert_eq!(
+            doc.file.components[0]
+                .breadboard
+                .as_ref()
+                .map(|b| (b.hole.get_ref().as_str(), b.rot)),
+            Some(("E16", 90))
+        );
+
+        // Unplace keeps component in schematic but clears breadboard placement.
+        doc.apply(EditCommand::UnplaceFromBreadboard { refdes: "R1".into() })
+            .unwrap();
+        assert!(doc.file.components[0].breadboard.is_none());
+        assert_eq!(doc.file.components.len(), 1);
+        assert!(doc.undo());
+        assert!(doc.file.components[0].breadboard.is_some());
+    }
+
+    #[test]
+    fn breadboard_jumpers_board_kind_and_canonical_save() {
+        let mut doc = CircuitDocument::new_empty();
+        doc.apply(EditCommand::SetBreadboardKind {
+            kind: BreadboardKind::Board400,
+        })
+        .unwrap();
+        assert_eq!(
+            doc.file.breadboard.as_ref().map(|b| b.board),
+            Some(BreadboardKind::Board400)
+        );
+
+        // Hole A60 is invalid on a 400-point board (30 columns max).
+        let err = doc.apply(EditCommand::AddBreadboardJumper {
+            from: "A1".into(),
+            to: "A60".into(),
+            color: Some("orange".into()),
+            net: None,
+            note: None,
+        });
+        assert!(err.is_err());
+
+        // Same hole for from and to is rejected.
+        let same_err = doc.apply(EditCommand::AddBreadboardJumper {
+            from: "E5".into(),
+            to: "e5".into(),
+            color: None,
+            net: None,
+            note: None,
+        });
+        assert!(same_err.is_err());
+
+        doc.apply(EditCommand::AddBreadboardJumper {
+            from: "E5".into(),
+            to: "T+3".into(),
+            color: Some("red".into()),
+            net: Some("vcc".into()),
+            note: None,
+        })
+        .unwrap();
+        assert_eq!(doc.file.breadboard.as_ref().unwrap().jumpers.len(), 1);
+
+        let saved = doc.save_canonical();
+        let reparsed = parse(&saved).expect("breadboard circuit must round-trip cleanly");
+        assert_eq!(reparsed.breadboard.as_ref().unwrap().board, BreadboardKind::Board400);
+        assert_eq!(reparsed.breadboard.as_ref().unwrap().jumpers.len(), 1);
+
+        doc.apply(EditCommand::RemoveBreadboardJumper { index: 0 }).unwrap();
+        assert!(doc.file.breadboard.as_ref().unwrap().jumpers.is_empty());
+        assert!(doc.undo());
+        assert_eq!(doc.file.breadboard.as_ref().unwrap().jumpers.len(), 1);
     }
 }

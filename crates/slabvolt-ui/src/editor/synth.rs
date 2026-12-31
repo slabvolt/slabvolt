@@ -135,6 +135,7 @@ pub fn build_component_entry(
         nc: Vec::new(),
         params: entry.default_params.clone(),
         schematic: Some(schematic),
+        breadboard: None,
     }
 }
 
