@@ -1,0 +1,23 @@
+# Slabvolt. Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "slabvolt"
+name = "Slabvolt"
+base = "dark"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+grid = { colour = "#3c3c3c" }
+
+[net]
+signal_live = "#63dec7"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#a3adba"
+led_on = "#ff5d61"
+
+[text]
+label = "#dcdcdc"
+muted = "#a3adba"

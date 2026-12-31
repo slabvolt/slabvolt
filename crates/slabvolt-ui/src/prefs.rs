@@ -47,6 +47,10 @@ pub struct AppPrefs {
     /// platform exposes one. See [`resolve_reduce_motion`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reduce_motion: Option<bool>,
+    /// When `true`, the skippable first-run prompt (#226) has been finished or
+    /// skipped, so it does not show again.
+    #[serde(default)]
+    pub first_run_completed: bool,
 }
 
 /// The most recent circuit files kept.
@@ -160,6 +164,20 @@ pub struct AppearancePrefs {
     pub theme: String,
     /// `classic` or `dashboard`.
     pub layout: String,
+    /// Schematic theme id (#144): `slabvolt` (today's look) or a built-in theme.
+    #[serde(default = "default_schematic_theme")]
+    pub schematic_theme: String,
+    /// Symbol style (#144): `ansi` (ANSI/IEEE 315, today's zigzag) or `iec` (IEC 60617).
+    #[serde(default = "default_symbol_style")]
+    pub symbol_style: String,
+}
+
+fn default_schematic_theme() -> String {
+    "slabvolt".to_owned()
+}
+
+fn default_symbol_style() -> String {
+    "ansi".to_owned()
 }
 
 impl Default for AppearancePrefs {
@@ -174,6 +192,8 @@ impl AppearancePrefs {
         Self {
             theme: theme.name().to_owned(),
             layout: layout.name().to_owned(),
+            schematic_theme: default_schematic_theme(),
+            symbol_style: default_symbol_style(),
         }
     }
 
@@ -283,6 +303,7 @@ impl Default for AppPrefs {
             open: OpenPrefs::default(),
             onboarding_dismissed: false,
             reduce_motion: None,
+            first_run_completed: false,
         }
     }
 }
@@ -470,6 +491,21 @@ mod tests {
         let text = toml::to_string(&modified).expect("serialize");
         let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
         assert!(back.onboarding_dismissed);
+    }
+    #[test]
+    fn first_run_completed_defaults_false_and_roundtrips() {
+        let def = AppPrefs::default();
+        assert!(!def.first_run_completed, "a fresh install shows the first-run prompt");
+        let parsed: AppPrefs = toml::from_str("onboarding_dismissed = true").expect("older prefs");
+        assert!(
+            !parsed.first_run_completed,
+            "prefs saved before #226 still show it once"
+        );
+        let mut modified = def;
+        modified.first_run_completed = true;
+        let text = toml::to_string(&modified).expect("serialize");
+        let back: AppPrefs = toml::from_str(&text).expect("roundtrip");
+        assert!(back.first_run_completed);
     }
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};

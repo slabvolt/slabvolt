@@ -45,6 +45,8 @@ pub mod loads;
 pub mod pack;
 #[cfg(feature = "engine")]
 pub mod resistance;
+/// Schematic themes (#144): TOML theme files, the built-in themes and the contrast validator.
+pub mod schematic_theme;
 #[cfg(feature = "engine")]
 pub mod stress;
 

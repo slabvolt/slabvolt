@@ -1,0 +1,24 @@
+# Wasteland Terminal (amber). Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "wasteland-amber"
+name = "Wasteland Terminal (amber)"
+base = "dark"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#0f0b05"
+grid = { colour = "#2e2210" }
+
+[net]
+signal_live = "#ffc15a"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#c98a2a"
+led_on = "#ffd58a"
+
+[text]
+label = "#ffd58a"
+muted = "#e0a84a"

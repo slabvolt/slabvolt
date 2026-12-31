@@ -130,6 +130,15 @@ pub struct SlabvoltDemo {
     theme: ThemeKind,
     layout: Layout,
     applied_theme: Option<ThemeKind>,
+    /// Schematic theme id and symbol style (#144; saved), and the pair last
+    /// applied to the egui context.
+    schematic_theme: String,
+    symbol_style: crate::canvas_theme::SymbolStyle,
+    applied_canvas: Option<(String, crate::canvas_theme::SymbolStyle)>,
+    /// Dashboard nav rail: the entry selected last (#144).
+    nav_selected: usize,
+    /// Dashboard nav rail: scroll the centre column back to the top once.
+    nav_scroll_top: bool,
     /// Dashboard: the BOM of the current demo and the parts library.
     bom: Option<BomView>,
     parts: Option<PartsLibrary>,
@@ -181,6 +190,8 @@ pub struct SlabvoltDemo {
     pending_dc_op: bool,
     /// First-launch welcome & quick-start onboarding state (Editor E7, #170).
     onboarding: crate::editor::OnboardingState,
+    /// Skippable three-step first-run prompt, shown once (#226).
+    first_run: crate::first_run::FirstRun,
     /// Unified Ctrl+K / Cmd+K command and part search palette (#207).
     command_palette: crate::command_palette::PaletteState,
     /// Keys the palette consumed this frame.
@@ -282,6 +293,11 @@ impl SlabvoltDemo {
             theme: appearance.theme(),
             layout: appearance.layout(),
             applied_theme: None,
+            schematic_theme: appearance.schematic_theme.clone(),
+            symbol_style: crate::canvas_theme::SymbolStyle::from_name(&appearance.symbol_style).unwrap_or_default(),
+            applied_canvas: None,
+            nav_selected: 1,
+            nav_scroll_top: false,
             bom: None,
             parts: None,
             dash_rects: None,
@@ -318,6 +334,8 @@ impl SlabvoltDemo {
             } else {
                 prefs.onboarding_dismissed
             }),
+            // Tests start with the prompt closed, like the editor welcome.
+            first_run: crate::first_run::FirstRun::from_pref(cfg!(test) || prefs.first_run_completed),
             command_palette: crate::command_palette::PaletteState::default(),
             palette_keys: crate::command_palette::PaletteKeys::default(),
             palette_scroll: None,
@@ -911,6 +929,37 @@ impl SlabvoltDemo {
             format!("Opened example: {} (edit to fork an unsaved copy)", ex.title),
             None,
         );
+    }
+
+    /// Show the skippable first-run prompt (#226) and apply its outcome.
+    fn show_first_run_window(&mut self, ctx: &egui::Context) {
+        use crate::first_run::{FirstRunOutcome, Starter};
+        match crate::first_run::show(ctx, &mut self.first_run) {
+            FirstRunOutcome::None => return,
+            FirstRunOutcome::Skipped => {}
+            FirstRunOutcome::Start(starter) => {
+                let kind = match starter {
+                    Starter::Blink => DemoKind::Blink,
+                    Starter::Ne555Astable => DemoKind::Ne555Astable,
+                    Starter::Ne555Monostable => DemoKind::Ne555Monostable,
+                };
+                self.select(kind);
+                // Starter circuits start running; resume one the user paused.
+                if !self.session.snapshot().playing {
+                    self.session.send(Command::SetPlaying(true));
+                }
+            }
+            FirstRunOutcome::OpenFile => self.request_open(ctx),
+        }
+        let completed = self.first_run.completed;
+        // The first-run prompt replaces the editor welcome on a fresh install,
+        // so the welcome does not pop up on the next start. The Examples menu
+        // still reopens it.
+        self.onboarding.dismiss(true);
+        self.save_prefs(|p| {
+            p.first_run_completed = completed;
+            p.onboarding_dismissed = true;
+        });
     }
 
     /// Show the first-launch welcome / quick-start onboarding window and handle its action.
@@ -1564,6 +1613,11 @@ impl SlabvoltDemo {
             crate::theme::apply(ui.ctx(), self.theme);
             self.applied_theme = Some(self.theme);
         }
+        let canvas = (self.schematic_theme.clone(), self.symbol_style);
+        if self.applied_canvas.as_ref() != Some(&canvas) {
+            crate::canvas_theme::apply(ui.ctx(), &canvas.0, canvas.1);
+            self.applied_canvas = Some(canvas);
+        }
         match self.layout {
             Layout::Classic => self.classic_page(ui, &snap, view_snap, view_band),
             Layout::Dashboard => self.dashboard(ui, &snap, view_snap, view_band),
@@ -1626,7 +1680,13 @@ impl SlabvoltDemo {
         }
 
         self.sync_live_editor(&ctx, &snap);
-        self.show_onboarding_window(&ctx);
+        // The editor welcome waits until the first-run prompt is done, so a
+        // fresh install never stacks two welcome windows.
+        if self.first_run.open {
+            self.show_first_run_window(&ctx);
+        } else {
+            self.show_onboarding_window(&ctx);
+        }
         self.show_command_palette(&ctx);
 
         if snap.playing || snap.booting {
@@ -1987,6 +2047,26 @@ impl SlabvoltDemo {
                 bottom: 0,
             })
         };
+        // Left nav rail (#144): jumps the centre column to a panel.
+        egui::Panel::left(("dash-nav", 0))
+            .resizable(false)
+            .exact_size(crate::kit::NAV_RAIL_W)
+            .frame(side(true))
+            .show(ui, |ui| {
+                if let Some(i) = crate::kit::nav_rail(ui, &NAV_ENTRIES, self.nav_selected) {
+                    self.nav_selected = i;
+                    self.palette_scroll = match i {
+                        2 => Some(crate::command_palette::Instrument::Scope),
+                        3 => Some(crate::command_palette::Instrument::Meters),
+                        4 => Some(crate::command_palette::Instrument::SerialConsole),
+                        // Parts and Schematic need no instrument scroll.
+                        _ => None,
+                    };
+                    if i == 1 {
+                        self.nav_scroll_top = true;
+                    }
+                }
+            });
         let left = egui::Panel::left(("dash-parts", 0))
             .resizable(false)
             .exact_size(DASH_LEFT_W)
@@ -2056,6 +2136,7 @@ impl SlabvoltDemo {
                         } else {
                             ui.visuals().weak_text_color()
                         };
+                        self.palette_scroll_here(ui, crate::command_palette::Instrument::Scope);
                         crate::kit::Panel::new("Waveform viewer").dot(live).show(ui, |ui| {
                             let prev = (self.time_div, self.scope_hold);
                             // While pinned, don't feed or update the live Hold
@@ -2077,6 +2158,14 @@ impl SlabvoltDemo {
                                 DASH_SCOPE_H,
                             );
                             self.log_scope_changes(prev, snap);
+                            // Sparkline (#144): the whole recorded trace at a glance.
+                            if !view_snap.led_trace.is_empty() {
+                                let values: Vec<f64> = view_snap.led_trace.iter().map(|&(_, v)| v).collect();
+                                let colour =
+                                    crate::canvas_theme::channel(ui.ctx(), 0, crate::theme::current(ui.ctx()).data);
+                                crate::kit::sparkline(ui, &values, colour, egui::vec2(ui.available_width(), 28.0))
+                                    .on_hover_text("The whole recorded trace");
+                            }
                         });
                     });
             })
@@ -2088,65 +2177,67 @@ impl SlabvoltDemo {
                 ..Margin::ZERO
             }))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt(("dash-centre", self.kind.label()))
-                    .show(ui, |ui| {
-                        ui.weak(self.kind.hint());
-                        ui.add_space(8.0);
-                        self.transport(ui, snap, view_snap);
-                        self.pot_control(ui, snap, view_snap);
-                        self.bounce_controls(ui, snap, view_snap);
-                        ui.add_space(8.0);
-                        self.profile_bar(ui, Some(snap.time));
-                        self.palette_scroll_here(ui, crate::command_palette::Instrument::Meters);
-                        self.meter_bar(ui, view_snap, Some(snap.time));
-                        ui.add_space(8.0);
-                        readouts(ui, view_snap);
-                        ui.add_space(10.0);
-                        if view_snap.booting {
-                            ui.label("Booting the ESP32-C3 from the fetched ROM and bootloader…");
-                        }
-                        let current = shown_ma(view_snap);
-                        let pos = self.kind.has_pot().then_some(view_snap.pot);
-                        let hit = {
-                            let wires = self.wire_overlay(view_snap);
-                            let dc = self.dc_overlay(view_snap);
-                            let view = MeterView {
-                                arm: self.arm,
-                                pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
-                                meters: &self.meters,
-                                readings: &view_snap.meter_readings,
-                                bench: self.bench,
-                                wires: wires.as_ref(),
-                                dc: dc.as_ref(),
-                            };
-                            if self.is_editor_active() {
-                                crate::editor::ui::show_editor_canvas(
-                                    ui,
-                                    &mut self.doc,
-                                    &mut self.editor,
-                                    view_snap.supply_status,
-                                    &self.erc_cache.3,
-                                    wires.as_ref(),
-                                    dc.as_ref(),
-                                    &mut self.editor_error,
-                                );
-                                SchematicHit {
-                                    button: view_snap.button,
-                                    probe: None,
-                                }
-                            } else {
-                                schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
-                            }
+                let mut centre = egui::ScrollArea::vertical().id_salt(("dash-centre", self.kind.label()));
+                if std::mem::take(&mut self.nav_scroll_top) {
+                    centre = centre.vertical_scroll_offset(0.0);
+                }
+                centre.show(ui, |ui| {
+                    ui.weak(self.kind.hint());
+                    ui.add_space(8.0);
+                    self.transport(ui, snap, view_snap);
+                    self.pot_control(ui, snap, view_snap);
+                    self.bounce_controls(ui, snap, view_snap);
+                    ui.add_space(8.0);
+                    self.profile_bar(ui, Some(snap.time));
+                    self.palette_scroll_here(ui, crate::command_palette::Instrument::Meters);
+                    self.meter_bar(ui, view_snap, Some(snap.time));
+                    ui.add_space(8.0);
+                    readouts(ui, view_snap);
+                    ui.add_space(10.0);
+                    if view_snap.booting {
+                        ui.label("Booting the ESP32-C3 from the fetched ROM and bootloader…");
+                    }
+                    let current = shown_ma(view_snap);
+                    let pos = self.kind.has_pot().then_some(view_snap.pot);
+                    let hit = {
+                        let wires = self.wire_overlay(view_snap);
+                        let dc = self.dc_overlay(view_snap);
+                        let view = MeterView {
+                            arm: self.arm,
+                            pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
+                            meters: &self.meters,
+                            readings: &view_snap.meter_readings,
+                            bench: self.bench,
+                            wires: wires.as_ref(),
+                            dc: dc.as_ref(),
                         };
-                        if !self.is_editor_active() {
-                            crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
+                        if self.is_editor_active() {
+                            crate::editor::ui::show_editor_canvas(
+                                ui,
+                                &mut self.doc,
+                                &mut self.editor,
+                                view_snap.supply_status,
+                                &self.erc_cache.3,
+                                wires.as_ref(),
+                                dc.as_ref(),
+                                &mut self.editor_error,
+                            );
+                            SchematicHit {
+                                button: view_snap.button,
+                                probe: None,
+                            }
+                        } else {
+                            schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
                         }
-                        self.update_inspect(ui, view_snap, &hit);
-                        self.apply_hit(hit, snap, view_snap);
-                        ui.add_space(12.0);
-                        self.serial_and_logic(ui, snap, view_snap);
-                    });
+                    };
+                    if !self.is_editor_active() {
+                        crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
+                    }
+                    self.update_inspect(ui, view_snap, &hit);
+                    self.apply_hit(hit, snap, view_snap);
+                    ui.add_space(12.0);
+                    self.serial_and_logic(ui, snap, view_snap);
+                });
             })
             .response
             .rect;
@@ -2499,16 +2590,28 @@ impl SlabvoltDemo {
                         ThemeKind::Classic => ThemeKind::CyberBrutalist,
                         ThemeKind::CyberBrutalist => ThemeKind::Classic,
                     };
-                    let appearance = crate::prefs::AppearancePrefs::new(self.theme, self.layout);
-                    self.save_prefs(|p| p.appearance = appearance);
+                    let (theme, layout) = (self.theme, self.layout);
+                    let (schematic_theme, symbol_style) = (self.schematic_theme.clone(), self.symbol_style);
+                    self.save_prefs(|p| {
+                        p.appearance.theme = theme.name().to_owned();
+                        p.appearance.layout = layout.name().to_owned();
+                        p.appearance.schematic_theme = schematic_theme;
+                        p.appearance.symbol_style = symbol_style.name().to_owned();
+                    });
                 }
                 AppCommand::ToggleLayout => {
                     self.layout = match self.layout {
                         Layout::Classic => Layout::Dashboard,
                         Layout::Dashboard => Layout::Classic,
                     };
-                    let appearance = crate::prefs::AppearancePrefs::new(self.theme, self.layout);
-                    self.save_prefs(|p| p.appearance = appearance);
+                    let (theme, layout) = (self.theme, self.layout);
+                    let (schematic_theme, symbol_style) = (self.schematic_theme.clone(), self.symbol_style);
+                    self.save_prefs(|p| {
+                        p.appearance.theme = theme.name().to_owned();
+                        p.appearance.layout = layout.name().to_owned();
+                        p.appearance.schematic_theme = schematic_theme;
+                        p.appearance.symbol_style = symbol_style.name().to_owned();
+                    });
                 }
                 AppCommand::LogConsole => self.console.open(),
                 AppCommand::OperatingEnvelope => self.envelope.open = !self.envelope.open,
@@ -2977,6 +3080,47 @@ impl SlabvoltDemo {
                     ui.selectable_value(&mut layout, l, l.label());
                 }
             });
+        // Schematic theme and symbol style (#144): separate from the chrome theme.
+        let themes = slabvolt_circuit::schematic_theme::built_ins();
+        let mut schematic_theme = self.schematic_theme.clone();
+        let current_name = themes
+            .iter()
+            .find(|t| t.id == schematic_theme)
+            .map_or("Slabvolt", |t| t.name.as_str());
+        let mut symbol_style = self.symbol_style;
+        ui.menu_button("Canvas", |ui| {
+            ui.label(RichText::new("Schematic theme").weak());
+            for t in &themes {
+                let findings = slabvolt_circuit::schematic_theme::check(t);
+                let text = if findings.is_empty() {
+                    t.name.clone()
+                } else {
+                    format!("{} (low contrast)", t.name)
+                };
+                ui.selectable_value(&mut schematic_theme, t.id.clone(), text);
+            }
+            ui.separator();
+            ui.label(RichText::new("Symbol style").weak());
+            for s in crate::canvas_theme::SymbolStyle::ALL {
+                ui.selectable_value(&mut symbol_style, s, s.label());
+            }
+        })
+        .response
+        .on_hover_text(format!(
+            "Schematic theme: {current_name}. Symbols: {}",
+            symbol_style.label()
+        ));
+        if (schematic_theme.as_str(), symbol_style) != (self.schematic_theme.as_str(), self.symbol_style) {
+            self.schematic_theme = schematic_theme;
+            self.symbol_style = symbol_style;
+            let (schematic_theme, symbol_style) = (self.schematic_theme.clone(), self.symbol_style);
+            self.save_prefs(|p| {
+                p.appearance.schematic_theme = schematic_theme;
+                p.appearance.symbol_style = symbol_style.name().to_owned();
+            });
+            crate::schematic::reset_fits(ui.ctx());
+            ui.ctx().request_repaint();
+        }
         if (theme, layout) != (self.theme, self.layout) {
             if theme != self.theme {
                 self.log(Level::Info, Source::Ui, format!("Theme set to {}", theme.label()), None);
@@ -2991,7 +3135,13 @@ impl SlabvoltDemo {
             }
             self.theme = theme;
             self.layout = layout;
-            self.save_prefs(|p| p.appearance = crate::prefs::AppearancePrefs::new(theme, layout));
+            let (schematic_theme, symbol_style) = (self.schematic_theme.clone(), self.symbol_style);
+            self.save_prefs(|p| {
+                p.appearance.theme = theme.name().to_owned();
+                p.appearance.layout = layout.name().to_owned();
+                p.appearance.schematic_theme = schematic_theme;
+                p.appearance.symbol_style = symbol_style.name().to_owned();
+            });
             ui.ctx().request_repaint();
         }
     }
@@ -3604,6 +3754,8 @@ fn psu_readout(ui: &mut Ui, view_snap: &Snapshot, view_band: Option<profile::Rea
 }
 
 /// Dashboard sizes (points).
+/// Dashboard left nav rail entries (#144).
+const NAV_ENTRIES: [&str; 5] = ["Parts", "Schematic", "Scope", "Meters", "Serial"];
 const DASH_TOP_H: f32 = 36.0;
 const DASH_LEFT_W: f32 = 230.0;
 const DASH_RIGHT_MIN: f32 = 360.0;
@@ -4223,6 +4375,10 @@ fn scope_contents(
         file_instruments(ui, snap, time_div, session, plot_h);
         return;
     }
+    if kind.file_bench() {
+        file_instruments(ui, snap, time_div, session, plot_h);
+        return;
+    }
     {
         let title = if matches!(kind, DemoKind::Dimmer | DemoKind::Fade) {
             "LED current (averaged)"
@@ -4266,6 +4422,7 @@ fn scope_contents(
                 height: plot_h,
             },
             trace_src.iter().copied(),
+            0,
         );
         if zoom != 0 {
             apply_time_div(session, time_div, trace::step_time_div(*time_div, zoom));
@@ -4286,9 +4443,17 @@ fn scope_contents(
 fn file_instruments(ui: &mut Ui, snap: &Snapshot, time_div: &mut f64, session: &LiveSession, plot_h: f32) {
     {
         let (start, end) = scope_window(snap.time, *time_div);
+        let mut channel = 0;
         for (reference, chans) in &snap.file_scopes {
             for (name, pts) in chans {
-                ui.label(RichText::new(format!("{reference} \u{00b7} {name}")).strong());
+                let channel_colour =
+                    crate::canvas_theme::channel_override(ui.ctx(), channel, crate::theme::current(ui.ctx()).data);
+                channel += 1;
+                ui.label(
+                    RichText::new(format!("{reference} \u{00b7} {name}"))
+                        .strong()
+                        .color(channel_colour.unwrap_or(ui.visuals().text_color())),
+                );
                 let (lo, hi) = pts
                     .iter()
                     .filter(|(t, _)| *t >= start)
@@ -4308,6 +4473,7 @@ fn file_instruments(ui: &mut Ui, snap: &Snapshot, time_div: &mut f64, session: &
                         height: plot_h,
                     },
                     pts.iter().copied(),
+                    channel - 1,
                 );
                 if zoom != 0 {
                     apply_time_div(session, time_div, trace::step_time_div(*time_div, zoom));
@@ -4353,7 +4519,7 @@ struct ScopePlot {
     height: f32,
 }
 
-fn scope(ui: &mut Ui, cfg: ScopePlot, trace: impl Iterator<Item = (f64, f64)>) -> i32 {
+fn scope(ui: &mut Ui, cfg: ScopePlot, trace: impl Iterator<Item = (f64, f64)>, channel: usize) -> i32 {
     let ScopePlot {
         time,
         start,
@@ -4376,9 +4542,14 @@ fn scope(ui: &mut Ui, cfg: ScopePlot, trace: impl Iterator<Item = (f64, f64)>) -
     let pal = crate::theme::current(ui.ctx());
     let grid = Stroke::new(
         1.0,
-        pal.grid.unwrap_or(ui.visuals().widgets.noninteractive.bg_stroke.color),
+        crate::canvas_theme::grid(
+            ui.ctx(),
+            pal.grid.unwrap_or(ui.visuals().widgets.noninteractive.bg_stroke.color),
+        ),
     );
-    let muted = ui.visuals().weak_text_color();
+    let muted = crate::canvas_theme::muted(ui.ctx(), ui.visuals().weak_text_color());
+    crate::canvas_theme::paint_background(&painter, response.rect);
+    let trace_colour = crate::canvas_theme::channel(ui.ctx(), channel, pal.data);
     let font = FontId::monospace(12.0);
 
     let mut tick = min_y;
@@ -4434,9 +4605,9 @@ fn scope(ui: &mut Ui, cfg: ScopePlot, trace: impl Iterator<Item = (f64, f64)>) -
             scope.vline(x(time), plot.y_range(), Stroke::new(1.0, sweep));
         }
         if points.len() > 1 {
-            scope.add(Shape::line(points, Stroke::new(2.0, pal.data)));
+            scope.add(Shape::line(points, Stroke::new(2.0, trace_colour)));
         }
-        scope.circle_filled(last, 3.0, pal.data);
+        scope.circle_filled(last, 3.0, trace_colour);
     }
     // Static CRT hint (Cyber-brutalist only; never animated).
     crate::kit::scanlines(&painter, plot, &pal);

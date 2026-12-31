@@ -1,0 +1,24 @@
+# Colour-blind-safe (light). Schematic theme (#144): canvas and instruments only.
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[theme]
+id = "colour-blind-light"
+name = "Colour-blind-safe (light)"
+base = "light"
+license = "CC-BY-SA-4.0"
+
+[canvas]
+background = "#ffffff"
+grid = { colour = "#e0e0e0" }
+
+[net]
+signal_live = "#0072b2"
+width = { wire = 1.7, live = 2.0 }
+
+[component]
+stroke = "#444444"
+led_on = "#d55e00"
+
+[text]
+label = "#000000"
+muted = "#444444"
