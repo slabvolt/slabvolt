@@ -322,7 +322,7 @@ impl Kernel {
                 if cx.stop {
                     stop.get_or_insert(EngineId(i as u32));
                 }
-                if reached <= start {
+                if reached < start || (reached == start && !cx.stop) {
                     return Err(EngineError {
                         engine: e.name().to_owned(),
                         at: start,
@@ -495,5 +495,29 @@ mod tests {
         k.add_engine(Box::new(Stuck));
         let e = k.run_until(SimTime::from_us(1)).unwrap_err();
         assert_eq!(e.engine, "stuck");
+    }
+
+    #[test]
+    fn engine_request_stop_at_slice_start_freezes_time_and_peers() {
+        struct ImmediateStop;
+        impl Engine for ImmediateStop {
+            fn name(&self) -> &str {
+                "dbg"
+            }
+            fn local_time(&self) -> SimTime {
+                SimTime::ZERO
+            }
+            fn advance_to(&mut self, _limit: SimTime, cx: &mut SyncCtx<'_>) -> Result<SimTime, EngineError> {
+                cx.request_stop();
+                Ok(cx.now())
+            }
+        }
+        let mut k = Kernel::new(SimTime::from_us(10));
+        let dbg = k.add_engine(Box::new(ImmediateStop));
+        let peer = k.add_engine(Box::new(Ticker::new(1_000_000)));
+        assert_eq!(k.run_until(SimTime::from_us(10)).unwrap(), Stop::Requested(dbg));
+        assert_eq!(k.now(), SimTime::ZERO);
+        assert_eq!(k.engine_ref::<Ticker>(peer).unwrap().t, SimTime::ZERO);
+        assert_eq!(k.engine_ref::<Ticker>(peer).unwrap().ticks, 0);
     }
 }

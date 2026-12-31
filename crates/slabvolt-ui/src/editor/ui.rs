@@ -133,6 +133,7 @@ pub(crate) fn show_editor_canvas(
     supply: SupplyStatus,
     findings: &[CheckFinding],
     wire_overlay: Option<&crate::wire_flow::Overlay>,
+    dc_overlay: Option<&crate::dc_values::DcOverlay>,
     last_error: &mut Option<String>,
 ) {
     let cat = catalog();
@@ -910,6 +911,8 @@ pub(crate) fn show_editor_canvas(
             }
         }
 
+        crate::dc_values::paint(&painter, &board, dc_overlay, |p| to_screen(p.x, p.y));
+
         // Non-blocking editor footer strip
         ui.horizontal(|ui| {
             let tool_text = match &editor.tool {
@@ -1365,6 +1368,9 @@ fn show_component_inspector(
             }
         }
     }
+
+    // Firmware file (#171)
+    crate::firmware_picker::show_firmware_picker(ui, doc, comp.reference());
 
     // Rotation
     ui.separator();
@@ -2080,7 +2086,16 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_palette(ui, &mut editor);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected empty canvas error: {err:?}");
@@ -2098,7 +2113,16 @@ mod tests {
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_palette(ui, &mut editor);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected editor canvas error: {err:?}");
@@ -2107,7 +2131,7 @@ mod tests {
         let p1 =
             crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("R1", "2")).unwrap();
         let p2 =
-            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1")).unwrap();
+            crate::editor::wire::pin_world_pos(&doc.file, cat, &crate::editor::doc::PinRef::new("U1", "1A")).unwrap();
         let board = route_document(&doc.file).unwrap().schematic;
         editor.arm_wire();
         editor.click_wire(&mut doc, &board, cat, p1).unwrap();
@@ -2126,7 +2150,16 @@ mod tests {
         };
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected wire preview canvas error: {err:?}");
@@ -2135,7 +2168,16 @@ mod tests {
         editor.arm_label("SIG_1");
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         assert!(err.is_none(), "unexpected label canvas error: {err:?}");
@@ -2161,7 +2203,16 @@ mod tests {
         doc.selection.clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             show_inspector(ui, &mut doc, &mut editor, &mut err);
-            show_editor_canvas(ui, &mut doc, &mut editor, SupplyStatus::default(), &[], None, &mut err);
+            show_editor_canvas(
+                ui,
+                &mut doc,
+                &mut editor,
+                SupplyStatus::default(),
+                &[],
+                None,
+                None,
+                &mut err,
+            );
         });
         out.textures_delta.clear();
         // Component selection
@@ -2214,6 +2265,7 @@ mod tests {
                     &mut editor,
                     SupplyStatus::default(),
                     &findings,
+                    None,
                     None,
                     &mut err,
                 );

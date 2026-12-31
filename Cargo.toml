@@ -35,6 +35,7 @@ slabvolt-cpu-riscv = { path = "crates/slabvolt-cpu-riscv" }
 slabvolt-cpu-qemu-ipc = { path = "crates/slabvolt-cpu-qemu-ipc" }
 slabvolt-soc-esp32c3 = { path = "crates/slabvolt-soc-esp32c3" }
 slabvolt-firmware = { path = "crates/slabvolt-firmware" }
+slabvolt-gdb = { path = "crates/slabvolt-gdb" }
 slabvolt-instruments = { path = "crates/slabvolt-instruments" }
 slabvolt-ui = { path = "crates/slabvolt-ui" }
 slabvolt-sweep = { path = "crates/slabvolt-sweep" }
@@ -43,6 +44,9 @@ slabvolt-sweep = { path = "crates/slabvolt-sweep" }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 thiserror = "2"
+# GDB Remote Serial Protocol stub and RISC-V arch definitions (MIT).
+gdbstub = "0.7"
+gdbstub_arch = "0.3"
 # Edge-stepped Z80 CPU core (MIT OR Apache-2.0, zero dependencies).
 hg80 = "1.3"
 # Pure-Rust raw deflate for project pack ZIP archives (MIT OR Apache-2.0; already in Cargo.lock).
