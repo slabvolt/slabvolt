@@ -15,12 +15,13 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates currently depended on by another crate via `x.workspace = true`.
-# Stub crates (slabvolt-digital, slabvolt-cpu-xtensa, slabvolt-cpu-qemu-ipc, slabvolt-soc-esp32, slabvolt-plugin-wasm,
+# Stub crates (slabvolt-digital, slabvolt-cpu-xtensa, slabvolt-plugin-wasm,
 # slabvolt-gdb) stay workspace members; re-add them here when a consumer lands.
 # Planned dependency direction: see AGENTS.md crate map.
 slabvolt-core = { path = "crates/slabvolt-core" }
 slabvolt-netlist = { path = "crates/slabvolt-netlist" }
 slabvolt-analog = { path = "crates/slabvolt-analog" }
+slabvolt-digital = { path = "crates/slabvolt-digital" }
 slabvolt-component-api = { path = "crates/slabvolt-component-api" }
 slabvolt-components = { path = "crates/slabvolt-components" }
 slabvolt-engine = { path = "crates/slabvolt-engine" }
@@ -28,14 +29,17 @@ slabvolt-parts = { path = "crates/slabvolt-parts" }
 slabvolt-circuit-format = { path = "crates/slabvolt-circuit-format" }
 slabvolt-circuit = { path = "crates/slabvolt-circuit" }
 slabvolt-bom = { path = "crates/slabvolt-bom" }
+slabvolt-suppliers = { path = "crates/slabvolt-suppliers" }
 slabvolt-kicad = { path = "crates/slabvolt-kicad" }
 slabvolt-cpu-riscv = { path = "crates/slabvolt-cpu-riscv" }
 slabvolt-cpu-qemu-ipc = { path = "crates/slabvolt-cpu-qemu-ipc" }
 slabvolt-soc-esp32c3 = { path = "crates/slabvolt-soc-esp32c3" }
 slabvolt-firmware = { path = "crates/slabvolt-firmware" }
+slabvolt-gdb = { path = "crates/slabvolt-gdb" }
 slabvolt-instruments = { path = "crates/slabvolt-instruments" }
 slabvolt-ui = { path = "crates/slabvolt-ui" }
 slabvolt-control = { path = "crates/slabvolt-control" }
+slabvolt-sweep = { path = "crates/slabvolt-sweep" }
 
 # Third-party (permissive licences, all AGPL-compatible; checked by deny.toml)
 serde = { version = "1", features = ["derive"] }
@@ -44,6 +48,11 @@ thiserror = "2"
 serde_json = "1"
 getrandom = "0.4"
 rustix = { version = "1.1", default-features = false, features = ["std", "alloc", "pty", "termios", "fs"] }
+# GDB Remote Serial Protocol stub and RISC-V arch definitions (MIT).
+gdbstub = "0.7"
+gdbstub_arch = "0.3"
+# Edge-stepped Z80 CPU core (MIT OR Apache-2.0, zero dependencies).
+hg80 = "1.3"
 # Pure-Rust raw deflate for project pack ZIP archives (MIT OR Apache-2.0; already in Cargo.lock).
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # Sparse LU with symbolic reuse for the MNA solver (MIT). Single-threaded build.

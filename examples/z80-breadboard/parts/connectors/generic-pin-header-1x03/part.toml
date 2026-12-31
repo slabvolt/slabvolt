@@ -1,0 +1,41 @@
+# 1x3 2.54 mm straight pin header (UART J1: GND, TXD, RXD).
+# External USB-TTL adapter (e.g. CH340/FT232) is separate bench equipment, not this header.
+format = 1
+
+[part]
+id = "generic.pin-header-1x03"
+name = "1x3 Pin Header (2.54 mm)"
+category = "connector/header"
+datasheet = "https://www.we-online.com/components/products/datasheet/61300311121.pdf"
+model = "rust:connector"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "2"
+name = "TXD"
+kind = "input"
+[[pin]]
+number = "3"
+name = "RXD"
+kind = "output"
+
+[[variant]]
+label = "1x3 2.54 mm straight pin header"
+mpn = "61300311121"
+manufacturer = "Wurth Elektronik"
+footprint = "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "UART J1"
+body = [0.0, 0.0, 72.0, 64.0]

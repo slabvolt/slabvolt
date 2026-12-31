@@ -170,6 +170,17 @@ pub fn initial_input_level(volts: f64, vdd: f64) -> bool {
     volts >= 0.5 * vdd
 }
 
+/// Reason [`Esp32c3Engine`] asked the kernel to stop for an attached debugger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DebugStop {
+    /// The hart stopped before executing a software breakpoint at `pc`.
+    Breakpoint(u32),
+    /// The hart executed `ebreak` at `pc`.
+    Ebreak(u32),
+    /// The hart was explicitly halted.
+    Halted,
+}
+
 /// The ESP32-C3 engine.
 #[derive(Debug)]
 pub struct Esp32c3Engine {
@@ -188,6 +199,8 @@ pub struct Esp32c3Engine {
     max_lead: Option<SimTime>,
     /// Forwarded pin edges kept for traces and parity tests (off by default).
     edge_log: Option<Vec<PinEdge>>,
+    /// Most recent debugger stop reason, consumed via [`Self::take_debug_stop`].
+    last_debug_stop: Option<DebugStop>,
 }
 
 impl Esp32c3Engine {
@@ -203,6 +216,7 @@ impl Esp32c3Engine {
             idle_claim: None,
             max_lead: None,
             edge_log: None,
+            last_debug_stop: None,
         }
     }
 
@@ -273,18 +287,34 @@ impl Esp32c3Engine {
         self.sent = 0;
     }
 
+    /// Take the most recent debugger stop reason recorded during `advance_to`.
+    pub fn take_debug_stop(&mut self) -> Option<DebugStop> {
+        self.last_debug_stop.take()
+    }
+
+    /// Collect any unsent pin-edge or ADC-request events produced outside
+    /// `advance_to` (for example after a debugger single-step).
+    pub fn take_unsent_events(&mut self) -> Vec<(SimTime, u32, u32)> {
+        let mut out = Vec::new();
+        let edges = &self.soc.pin_edges()[self.sent..];
+        self.sent = self.soc.pin_edges().len();
+        for e in edges {
+            for l in self.links.iter().filter(|l| l.pin == e.pin) {
+                out.push((e.at, l.target, pin_code(e.pin, e.out)));
+            }
+        }
+        for r in self.soc.bus.saradc.take_requests() {
+            for &(_, target) in self.adc_links.iter().filter(|&&(p, _)| p == r.pad) {
+                out.push((r.at, target, adc_request_code(r.pad)));
+            }
+        }
+        out
+    }
+
     /// Let a lazily sleeping hart idle up to `t` (at most its claim).
     fn idle_to(&mut self, t: SimTime) {
         if let Some(claim) = self.idle_claim.take() {
             self.soc.hart.idle_until(t.min(claim));
-        }
-    }
-
-    fn err(&self, message: String) -> EngineError {
-        EngineError {
-            engine: self.name.clone(),
-            at: self.soc.hart.local_time(),
-            message,
         }
     }
 }
@@ -369,10 +399,28 @@ impl Engine for Esp32c3Engine {
                     sent(cx, r.at, target, adc_request_code(r.pad));
                 }
             }
+            let t = self.soc.hart.local_time();
+            match exit {
+                RunExit::Breakpoint(pc) => {
+                    self.last_debug_stop = Some(DebugStop::Breakpoint(pc));
+                    cx.request_stop();
+                    return Ok(t.max(cx.now()));
+                }
+                RunExit::Halted(HaltReason::Ebreak { pc }) => {
+                    self.last_debug_stop = Some(DebugStop::Ebreak(pc));
+                    cx.request_stop();
+                    return Ok(t.max(cx.now()));
+                }
+                RunExit::Halted(HaltReason::Requested) => {
+                    self.last_debug_stop = Some(DebugStop::Halted);
+                    cx.request_stop();
+                    return Ok(t.max(cx.now()));
+                }
+                _ => {}
+            }
             if let Some(f) = first {
                 return Ok(f.max(SimTime(cx.now().0 + 1)));
             }
-            let t = self.soc.hart.local_time();
             match exit {
                 RunExit::SyncRequested(_) if t < limit => {}
                 RunExit::SyncRequested(_) | RunExit::BudgetExhausted => return Ok(t.max(limit)),
@@ -387,12 +435,7 @@ impl Engine for Esp32c3Engine {
                     self.soc.hart.idle_until(limit);
                     return Ok(limit);
                 }
-                RunExit::Halted(HaltReason::Requested) | RunExit::Breakpoint(_) => {
-                    return Err(self.err(format!("stopped for the debugger at {:#010x}", self.soc.hart.pc())));
-                }
-                RunExit::Halted(HaltReason::Ebreak { pc }) => {
-                    return Err(self.err(format!("ebreak at {pc:#010x}")));
-                }
+                RunExit::Halted(_) | RunExit::Breakpoint(_) => unreachable!("handled above"),
             }
         }
     }

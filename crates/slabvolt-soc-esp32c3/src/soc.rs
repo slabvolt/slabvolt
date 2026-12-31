@@ -1,7 +1,7 @@
 //! The ESP32-C3 as a whole: hart, bus and time-stamped outputs.
 
 use slabvolt_core::SimTime;
-use slabvolt_cpu_riscv::{BusError, Hart, HartConfig, HartState, RunExit};
+use slabvolt_cpu_riscv::{BusError, Hart, HartConfig, HartState, RunExit, StepOutcome};
 use slabvolt_firmware::{ElfImage, EspImage};
 use thiserror::Error;
 
@@ -294,7 +294,7 @@ impl Esp32c3 {
                         return exit;
                     }
                 }
-                RunExit::BudgetExhausted => {
+                RunExit::BudgetExhausted | RunExit::Breakpoint(_) | RunExit::Halted(_) => {
                     self.sync();
                     return exit;
                 }
@@ -448,6 +448,32 @@ impl Esp32c3 {
             // The ROM runs again from the reset vector.
             None => {}
         }
+    }
+
+    /// Execute a single instruction on the hart and synchronize peripherals.
+    pub fn step_instruction(&mut self) -> StepOutcome {
+        let out = self.hart.step(&mut self.bus);
+        self.sync();
+        out
+    }
+
+    /// Perform a clean debugger/system reset without recording a watchdog
+    /// reset: resets the hart and peripherals, reloads the booted image (if
+    /// any), and leaves the hart ready at its reset/entry PC.
+    pub fn reset(&mut self) {
+        self.hart.reset();
+        self.bus.reset_peripherals(ResetKind::System);
+        self.apply_cpu_clock();
+        match self.boot.take() {
+            Some(Boot::Image(image)) => {
+                let _ = self.boot_from(image);
+            }
+            Some(Boot::Flash) => {
+                let _ = self.boot_flash();
+            }
+            None => {}
+        }
+        self.stamp_pins(self.hart.local_time());
     }
 
     /// Perform an external chip reset (EN pin, power-on, or auto-reset into

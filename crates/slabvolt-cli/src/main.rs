@@ -58,19 +58,26 @@ use std::process::ExitCode;
 use slabvolt_analog::{analysis, netlist};
 use slabvolt_netlist::spice::{self, Analysis};
 
+mod availability;
 mod circuit;
+mod gdb;
 mod pack;
 mod pack_test_run;
 mod part;
 mod report;
 mod run_circuit;
 mod serve;
+mod sweep;
 
 const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--format text|json] [--junit FILE.xml] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
   slabvolt run <FILE.circuit.toml> [--format text|json] [--junit FILE.xml] [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html|json] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
+  slabvolt bom check <FILE.circuit.toml|demo> [--qty N] [--offline] [--max-age 24h] [--cache FILE] [--bom-toml FILE] [--fx-file FILE] [--currency ZAR] [--out FILE.csv] [--fail-on-warn]
+  slabvolt bom set <REF> --price R12.50 --supplier ID [--sku SKU] [--url URL] [--note TEXT] [--bom-toml FILE]
+  slabvolt bom import <FILE.csv> [--bom-toml FILE]
+  slabvolt parts <import|import-fx|export-cache> ...
   slabvolt fab <FILE.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
   slabvolt circuit check [--json | --format text|json] [--junit FILE.xml] [--parts DIR]... <FILE.circuit.toml|DIR>...
   slabvolt circuit fmt [--check] [--update-hashes] [--parts DIR]... <FILE.circuit.toml|DIR>...
@@ -78,6 +85,8 @@ const USAGE: &str = "Usage:
   slabvolt part <new|check|fmt|import-spice|export-spice> ...
   slabvolt pack <PROJECT_DIR|FILE.circuit.toml> [--out FILE.slabvolt] [--parts DIR] [--name TITLE] [--share-url HTTPS_URL]
   slabvolt unpack [--list] [--force] <ARCHIVE.slabvolt|ARCHIVE.zip|DIR|file://...> [DEST_DIR]
+  slabvolt gdb <FILE.circuit.toml|FILE.elf> [--port 3333] [--mcu REFDES] [--parts DIR]...
+  slabvolt sweep [run] <FILE.sweep.toml> [--jobs N] [--parts DIR]... [--format text|csv|json|junit] [--out FILE] [--csv FILE.csv]
   slabvolt serve [FILE.circuit.toml] [--elf FILE.elf|FILE.bin] [--listen 127.0.0.1:0] [--unix PATH] [--rfc2217 127.0.0.1:0] [--raw-serial 127.0.0.1:0] [--pty] [--watch PATH] [--session-file PATH] [--paused]
   slabvolt --version";
 
@@ -409,6 +418,7 @@ fn main() -> ExitCode {
             println!("slabvolt {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("sweep") => sweep::run(&args[1..]),
         Some("run") => run_cmd(&args[1..]),
         Some("validate-parts") => {
             let mut rest: Vec<String> = args[1..].to_vec();
@@ -469,6 +479,9 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some("bom") if matches!(args.get(1).map(String::as_str), Some("check" | "set" | "import")) => {
+            availability::run_bom_subcmd(&args[1..])
+        }
         Some("bom") => match parse_bom(&args[1..]) {
             Err(e) => {
                 eprintln!("error: {e}");
@@ -482,6 +495,7 @@ fn main() -> ExitCode {
                 }
             },
         },
+        Some("parts") => availability::run_parts_cmd(&args[1..]),
         Some("fab") => match fab_cmd(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -493,6 +507,13 @@ fn main() -> ExitCode {
         Some("pack") => pack::run_pack(&args[1..]),
         Some("unpack") => pack::run_unpack(&args[1..]),
         Some("circuit") => circuit::run(&args[1..]),
+        Some("gdb") => match gdb::parse_args(&args[1..]).and_then(|a| gdb::run(&a)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Some("serve") => serve::run(&args[1..]),
         Some("--help" | "-h") => {
             println!("{USAGE}");

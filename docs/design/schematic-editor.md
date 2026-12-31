@@ -294,10 +294,12 @@ Grounded in `UX-Research/Screens/schematic-editor-canvas.md`:
 | Properties | Select part (or double-click part) | Focuses Inspector value field (e.g. `330 Ω`, `10 kΩ`, `100 nF`) with SI-suffix parsing (`slabvolt_netlist::spice::parse_value`) |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`) | Steps `CircuitDocument::history` |
 | Save / Pause | `Ctrl+S` / `Space` (when not dragging) or Pause button | Saves canonical TOML / toggles live simulation |
+| Search palette | `Ctrl+K` (`Cmd+K` on macOS), ignored while a text field has focus | Searches components, nets, instruments, demos, recent files and commands; `Up` / `Down` move, `Enter` chooses, `Esc` closes (#207) |
 
 ### 6.4 Voltage colouring and Current flow overlays
 
 - **Current flow** (already shipped, off by default): tints wires by net voltage and animates KCL-solved current dots (`wire_flow.rs`).
+- **DC values** (#213, off by default, saved as `show_dc_values`): writes each net's voltage, each connected pin's current into the pin, and each part's power on the schematic, with engineering prefixes. A pin current the model does not report, and KCL cannot infer, reads `not modelled`, never 0 A, and so does a part's power when any of its pin currents is. A caption states whether the values are the DC operating point, a paused or pinned snapshot, or the instant of a running transient. Labels move to a free spot with a thin leader line when needed, so they do not overlap symbols, wires or other labels, and the overlay works with Current flow's voltage tinting. Turning it off restores the previous drawing exactly.
 - **Voltage colouring** (0.2 toggle, off by default in Classic): tints wires and net labels by live solver node voltage (from `Snapshot`) without moving dots, using `Theme`'s voltage ramp. Both overlays read strictly from solver snapshots and show `—` / muted stroke when a net is unsimulated or paused with no valid operating point—never faked numbers.
 
 ---

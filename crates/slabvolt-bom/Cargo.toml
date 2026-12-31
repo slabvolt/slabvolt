@@ -14,5 +14,6 @@ workspace = true
 
 [dependencies]
 flate2.workspace = true
+serde.workspace = true
 slabvolt-parts.workspace = true
 thiserror.workspace = true

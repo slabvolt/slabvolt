@@ -40,7 +40,7 @@ jobs:
         with: { targets: wasm32-unknown-unknown }
       - uses: Swatinem/rust-cache@v2
       # Simulation core crates must build for the web target.
-      - run: cargo check --target wasm32-unknown-unknown -p slabvolt-core -p slabvolt-analog -p slabvolt-digital -p slabvolt-netlist -p slabvolt-parts -p slabvolt-circuit-format -p slabvolt-circuit -p slabvolt-bom -p slabvolt-web -p slabvolt-cpu-riscv -p slabvolt-components -p slabvolt-firmware -p slabvolt-soc-esp32c3 -p slabvolt-engine -p slabvolt-component-api
+      - run: cargo check --target wasm32-unknown-unknown -p slabvolt-core -p slabvolt-analog -p slabvolt-digital -p slabvolt-netlist -p slabvolt-parts -p slabvolt-circuit-format -p slabvolt-circuit -p slabvolt-bom -p slabvolt-web -p slabvolt-cpu-riscv -p slabvolt-components -p slabvolt-firmware -p slabvolt-soc-esp32c3 -p slabvolt-engine -p slabvolt-component-api -p slabvolt-instruments -p slabvolt-kicad
       - run: cargo check --target wasm32-unknown-unknown -p slabvolt-circuit --features engine,demos
   gui:
     runs-on: ubuntu-latest

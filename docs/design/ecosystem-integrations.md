@@ -238,7 +238,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** `slabvolt bom --html` (and a button in the app) writes a single HTML file the user can open offline, attach to a project pack, or host. Official examples include one for each starter project.
 
-**Technical integration.** `crates/slabvolt-bom/src/lib.rs` plus schematic geometry from the E4 circuit file and the existing router (`docs/design/wire-routing.md`). After E6, `[symbol]` art is used; until then, the demos' laid-out schematics are enough to start. Do not depend on Pcbnew or on the InteractiveHtmlBom Python plugin. XLSX and CSV remain as already planned.
+**Technical integration.** `crates/slabvolt-bom/src/lib.rs` plus schematic geometry from the E4 circuit file and the existing router (`docs/design/wire-routing.md`). After E6, `[symbol]` art is used; until then, the demos' laid-out schematics are enough to start. Do not depend on Pcbnew or on the InteractiveHtmlBom Python plugin. XLSX and CSV export are also available. The CLI exports for HTML, XLSX and CSV landed in #235 (#139).
 
 **Phase / milestone.** P3 (HTML from circuit + BOM v1 for official demos; arbitrary circuits when E6 lands).
 
