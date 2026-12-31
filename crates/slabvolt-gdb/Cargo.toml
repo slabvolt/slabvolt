@@ -9,5 +9,20 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+gdbstub.workspace = true
+gdbstub_arch.workspace = true
+slabvolt-core.workspace = true
+slabvolt-cpu-riscv.workspace = true
+slabvolt-engine.workspace = true
+slabvolt-soc-esp32c3.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+slabvolt-analog.workspace = true
+slabvolt-component-api.workspace = true
+slabvolt-components.workspace = true
+slabvolt-firmware.workspace = true
+
 [lints]
 workspace = true
