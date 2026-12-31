@@ -77,6 +77,32 @@ For JSON, JUnit XML and a GitHub Actions recipe, see [Machine-readable output an
 
 Desktop preferences live in `config.toml` in the platform config directory (`%APPDATA%\Slabvolt` on Windows, `~/Library/Application Support/Slabvolt` on macOS, `~/.config/slabvolt` on Linux). On the first run after the rename, the app copies an existing Ohmforge folder there, so earlier settings carry over.
 
+## Slabvolt™ desktop app demos
+
+### Live simulation and oscilloscope
+
+![NE555 astable LED flasher running in Slabvolt™ with current flow and an oscilloscope trace](docs/src/guide/img/01-live-sim-scope.gif)
+
+*The NE555 astable circuit flashes an LED while the oscilloscope plots the timing capacitor voltage and dots on the wires show current flow. The status sentence reports whether the LED is on or off. `Space` pauses or resumes the simulation, and `.` steps a paused simulation forward. Read the [waveform export guide](docs/src/guide/waveform-export.md#from-the-desktop-scope-and-logic-analyser).*
+
+### DC values and component inspection
+
+![DC values overlay and inspection cards for the ESP32-C3 and red LED in Slabvolt™](docs/src/guide/img/02-dc-overlay-inspect.gif)
+
+*Enabling **DC values** on the ESP32-C3 LED blink circuit overlays voltages, currents and power on the schematic. Clicking `U1` (ESP32-C3) or `D1` (red LED) opens a card with that component's live readings. Read the [first schematic guide](docs/src/guide/first-schematic.md#4-watch-live-readings-and-clear-checks).*
+
+### Finding parts and commands
+
+![Ctrl+K search and the Parts palette in the Slabvolt™ schematic editor](docs/src/guide/img/03-command-part-palette.gif)
+
+*`Ctrl+K` opens search across circuits, parts, nets, instruments and commands. The recording then opens the schematic editor, searches the Parts palette for resistors and switches between component categories. Read the [first schematic guide](docs/src/guide/first-schematic.md#find-parts-nets-and-commands-with-ctrlk).*
+
+### Component stress warnings
+
+![Warning banner, stress badge and log warnings after raising the ESP32-C3 supply voltage in Slabvolt™](docs/src/guide/img/04-stress-states.gif)
+
+*Raising the bench supply from 3.30 V to 5.00 V on the ESP32-C3 LED blink circuit displays a warning banner and marks `U1` on the schematic. The Log console records timestamped warnings about the supply voltage and LED current. Read the [compatibility checks guide](docs/src/guide/compatibility-checks.md#checks-in-the-desktop-app).*
+
 ## What works today
 
 | Area | Status | Notes |

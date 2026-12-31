@@ -34,6 +34,10 @@ after the user clicks **DC op** while paused, operating-point rules (reversed
 polarity, over-current and over-power) also evaluate the solved node voltages
 and pin currents.
 
+![Warning banner, stress badge and log warnings after raising the ESP32-C3 supply voltage in Slabvolt™](img/04-stress-states.gif)
+
+*Raising the bench supply from 3.30 V to 5.00 V on the ESP32-C3 LED blink circuit displays a warning banner and marks `U1` on the schematic. The Log console records timestamped warnings about the supply voltage and LED current.*
+
 ## Running checks from the CLI
 
 ```bash

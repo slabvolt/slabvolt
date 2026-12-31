@@ -1,0 +1,348 @@
+# Upstream espressif/arduino-esp32 tests/validation compatibility matrix (#220).
+# Updated by scripts/arduino_validation.py; do not edit generated docs by hand.
+
+[meta]
+upstream_repo = "espressif/arduino-esp32"
+upstream_ref = "3.3.12"
+fqbn = "esp32:esp32:esp32c3"
+target = "esp32c3"
+
+[[sketch]]
+name = "adc_pwm"
+category = "analog"
+enabled = true
+status = "pending"
+fixture = "fixtures/adc_pwm.circuit.toml"
+until = "800ms"
+step = "100us"
+uart_contains = ["ESP-ROM:esp32c3", "0 Failures"]
+uart_not_contains = ["Guru Meditation", "assert failed"]
+probes = [
+  { signal = "v(vdd)", min = 3.1, max = 3.5 },
+  { signal = "v(adc_in)", min = 1.4, max = 1.9 },
+]
+notes = "GPIO0 (A0) pot divider, GPIO3 LEDC output, GPIO10 SigmaDelta load."
+
+[[sketch]]
+name = "ble"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "BLE radio and NimBLE/Bluedroid controller not yet modelled."
+
+[[sketch]]
+name = "bt_classic"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "Bluetooth Classic hardware is not present on ESP32-C3."
+
+[[sketch]]
+name = "bt_inuse_override"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "Bluetooth controller not yet modelled."
+
+[[sketch]]
+name = "bt_mem_wrap"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "Bluetooth controller memory wrapper not yet modelled."
+
+[[sketch]]
+name = "clock"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Dynamic CPU frequency scaling and PLL clock switching not yet enabled in harness."
+
+[[sketch]]
+name = "console"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Requires interactive UART0 host input over the serial console."
+
+[[sketch]]
+name = "dac"
+category = "analog"
+enabled = false
+status = "skip"
+skip_reason = "DAC peripheral is not present on ESP32-C3."
+
+[[sketch]]
+name = "democfg"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Upstream CI demo configuration fixture, not a peripheral validation sketch."
+
+[[sketch]]
+name = "eeprom"
+category = "storage"
+enabled = false
+status = "skip"
+skip_reason = "Persistent NVS/EEPROM flash writes across resets not yet exercised in harness."
+
+[[sketch]]
+name = "esp_now"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "Wi-Fi / ESP-NOW radio not yet modelled."
+
+[[sketch]]
+name = "ethernet"
+category = "networking"
+enabled = false
+status = "skip"
+skip_reason = "External Ethernet PHY and MAC peripheral not yet modelled."
+
+[[sketch]]
+name = "fs"
+category = "storage"
+enabled = false
+status = "skip"
+skip_reason = "SPIFFS / LittleFS / FFat flash filesystem partitions not yet wired in harness."
+
+[[sketch]]
+name = "gpio"
+category = "gpio"
+enabled = true
+status = "pending"
+fixture = "fixtures/gpio.circuit.toml"
+until = "800ms"
+step = "100us"
+uart_contains = ["ESP-ROM:esp32c3", "BTN read as HIGH"]
+uart_not_contains = ["Guru Meditation", "assert failed"]
+probes = [
+  { signal = "v(vdd)", min = 3.1, max = 3.5 },
+]
+notes = "GPIO10 pushbutton to GND and GPIO4 red LED; upstream interactive sync tokens require host UART stimulus for later stages."
+
+[[sketch]]
+name = "hash"
+category = "crypto"
+enabled = false
+status = "skip"
+skip_reason = "Hardware SHA/crypto accelerator peripheral not yet modelled."
+
+[[sketch]]
+name = "hello_world"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Baseline print sketch; covered by peripheral suites and eligible for next batch."
+
+[[sketch]]
+name = "i2c_master"
+category = "bus"
+enabled = true
+status = "pending"
+fixture = "fixtures/i2c_master.circuit.toml"
+until = "800ms"
+step = "100us"
+uart_contains = ["ESP-ROM:esp32c3"]
+uart_not_contains = ["Guru Meditation", "assert failed"]
+probes = [
+  { signal = "v(vdd)", min = 3.1, max = 3.5 },
+  { signal = "v(sda)", max = 3.6 },
+  { signal = "v(scl)", max = 3.6 },
+]
+notes = "Pin-level I2C0 on GPIO8 (SDA) and GPIO9 (SCL) with 4.7 kohm pull-ups and 0x68 slave."
+
+[[sketch]]
+name = "i2s"
+category = "audio"
+enabled = false
+status = "skip"
+skip_reason = "I2S audio peripheral not yet modelled."
+
+[[sketch]]
+name = "keyboard_layout"
+category = "usb"
+enabled = false
+status = "skip"
+skip_reason = "USB-OTG HID peripheral is not present on ESP32-C3."
+
+[[sketch]]
+name = "multitasking"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Multi-core FreeRTOS scheduling tests target dual-core ESP32/ESP32-S3."
+
+[[sketch]]
+name = "network_client"
+category = "networking"
+enabled = false
+status = "skip"
+skip_reason = "Requires Wi-Fi/Ethernet network stack and external test server."
+
+[[sketch]]
+name = "networking"
+category = "networking"
+enabled = false
+status = "skip"
+skip_reason = "Requires Wi-Fi/Ethernet network stack not yet modelled."
+
+[[sketch]]
+name = "nvs"
+category = "storage"
+enabled = false
+status = "skip"
+skip_reason = "Flash NVS write/erase persistence not yet exercised in harness."
+
+[[sketch]]
+name = "openthread"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "IEEE 802.15.4 / OpenThread radio is not present on ESP32-C3."
+
+[[sketch]]
+name = "ota"
+category = "storage"
+enabled = false
+status = "skip"
+skip_reason = "OTA firmware update requires network transport and dual-slot flash writes."
+
+[[sketch]]
+name = "periman"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Peripheral manager cross-peripheral handoff depends on unmodelled peripherals."
+
+[[sketch]]
+name = "power_management"
+category = "power"
+enabled = false
+status = "skip"
+skip_reason = "Light-sleep and deep-sleep RTC wake paths not yet modelled."
+
+[[sketch]]
+name = "psram"
+category = "memory"
+enabled = false
+status = "skip"
+skip_reason = "External PSRAM is not supported on ESP32-C3."
+
+[[sketch]]
+name = "sdcard"
+category = "storage"
+enabled = false
+status = "skip"
+skip_reason = "SD card block device model not yet implemented."
+
+[[sketch]]
+name = "signed_ota"
+category = "storage"
+enabled = false
+status = "skip"
+skip_reason = "Signed OTA requires secure-boot crypto and network transport."
+
+[[sketch]]
+name = "spi"
+category = "bus"
+enabled = true
+status = "pending"
+fixture = "fixtures/spi.circuit.toml"
+until = "800ms"
+step = "100us"
+uart_contains = ["ESP-ROM:esp32c3"]
+uart_not_contains = ["Guru Meditation", "assert failed"]
+probes = [
+  { signal = "v(vdd)", min = 3.1, max = 3.5 },
+  { signal = "v(cs)", max = 3.6 },
+]
+notes = "SPI2 on GPIO4 (SCK), GPIO5 (MISO), GPIO6 (MOSI), GPIO7 (CS) with 100 ohm MOSI-MISO loopback."
+
+[[sketch]]
+name = "ticker"
+category = "timers"
+enabled = false
+status = "skip"
+skip_reason = "Software Ticker periodic callbacks queued for second validation batch."
+
+[[sketch]]
+name = "timer"
+category = "timers"
+enabled = true
+status = "pending"
+fixture = "fixtures/timer.circuit.toml"
+until = "2500ms"
+step = "500us"
+uart_contains = ["ESP-ROM:esp32c3", "0 Failures"]
+uart_not_contains = ["Guru Meditation", "assert failed"]
+probes = [
+  { signal = "v(vdd)", min = 3.1, max = 3.5 },
+]
+notes = "Hardware APB (4 MHz) and XTAL (1 kHz) timer alarm and interrupt Unity suite."
+
+[[sketch]]
+name = "tls_http"
+category = "networking"
+enabled = false
+status = "skip"
+skip_reason = "Requires Wi-Fi network stack and external TLS endpoint."
+
+[[sketch]]
+name = "touch"
+category = "analog"
+enabled = false
+status = "skip"
+skip_reason = "Capacitive touch peripheral is not present on ESP32-C3."
+
+[[sketch]]
+name = "uart"
+category = "bus"
+enabled = true
+status = "pending"
+fixture = "fixtures/uart.circuit.toml"
+until = "1000ms"
+step = "100us"
+uart_contains = ["ESP-ROM:esp32c3", "0 Failures"]
+uart_not_contains = ["Guru Meditation", "assert failed"]
+probes = [
+  { signal = "v(vdd)", min = 3.1, max = 3.5 },
+  { signal = "v(uart1_rx)", max = 3.6 },
+]
+notes = "UART0 Unity reporter with UART1 TX (GPIO19) to RX (GPIO18) 100 ohm loopback."
+
+[[sketch]]
+name = "unity"
+category = "system"
+enabled = false
+status = "skip"
+skip_reason = "Unity framework self-test; Unity assertions are exercised by the enabled peripheral sketches."
+
+[[sketch]]
+name = "webserver"
+category = "networking"
+enabled = false
+status = "skip"
+skip_reason = "Requires Wi-Fi network stack and HTTP client host."
+
+[[sketch]]
+name = "wifi"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "Wi-Fi radio and TCP/IP stack not yet modelled."
+
+[[sketch]]
+name = "wifi_ap"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "Wi-Fi SoftAP radio not yet modelled."
+
+[[sketch]]
+name = "zigbee"
+category = "wireless"
+enabled = false
+status = "skip"
+skip_reason = "IEEE 802.15.4 / Zigbee radio is not present on ESP32-C3."

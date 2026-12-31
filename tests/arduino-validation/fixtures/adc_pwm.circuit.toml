@@ -1,0 +1,88 @@
+format = 1
+
+[circuit]
+name = "Arduino-ESP32 validation: adc_pwm"
+ground = "gnd"
+description = "Fixture for upstream tests/validation/adc_pwm on ESP32-C3: 10 kohm potentiometer on GPIO0 (A0), LEDC LED load on GPIO3, and 10 kohm load on GPIO10 (SigmaDelta)."
+
+[sim]
+max_step = 2e-5
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.023 }
+
+[[component]]
+ref = "RV1"
+part = "bourns.ptv09a-b103"
+params = { position = 0.5 }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 330 }
+
+[[component]]
+ref = "D1"
+part = "generic.led-red-0603"
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "RV1.3"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "RV1.1", "D1.K", "R2.2"]
+
+[[net]]
+name = "adc_in"
+kind = "signal"
+pins = ["U1.GPIO0", "RV1.W"]
+
+[[net]]
+name = "ledc_out"
+kind = "signal"
+pins = ["U1.GPIO3", "R1.1"]
+
+[[net]]
+name = "led_a"
+kind = "signal"
+pins = ["R1.2", "D1.A"]
+
+[[net]]
+name = "sd_out"
+kind = "signal"
+pins = ["U1.GPIO10", "R2.1"]
+
+[[probe]]
+name = "Supply rail"
+signal = "v(vdd)"
+
+[[probe]]
+name = "ADC input"
+signal = "v(adc_in)"
+
+[[probe]]
+name = "LEDC output"
+signal = "v(ledc_out)"
+
+[[probe]]
+name = "LED current"
+signal = "i(R1)"
+
+[[probe]]
+name = "SigmaDelta output"
+signal = "v(sd_out)"

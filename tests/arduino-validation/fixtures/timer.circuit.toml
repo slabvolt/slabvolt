@@ -1,0 +1,38 @@
+format = 1
+
+[circuit]
+name = "Arduino-ESP32 validation: timer"
+ground = "gnd"
+description = "Fixture for upstream tests/validation/timer on ESP32-C3: regulated 3.3 V supply for APB and XTAL hardware timer tests."
+
+[sim]
+max_step = 5e-5
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.023 }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "R1.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "R1.2"]
+
+[[probe]]
+name = "Supply rail"
+signal = "v(vdd)"
