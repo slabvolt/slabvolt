@@ -24,6 +24,7 @@ mod command_palette;
 #[cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
 mod console;
 #[cfg(feature = "gui")]
+mod dc_values;
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;

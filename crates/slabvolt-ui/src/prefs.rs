@@ -20,6 +20,9 @@ pub struct AppPrefs {
     /// Moving-current wires on the schematic (COD-13); off by default.
     #[serde(default)]
     pub show_current_flow: bool,
+    /// DC values written on the schematic (#213); off by default.
+    #[serde(default)]
+    pub show_dc_values: bool,
     /// The `~` log console.
     #[serde(default)]
     pub console: ConsolePrefs,
@@ -263,6 +266,7 @@ impl Default for AppPrefs {
         Self {
             show_startup_animation: true,
             show_current_flow: false,
+            show_dc_values: false,
             console: ConsolePrefs::default(),
             appearance: AppearancePrefs::default(),
             scope: ScopePrefs::default(),
@@ -712,6 +716,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load_from(&path).open, open);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_dc_values_overlay_is_off_by_default_and_saved_with_the_view_preferences() {
+        assert!(!AppPrefs::default().show_dc_values);
+        let dir = std::env::temp_dir().join(format!("slabvolt-dc-prefs-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        std::fs::create_dir_all(&dir).unwrap();
+        // An older file without the key keeps the overlay off.
+        std::fs::write(
+            &path,
+            "show_current_flow = true
+",
+        )
+        .unwrap();
+        let old = load_from(&path);
+        assert!(!old.show_dc_values && old.show_current_flow);
+        save_to(
+            &path,
+            &AppPrefs {
+                show_dc_values: true,
+                ..AppPrefs::default()
+            },
+        )
+        .unwrap();
+        let back = load_from(&path);
+        assert!(back.show_dc_values);
+        assert!(!back.show_current_flow);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
