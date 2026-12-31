@@ -2831,6 +2831,7 @@ dependencies = [
  "slabvolt-bom",
  "slabvolt-circuit",
  "slabvolt-components",
+ "slabvolt-control",
  "slabvolt-core",
  "slabvolt-engine",
  "slabvolt-firmware",
@@ -2863,6 +2864,25 @@ dependencies = [
  "slabvolt-engine",
  "slabvolt-netlist",
  "slabvolt-parts",
+ "thiserror 2.0.27",
+]
+
+[[package]]
+name = "slabvolt-control"
+version = "0.0.1"
+dependencies = [
+ "getrandom 0.4.3",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "slabvolt-circuit",
+ "slabvolt-circuit-format",
+ "slabvolt-components",
+ "slabvolt-core",
+ "slabvolt-engine",
+ "slabvolt-firmware",
+ "slabvolt-parts",
+ "slabvolt-soc-esp32c3",
  "thiserror 2.0.27",
 ]
 
