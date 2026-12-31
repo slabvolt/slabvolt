@@ -1,6 +1,7 @@
 //! ESP32-C3 as an engine [`Component`] (RFC 0001 / design §3c).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 
 use slabvolt_analog::devices::Resistor;
 use slabvolt_analog::{AnalogEngine, Edge};
@@ -151,6 +152,11 @@ pub struct Esp32c3Component {
     /// Per GPIO: when it last warned of an input outside its range, and
     /// whether the latch-up note was given.
     clamp_warned: BTreeMap<u8, (SimTime, bool)>,
+    /// Unmodelled peripheral blocks firmware accessed, shared with the bus
+    /// that runs in the CPU engine.
+    unmodelled_blocks: Arc<Mutex<BTreeSet<u32>>>,
+    /// Blocks already named in a [`Health::Warning`].
+    unmodelled_reported: BTreeSet<u32>,
 }
 
 fn pin_specs(refdes: &str, pins: &[&str]) -> Result<Vec<PinSpec>, ElabError> {
@@ -211,7 +217,9 @@ impl Esp32c3Component {
     /// Place the chip as `refdes`, loading or booting `boot` now.
     pub fn with_boot(refdes: &str, boot: BootImage, pins: &[&str]) -> Result<Self, ElabError> {
         let specs = pin_specs(refdes, pins)?;
-        let soc = boot.into_soc().map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+        let mut soc = boot.into_soc().map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+        let unmodelled_blocks = Arc::new(Mutex::new(BTreeSet::new()));
+        soc.bus.share_unmodelled_blocks(&unmodelled_blocks);
         Ok(Self {
             info: ComponentInfo {
                 part_id: "espressif.esp32-c3".into(),
@@ -230,6 +238,8 @@ impl Esp32c3Component {
             gpio_nets: BTreeMap::new(),
             quiescent_a: QUIESCENT_A,
             clamp_warned: BTreeMap::new(),
+            unmodelled_blocks,
+            unmodelled_reported: BTreeSet::new(),
         })
     }
 
@@ -421,6 +431,29 @@ impl Esp32c3Component {
         Ok(())
     }
 
+    /// One line per unmodelled peripheral block firmware accessed and not
+    /// yet reported (each block is reported once).
+    fn take_unmodelled_notes(&mut self) -> Vec<String> {
+        let blocks: Vec<u32> = self
+            .unmodelled_blocks
+            .lock()
+            .expect("unmodelled block set")
+            .difference(&self.unmodelled_reported)
+            .copied()
+            .collect();
+        let mut notes = Vec::new();
+        for block in blocks {
+            self.unmodelled_reported.insert(block);
+            if let Some(name) = crate::bus::unmodelled_block_name(block) {
+                notes.push(format!(
+                    "{}: firmware accessed the {name} peripheral ({block:#010x}), which is not modelled; firmware waiting on it may hang",
+                    self.info.refdes
+                ));
+            }
+        }
+        notes
+    }
+
     /// Build the CPU engine with pin/ADC/input links aimed at [`Self::analog_target`].
     ///
     /// Thin wrapper kept for one release: [`Component::attach`] then
@@ -606,19 +639,22 @@ impl Component for Esp32c3Component {
     /// per pin); again at
     /// most every [`CLAMP_WARN_INTERVAL`] per pin, and once more if the
     /// current passes the ±200 mA latch-up test current. Never an error.
+    ///
+    /// Also reports, once per block, each unmodelled peripheral block
+    /// firmware accessed (see [`crate::bus::unmodelled_block_name`]).
     fn commit(&mut self, view: &dyn SolutionView, t: SimTime) -> Health {
+        let mut notes = self.take_unmodelled_notes();
         let Some(vdd_net) = &self.vdd_net else {
-            return Health::Ok;
+            return health(notes);
         };
         let Some(vdd) = view.value(&format!("v({vdd_net})")) else {
-            return Health::Ok;
+            return health(notes);
         };
         let gnd = self
             .gnd_net
             .as_ref()
             .and_then(|n| view.value(&format!("v({n})")))
             .unwrap_or(0.0);
-        let mut notes = Vec::new();
         for &num in &self.gpios {
             let Some(net) = self.gpio_nets.get(&num) else { continue };
             let Some(v) = view.value(&format!("v({net})")) else {
@@ -666,17 +702,21 @@ impl Component for Esp32c3Component {
                     .insert(num, (at, latch_noted || i.abs() > LATCH_UP_TEST_A));
             }
         }
-        if notes.is_empty() {
-            Health::Ok
-        } else {
-            Health::Warning(notes.join("\n"))
-        }
+        health(notes)
     }
 
     fn take_engine(&mut self) -> Option<Box<dyn Engine>> {
         // Input levels come from `attach` (or `build_engine`); without them
         // inputs start low.
         self.make_engine().map(|e| Box::new(e) as Box<dyn Engine>)
+    }
+}
+
+fn health(notes: Vec<String>) -> Health {
+    if notes.is_empty() {
+        Health::Ok
+    } else {
+        Health::Warning(notes.join("\n"))
     }
 }
 
