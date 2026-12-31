@@ -57,7 +57,7 @@ pub const CAPABILITIES: &[&str] = &[
     "currents.terminals",
     // `[[test]]` benches with datasheet values.
     "tests.datasheet",
-    // A digital logic kernel (not in this build).
+    // Event-driven 4-state digital logic kernel (slabvolt-digital).
     "digital.logic",
     // Sandboxed WASM behaviour (P6, not in this build).
     "wasm.behaviour",
@@ -80,6 +80,7 @@ pub const SUPPORTED_CAPABILITIES: &[&str] = &[
     "symbol.schematic",
     "currents.terminals",
     "tests.datasheet",
+    "digital.logic",
 ];
 
 /// Symbol classes the shared painter knows. The class picks the few things

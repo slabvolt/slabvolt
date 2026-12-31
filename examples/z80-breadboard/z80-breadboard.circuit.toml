@@ -1,0 +1,281 @@
+# Grant Searle 32K-RAM compatible Z80 breadboard computer (issue #148).
+# U1 Z84C0008PEC + U2 W27C512-12 + U3 HM62256 + U4 74HCT32 + U5 74HCT04
+# + U6 HD63B50P 6850 ACIA + U7 74HC574 + X1 3.6864 MHz + X2 921.6 kHz.
+format = 1
+
+[circuit]
+name = "Z80 breadboard computer"
+description = "Grant Searle 32K-RAM Z80 breadboard with 6850 ACIA, 74HC574 LED latch, W27C512 ROM and HM62256 SRAM."
+
+[sim]
+quantum_us = 10
+max_step = 1e-6
+corner = "typ"
+method = "trbdf2"
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+[component.params]
+volts = 5.0
+limit = 0.5
+
+[[component]]
+ref = "U1"
+part = "zilog.z84c0008pec"
+
+[[component]]
+ref = "U2"
+part = "winbond.w27c512"
+[component.firmware]
+app = "firmware/stage5_hello.bin"
+app_sha256 = "b76e9c603bb128ab3d36dc12310b6c0e6094f228521f04c69885051a354ad20c"
+boot = "image"
+
+[[component]]
+ref = "U3"
+part = "hitachi.hm62256"
+
+[[component]]
+ref = "U4"
+part = "ti.sn74hct32n"
+
+[[component]]
+ref = "U5"
+part = "ti.sn74hct04n"
+
+[[component]]
+ref = "U6"
+part = "hitachi.hd63b50p"
+
+[[component]]
+ref = "U7"
+part = "ti.sn74hc574n"
+
+[[component]]
+ref = "X1"
+part = "generic.clock-oscillator"
+[component.params]
+frequency = 3686400.0
+
+[[component]]
+ref = "X2"
+part = "generic.clock-oscillator"
+[component.params]
+frequency = 921600.0
+
+[[component]]
+ref = "J1"
+part = "generic.pin-header-1x03"
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+[component.params]
+resistance = 10000.0
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+[component.params]
+resistance = 4700.0
+
+[[component]]
+ref = "R11"
+part = "generic.resistor"
+[component.params]
+resistance = 10000.0
+
+[[component]]
+ref = "C9"
+part = "nichicon.uvr1e101mdd"
+[component.params]
+capacitance = 10e-6
+
+[[component]]
+ref = "C10"
+part = "nichicon.uvr1e101mdd"
+[component.params]
+capacitance = 10e-6
+
+[[component]]
+ref = "SW1"
+part = "generic.pushbutton"
+
+[[component]]
+ref = "R3"
+part = "generic.resistor"
+[component.params]
+resistance = 4700.0
+
+[[component]]
+ref = "D1"
+part = "generic.led-red-0603"
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = [
+  "V1.-", "U1.GND", "U2.GND", "U2.A15", "U3.GND", "U4.GND", "U5.GND",
+  "U5.3A", "U5.4A", "U5.5A", "U5.6A", "U6.GND", "U6.DCD", "U6.CTS",
+  "U7.GND", "U7.OE", "X1.GND", "X2.GND", "J1.GND", "C9.-", "C10.-",
+  "SW1.2", "D1.K",
+]
+
+[[net]]
+name = "vcc"
+kind = "power"
+pins = [
+  "V1.+", "U1.VCC", "U1.NMI", "U1.WAIT", "U1.BUSRQ", "U2.VCC", "U3.VCC",
+  "U4.VCC", "U5.VCC", "U6.VCC", "U7.VCC", "X1.VCC", "X1.EN", "X2.VCC",
+  "X2.EN", "R1.1", "R2.1", "R11.1", "C10.+",
+]
+
+[[net]]
+name = "clk"
+pins = ["X1.OUT", "U1.CLK"]
+
+[[net]]
+name = "acia_clk"
+pins = ["X2.OUT", "U6.RXCLK", "U6.TXCLK"]
+
+[[net]]
+name = "reset"
+pins = ["R1.2", "C9.+", "SW1.1", "U1.RESET"]
+
+[[net]]
+name = "int"
+pins = ["R2.2", "U1.INT", "U6.IRQ"]
+
+[[net]]
+name = "txd"
+pins = ["U6.TXDATA", "J1.TXD"]
+
+[[net]]
+name = "rxd"
+pins = ["R11.2", "U6.RXDATA", "J1.RXD"]
+
+[[net]]
+name = "m1"
+pins = ["U1.M1", "U6.CS0"]
+
+[[net]]
+name = "mreq"
+pins = ["U1.MREQ", "U4.1B", "U4.2B"]
+
+[[net]]
+name = "iorq"
+pins = ["U1.IORQ", "U4.3A", "U5.2A"]
+
+[[net]]
+name = "rd"
+pins = ["U1.RD", "U2.OE", "U3.OE"]
+
+[[net]]
+name = "wr"
+pins = ["U1.WR", "U3.WE", "U4.3B", "U6.RW"]
+
+[[net]]
+name = "not_a15"
+pins = ["U5.1Y", "U4.2A"]
+
+[[net]]
+name = "rom_ce"
+pins = ["U4.1Y", "U2.CE"]
+
+[[net]]
+name = "ram_cs"
+pins = ["U4.2Y", "U3.CS"]
+
+[[net]]
+name = "iorq_or_wr"
+pins = ["U4.3Y", "U4.4A"]
+
+[[net]]
+name = "latch_clk"
+pins = ["U4.4Y", "U7.CLK"]
+
+[[net]]
+name = "acia_e"
+pins = ["U5.2Y", "U6.E"]
+
+[[net]]
+name = "a0"
+pins = ["U1.A0", "U2.A0", "U3.A0", "U6.RS"]
+[[net]]
+name = "a1"
+pins = ["U1.A1", "U2.A1", "U3.A1"]
+[[net]]
+name = "a2"
+pins = ["U1.A2", "U2.A2", "U3.A2"]
+[[net]]
+name = "a3"
+pins = ["U1.A3", "U2.A3", "U3.A3"]
+[[net]]
+name = "a4"
+pins = ["U1.A4", "U2.A4", "U3.A4"]
+[[net]]
+name = "a5"
+pins = ["U1.A5", "U2.A5", "U3.A5"]
+[[net]]
+name = "a6"
+pins = ["U1.A6", "U2.A6", "U3.A6", "U6.CS2"]
+[[net]]
+name = "a7"
+pins = ["U1.A7", "U2.A7", "U3.A7", "U4.4B", "U6.CS1"]
+[[net]]
+name = "a8"
+pins = ["U1.A8", "U2.A8", "U3.A8"]
+[[net]]
+name = "a9"
+pins = ["U1.A9", "U2.A9", "U3.A9"]
+[[net]]
+name = "a10"
+pins = ["U1.A10", "U2.A10", "U3.A10"]
+[[net]]
+name = "a11"
+pins = ["U1.A11", "U2.A11", "U3.A11"]
+[[net]]
+name = "a12"
+pins = ["U1.A12", "U2.A12", "U3.A12"]
+[[net]]
+name = "a13"
+pins = ["U1.A13", "U2.A13", "U3.A13"]
+[[net]]
+name = "a14"
+pins = ["U1.A14", "U2.A14", "U3.A14"]
+[[net]]
+name = "a15"
+pins = ["U1.A15", "U4.1A", "U5.1A"]
+
+[[net]]
+name = "d0"
+pins = ["U1.D0", "U2.Q0", "U3.D0", "U6.D0", "U7.D0"]
+[[net]]
+name = "d1"
+pins = ["U1.D1", "U2.Q1", "U3.D1", "U6.D1", "U7.D1"]
+[[net]]
+name = "d2"
+pins = ["U1.D2", "U2.Q2", "U3.D2", "U6.D2", "U7.D2"]
+[[net]]
+name = "d3"
+pins = ["U1.D3", "U2.Q3", "U3.D3", "U6.D3", "U7.D3"]
+[[net]]
+name = "d4"
+pins = ["U1.D4", "U2.Q4", "U3.D4", "U6.D4", "U7.D4"]
+[[net]]
+name = "d5"
+pins = ["U1.D5", "U2.Q5", "U3.D5", "U6.D5", "U7.D5"]
+[[net]]
+name = "d6"
+pins = ["U1.D6", "U2.Q6", "U3.D6", "U6.D6", "U7.D6"]
+[[net]]
+name = "d7"
+pins = ["U1.D7", "U2.Q7", "U3.D7", "U6.D7", "U7.D7"]
+
+[[net]]
+name = "led0_a"
+pins = ["U7.Q0", "R3.1"]
+[[net]]
+name = "led0_k"
+pins = ["R3.2", "D1.A"]

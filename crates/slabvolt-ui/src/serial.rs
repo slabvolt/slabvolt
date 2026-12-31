@@ -5,7 +5,7 @@ use egui::{Color32, Key, RichText, ScrollArea, TextEdit, Ui};
 use slabvolt_core::SimTime;
 use slabvolt_instruments::{Delivery, Dir, SerialMonitor};
 
-const HIT: Color32 = Color32::from_rgb(24, 160, 150);
+const HIT: Color32 = crate::theme::SEARCH_HIT;
 const HEX_WIDTH: usize = 16;
 
 fn arrow(dir: Dir) -> &'static str {

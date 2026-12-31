@@ -738,4 +738,34 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn hct_or_gate_switches_at_ttl_compatible_threshold() {
+        let eval_hct = |va: f64, vb: f64| -> f64 {
+            let mut p = BTreeMap::new();
+            p.insert("vm".to_owned(), 0.28);
+            let (model, unknown) = CmosGateModel::from_params(GateKind::Or, &p);
+            assert!(unknown.is_empty());
+            let mut c = Circuit::new();
+            let g = crate::circuit::GROUND;
+            let vcc = c.node("vcc");
+            let a = c.node("a");
+            let b = c.node("b");
+            let y = c.node("y");
+            c.add(VoltageSource::new("vsup", vcc, g, SourceValue::dc(5.0))).unwrap();
+            c.add(VoltageSource::new("va", a, g, SourceValue::dc(va))).unwrap();
+            c.add(VoltageSource::new("vb", b, g, SourceValue::dc(vb))).unwrap();
+            c.add(CmosGate::new("g1", [a, b, y, vcc, g], model)).unwrap();
+            c.add(Resistor::new("rl", y, g, 1e6)).unwrap();
+            c.finalize().unwrap();
+            operating_point(&mut c, &Options::default())
+                .unwrap()
+                .get("v(y)")
+                .unwrap()
+        };
+        // TTL VIH = 2.0 V (below 2.5 V HC threshold) must read HIGH on HCT (vm = 0.28 -> 1.4 V).
+        assert!(eval_hct(2.0, 0.0) > 4.9, "HCT OR(2.0 V, 0 V) should be HIGH");
+        // TTL VIL = 0.8 V must read LOW on HCT.
+        assert!(eval_hct(0.8, 0.0) < 0.1, "HCT OR(0.8 V, 0 V) should be LOW");
+    }
 }
