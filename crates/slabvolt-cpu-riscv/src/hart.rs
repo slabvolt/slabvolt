@@ -367,6 +367,10 @@ impl Hart {
     pub fn breakpoints(&self) -> impl Iterator<Item = u32> + '_ {
         self.breakpoints.iter().copied()
     }
+    /// Invalidate the instruction decode cache (call after patching code memory).
+    pub fn flush_decode_cache(&mut self) {
+        self.dcache.invalidate();
+    }
 
     // ----- time ---------------------------------------------------------
 
@@ -979,6 +983,10 @@ impl Hart {
             }
             if let HartState::Halted(r) = self.state {
                 return RunExit::Halted(r);
+            }
+            // Check breakpoints after stepping so slice boundaries never skip one.
+            if self.state == HartState::Running && self.breakpoints.contains(&self.pc) {
+                return RunExit::Breakpoint(self.pc);
             }
             if bus.take_sync_request() {
                 return RunExit::SyncRequested(pc);
