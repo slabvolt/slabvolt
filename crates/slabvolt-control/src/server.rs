@@ -183,7 +183,10 @@ impl ControlServer {
         }
 
         // Optional Unix domain socket listener thread.
-        let mut unix_path = None;
+        #[cfg(unix)]
+        let mut unix_path: Option<PathBuf> = None;
+        #[cfg(not(unix))]
+        let unix_path: Option<PathBuf> = None;
         #[cfg(unix)]
         if let Some(path) = config.listen_unix {
             use std::os::unix::fs::PermissionsExt;
