@@ -45,6 +45,7 @@ slabvolt circuit check --json circuits/
 firmware hashes, then runs the full static ERC rule set. Warnings are printed
 without failing the command; any schema or ERC error exits non-zero. Pass
 `--json` to emit a machine-readable JSON array of findings per file for CI.
+`--format json` and `--junit FILE` are described in [Machine-readable output and CI](cli-ci.md).
 
 ## Rule set
 
