@@ -882,6 +882,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "gdbstub"
+version = "0.7.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5bafc7e33650ab9f05dcc16325f05d56b8d10393114e31a19a353b86fa60cfe7"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "log",
+ "managed",
+ "num-traits",
+ "pastey",
+]
+
+[[package]]
+name = "gdbstub_arch"
+version = "0.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c02bfe7bd65f42bcda751456869dfa1eb2bd1c36e309b9ec27f4888d41cf258"
+dependencies = [
+ "gdbstub",
+ "num-traits",
+]
+
+[[package]]
 name = "gemm"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1473,6 +1497,12 @@ checksum = "6a027efd2ad3c4dbb4123b5c018e3efbe7f6236da7c7612f122dad030f5d2de5"
 dependencies = [
  "twox-hash",
 ]
+
+[[package]]
+name = "managed"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
 
 [[package]]
 name = "memchr"
@@ -2112,6 +2142,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
+name = "pastey"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a28d003a040eac4d70a6c40185593e79451f27a6e870dcdfb90b53fa7b2083b"
+
+[[package]]
 name = "peniko"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2720,6 +2756,8 @@ dependencies = [
  "slabvolt-components",
  "slabvolt-core",
  "slabvolt-engine",
+ "slabvolt-firmware",
+ "slabvolt-gdb",
  "slabvolt-instruments",
  "slabvolt-kicad",
  "slabvolt-netlist",
@@ -2811,6 +2849,19 @@ dependencies = [
 [[package]]
 name = "slabvolt-gdb"
 version = "0.0.1"
+dependencies = [
+ "gdbstub",
+ "gdbstub_arch",
+ "slabvolt-analog",
+ "slabvolt-component-api",
+ "slabvolt-components",
+ "slabvolt-core",
+ "slabvolt-cpu-riscv",
+ "slabvolt-engine",
+ "slabvolt-firmware",
+ "slabvolt-soc-esp32c3",
+ "thiserror 2.0.27",
+]
 
 [[package]]
 name = "slabvolt-instruments"

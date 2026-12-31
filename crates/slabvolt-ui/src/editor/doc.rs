@@ -183,6 +183,13 @@ pub enum EditCommand {
         /// New value, or `None` to remove the key.
         value: Option<ParamValue>,
     },
+    /// Set or clear a firmware part's `[component.firmware]` reference (#171).
+    SetFirmware {
+        /// Target component reference.
+        refdes: String,
+        /// New firmware reference, or `None` to clear it.
+        firmware: Option<slabvolt_circuit::FirmwareRef>,
+    },
     /// Apply a chosen `part.toml` variant's parameter map to a component.
     SetVariant {
         /// Target component reference.
@@ -324,6 +331,13 @@ impl EditCommand {
                 Some(_) => format!("Set {refdes} {key}"),
                 None => format!("Clear {refdes} {key}"),
             },
+            EditCommand::SetFirmware { refdes, firmware } => {
+                if firmware.is_some() {
+                    format!("Set {refdes} firmware")
+                } else {
+                    format!("Clear {refdes} firmware")
+                }
+            }
             EditCommand::SetVariant { refdes, .. } => format!("Set {refdes} variant"),
             EditCommand::RenameComponent { old, new } => format!("Rename {old} to {new}"),
             EditCommand::ConnectPins { from, to, .. } => format!("Wire {from} to {to}"),
@@ -621,6 +635,12 @@ impl CircuitDocument {
     /// Write the document canonically to `path` using an atomic temp-file +
     /// rename, then update `path` and clear the dirty flag.
     pub fn save_to_path(&mut self, path: &Path) -> Result<(), DocError> {
+        // Firmware picked while the circuit was unsaved is held by absolute
+        // path; the file format only allows paths relative to the circuit.
+        let rebased = crate::firmware_picker::rebase_firmware_paths(&self.file, path);
+        if let Some(file) = rebased {
+            self.file = file;
+        }
         let text = self.save_canonical();
         atomic_write(path, text.as_bytes())?;
         self.path = Some(path.to_owned());
@@ -1086,6 +1106,17 @@ fn execute_command(file: &mut CircuitFile, cmd: &EditCommand) -> Result<(), DocE
                 };
                 l.rot = (l.rot + deg_add) % 360;
             }
+            Ok(())
+        }
+        EditCommand::SetFirmware { refdes, firmware } => {
+            let Some(c) = file
+                .components
+                .iter_mut()
+                .find(|c| c.reference().eq_ignore_ascii_case(refdes))
+            else {
+                return Err(DocError::NotFound(format!("component '{refdes}' not found")));
+            };
+            c.firmware = firmware.clone();
             Ok(())
         }
         EditCommand::SetParam { refdes, key, value } => {

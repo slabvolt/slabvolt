@@ -16,10 +16,10 @@ macro_rules! embedded_parts {
     };
 }
 
-/// Every placeable analog and logic `part.toml` shipped with the 0.2 editor.
+/// Every placeable analog, logic and firmware `part.toml` shipped with the editor.
 ///
-/// Firmware-bearing MCUs (`espressif.esp32-c3`) are deferred to P3b (0.3) per
-/// `docs/design/schematic-editor.md`.
+/// Firmware-bearing MCUs (`espressif.esp32-c3`) joined in P3b (0.3) with the
+/// firmware-file picker (#171).
 pub const PALETTE_PART_SOURCES: &[(&str, &str)] = embedded_parts![
     // Passives
     "passives/resistor",
@@ -89,6 +89,8 @@ pub const PALETTE_PART_SOURCES: &[(&str, &str)] = embedded_parts![
     "relays/omron-g5le-1-5v",
     // Bench supply
     "bench/psu",
+    // Firmware MCUs (P3b, #171)
+    "mcu/esp32-c3",
 ];
 
 /// Embedded SPICE subcircuit libraries named by palette parts (`model = "spice:<file>"`).
@@ -143,6 +145,8 @@ pub enum PaletteCategory {
     SwitchesMotors,
     /// Bench power supplies, ground marks, and power rail symbols.
     PowerSymbols,
+    /// Firmware-bearing MCUs (ESP32-C3).
+    Microcontrollers,
 }
 
 impl PaletteCategory {
@@ -154,6 +158,7 @@ impl PaletteCategory {
         Self::Logic,
         Self::AnalogIcs,
         Self::SwitchesMotors,
+        Self::Microcontrollers,
         Self::PowerSymbols,
     ];
 
@@ -167,6 +172,7 @@ impl PaletteCategory {
             Self::AnalogIcs => "Analog & ICs",
             Self::SwitchesMotors => "Switches & Motors",
             Self::PowerSymbols => "Power & Symbols",
+            Self::Microcontrollers => "Microcontrollers",
         }
     }
 }
@@ -377,6 +383,8 @@ fn category_for_part(part: &PartFile) -> PaletteCategory {
         PaletteCategory::SwitchesMotors
     } else if cat.starts_with("instrument/") {
         PaletteCategory::PowerSymbols
+    } else if cat.starts_with("ic/mcu") {
+        PaletteCategory::Microcontrollers
     } else {
         PaletteCategory::AnalogIcs
     }
@@ -444,8 +452,8 @@ mod tests {
         assert!(cat.by_id("symbol.ground").is_some());
         assert!(cat.by_id("symbol.power.3v3").is_some());
         assert!(cat.by_id("symbol.power.5v").is_some());
-        // Firmware MCUs are deferred to 0.3 (not in 0.2 palette)
-        assert!(cat.by_id("espressif.esp32-c3").is_none());
+        // Firmware MCUs joined the palette in 0.3 (#171)
+        assert!(cat.by_id("espressif.esp32-c3").is_some());
     }
 
     #[test]
