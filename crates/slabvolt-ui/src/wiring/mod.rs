@@ -328,7 +328,7 @@ mod tests {
     }
 
     fn maybe_write_golden(path: &str, body: &str) {
-        if std::env::var("OF_WRITE_WIRING_GOLDENS").is_ok() {
+        if slabvolt_core::env::env_var("WRITE_WIRING_GOLDENS").is_some() {
             let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
             std::fs::write(root.join(path), body).expect("write golden");
         }

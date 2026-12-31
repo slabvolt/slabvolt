@@ -98,7 +98,7 @@ pub enum FetchError {
 pub fn rom_cache_dirs(release: &str) -> Vec<PathBuf> {
     let release = format!("esp-rom-elfs/{release}");
     let mut dirs = Vec::new();
-    if let Some(dir) = std::env::var_os("OF_ESP_ROM_DIR") {
+    if let Some(dir) = slabvolt_core::env::env_var("ESP_ROM_DIR") {
         dirs.push(PathBuf::from(dir));
     }
     if let Some(temp) = std::env::var_os("RUNNER_TEMP") {
@@ -127,7 +127,7 @@ pub fn fetch_pinned(release: &str, file: &str, want_sha256: &str) -> Result<Vec<
         .map(|d| d.join(file))
         .find(|p| p.is_file())
     else {
-        if std::env::var_os("OF_REQUIRE_ESP_ROM").is_some() {
+        if slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_some() {
             panic!("OF_REQUIRE_ESP_ROM is set but {file} was not found; run scripts/fetch-esp-rom-elfs.sh");
         }
         return Err(FetchError::Missing(file.to_owned()));

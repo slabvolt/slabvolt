@@ -263,7 +263,7 @@ impl ComponentEntry {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FirmwareRef {
-    /// App image (ELF for `direct`, flash `.bin` for `rom`), relative to the circuit file, `/` separated.
+    /// App image (ELF for `direct`, flash `.bin` for `rom`, raw binary for `image`), relative to the circuit file, `/` separated.
     pub app: Spanned<String>,
     /// Lower-case hex SHA-256 of `app`.
     pub app_sha256: Spanned<String>,
@@ -288,6 +288,8 @@ pub enum BootKind {
     Direct,
     /// Real mask ROM + second-stage bootloader (fetched, never committed).
     Rom,
+    /// Raw binary memory image (for example a parallel ROM `.bin`).
+    Image,
 }
 
 impl BootKind {
@@ -296,6 +298,7 @@ impl BootKind {
         match self {
             BootKind::Direct => "direct",
             BootKind::Rom => "rom",
+            BootKind::Image => "image",
         }
     }
 }

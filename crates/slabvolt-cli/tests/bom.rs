@@ -70,14 +70,14 @@ fn a_10k_resistor_buys_the_10k_variant() {
 
 #[test]
 fn a_value_with_no_variant_fails_naming_the_reference() {
-    let dir = temp_dir("4k7");
-    let file = blink_with_r1(&dir, "4700");
+    let dir = temp_dir("470k");
+    let file = blink_with_r1(&dir, "470000");
     let out = bom(&[file.to_str().unwrap()]);
     assert!(!out.status.success());
     assert!(out.stdout.is_empty(), "no partial CSV on stdout");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("R1: no generic.resistor variant has resistance = 4.7k"),
+        err.contains("R1: no generic.resistor variant has resistance = 470k"),
         "{err}"
     );
 }
@@ -185,5 +185,25 @@ fn every_official_demo_generates_offline_html_and_xlsx_bom() {
         assert!(text.contains("<svg"), "{demo}");
         assert!(!text.contains("http://") && !text.contains("https://"), "{demo}");
         assert!(std::fs::read(&xlsx).unwrap().starts_with(b"PK\x03\x04"), "{demo}");
+    }
+}
+
+#[test]
+fn every_bundled_demo_file_has_a_complete_bom() {
+    let mut demos: Vec<PathBuf> = std::fs::read_dir(repo().join("circuits/demos"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().ends_with(".circuit.toml"))
+        .collect();
+    demos.sort();
+    assert_eq!(demos.len(), 9, "bundled demos: {demos:?}");
+    for demo in &demos {
+        let out = bom(&[demo.to_str().unwrap()]);
+        assert!(
+            out.status.success(),
+            "{} failed: {}",
+            demo.display(),
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
