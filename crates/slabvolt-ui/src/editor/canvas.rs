@@ -92,6 +92,24 @@ pub struct EditorState {
     pub groups: GroupFilter,
     /// Monotonic counter for generating unique drag `MergeKey`s.
     next_drag_id: u64,
+    /// The command palette asked to show the editable canvas for a demo
+    /// circuit, so a chosen component or net is visible and selected.
+    pub palette_reveal_canvas: bool,
+    /// Component or net the command palette chose; the canvas centres it
+    /// and scrolls it into view on the next frame.
+    pub reveal: Option<RevealTarget>,
+    /// View shift (screen points) applied to centre a revealed item when
+    /// the canvas is taller than its visible area.
+    pub view_shift: [f32; 2],
+}
+
+/// What the command palette wants the canvas to bring into view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RevealTarget {
+    /// A component or symbol reference.
+    Component(String),
+    /// A net name.
+    Net(String),
 }
 
 impl EditorState {
