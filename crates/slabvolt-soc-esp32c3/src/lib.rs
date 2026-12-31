@@ -75,11 +75,13 @@ pub use boot::{FlashBoot, FlashBootError};
 pub use bus::SocBus;
 pub use component::{BootImage, Esp32c3Component, QUIESCENT_A, QUIESCENT_WFI_A, UART0_PORT, register, register_all};
 pub use engine::{
-    DebugStop, Esp32c3Engine, InputWatch, PinLink, adc_request_code, adc_value_code, all_pin_codes, decode_adc_request,
-    decode_input_code, decode_pin_code, initial_input_level, input_code, input_watches, pin_code,
+    DebugStop, Esp32c3Engine, InputWatch, MAX_ENGINE_ID, PinLink, adc_request_code, adc_request_code_for,
+    adc_value_code, all_pin_codes, all_pin_codes_for, decode_adc_request, decode_adc_request_with_engine,
+    decode_input_code, decode_pin_code, decode_pin_code_with_engine, initial_input_level, input_code, input_watches,
+    pin_code, pin_code_for,
 };
 pub use gpio::{GPIO_COUNT, PinOut, VIH_FRACTION, VIL_FRACTION};
 pub use intmatrix::IntMatrix;
-pub use pad::{add_pin_drivers, hook_pin, pin_actions, pin_driver_names, pin_legs};
+pub use pad::{add_pin_drivers, hook_pin, hook_pin_for, pin_actions, pin_driver_names, pin_legs};
 pub use soc::{CHIP_ID, Esp32c3, LoadError, PinEdge, UartByte};
 pub use watchdog::{ResetKind, ResetSource, WatchdogReset};

@@ -11,9 +11,13 @@ use slabvolt_core::{Engine, SimTime};
 use slabvolt_engine::{ComponentSpec, Firmware, Registry};
 use slabvolt_firmware::ElfImage;
 
-use crate::engine::{Esp32c3Engine, PinLink, adc_request_code, adc_value_code, initial_input_level, input_code};
+use crate::engine::{
+    Esp32c3Engine, MAX_ENGINE_ID, PinLink, adc_request_code_for, adc_value_code, initial_input_level, input_code,
+};
 use crate::gpio::{GPIO_COUNT, PinOut, VIH_FRACTION, VIL_FRACTION};
-use crate::pad::{LATCH_UP_TEST_A, VIH_MAX_ABOVE_VDD, VIL_MIN, add_pin_clamps, add_pin_drivers, clamp_names, hook_pin};
+use crate::pad::{
+    LATCH_UP_TEST_A, VIH_MAX_ABOVE_VDD, VIL_MIN, add_pin_clamps, add_pin_drivers, clamp_names, hook_pin_for,
+};
 use crate::rom::{RomImage, boot_from_rom};
 use crate::soc::Esp32c3;
 
@@ -134,6 +138,8 @@ pub struct Esp32c3Component {
     adc_pads: Vec<u8>,
     /// Kernel event target for pin/ADC events (set before [`Self::take_engine`]).
     analog_target: u32,
+    /// This CPU's own kernel engine ID (set in [`Component::attach`], defaults to 0).
+    cpu_engine_id: u32,
     /// Net name for 3V3 after elaborate.
     vdd_net: Option<String>,
     /// Net name for GND after elaborate.
@@ -218,6 +224,7 @@ impl Esp32c3Component {
             input_levels: BTreeMap::new(),
             adc_pads: Vec::new(),
             analog_target: 1,
+            cpu_engine_id: 0,
             vdd_net: None,
             gnd_net: None,
             gpio_nets: BTreeMap::new(),
@@ -345,10 +352,10 @@ impl Esp32c3Component {
         UART0_PORT
     }
 
-    /// Wire GPIO pad codes into `analog` for every connected GPIO.
-    pub fn hook_gpio_outputs(&self, analog: &mut AnalogEngine) {
+    /// Wire GPIO pad codes into `analog` for every connected GPIO, namespaced by `cpu_target`.
+    pub fn hook_gpio_outputs(&self, analog: &mut AnalogEngine, cpu_target: u32) {
         for &pin in &self.gpios {
-            hook_pin(analog, &self.info.refdes, pin);
+            hook_pin_for(analog, cpu_target, &self.info.refdes, pin);
         }
     }
 
@@ -389,14 +396,26 @@ impl Esp32c3Component {
         Ok(())
     }
 
-    /// Register ADC sample points for connected ADC pads (GPIO0–4 / pad 0–4, GPIO5 = ADC2).
-    pub fn hook_adc(&self, analog: &mut AnalogEngine) -> Result<(), String> {
+    /// Register ADC sample points for connected ADC pads (GPIO0–4 / pad 0–4, GPIO5 = ADC2),
+    /// routing sample replies back to `cpu_target`.
+    pub fn hook_adc(&self, analog: &mut AnalogEngine, cpu_target: u32) -> Result<(), String> {
+        if cpu_target > MAX_ENGINE_ID {
+            return Err(format!(
+                "{}: CPU engine id {cpu_target} exceeds maximum {MAX_ENGINE_ID}",
+                self.info.refdes
+            ));
+        }
         for &pad in &self.adc_pads {
             let Some(net) = self.gpio_nets.get(&pad) else {
                 continue;
             };
             analog
-                .sample_on(adc_request_code(pad), &format!("v({net})"), 0, adc_value_code(pad))
+                .sample_on(
+                    adc_request_code_for(cpu_target, pad),
+                    &format!("v({net})"),
+                    cpu_target,
+                    adc_value_code(pad),
+                )
                 .map_err(|e| e.to_string())?;
         }
         Ok(())
@@ -427,6 +446,7 @@ impl Esp32c3Component {
     fn make_engine(&mut self) -> Option<Esp32c3Engine> {
         let soc = self.soc.take()?;
         let mut eng = Esp32c3Engine::new(&self.info.refdes, soc);
+        eng.set_engine_id(self.cpu_engine_id);
         for &pin in &self.gpios {
             eng.link_pin(PinLink {
                 pin,
@@ -511,9 +531,16 @@ impl Component for Esp32c3Component {
         let cpu = cx
             .own_engine_id()
             .ok_or_else(|| ElabError::msg(format!("{}: no engine id for the CPU", self.info.refdes)))?;
-        self.hook_gpio_outputs(cx.analog());
+        if cpu > MAX_ENGINE_ID {
+            return Err(ElabError::msg(format!(
+                "{}: CPU engine id {cpu} exceeds maximum {MAX_ENGINE_ID}",
+                self.info.refdes
+            )));
+        }
+        self.cpu_engine_id = cpu;
+        self.hook_gpio_outputs(cx.analog(), cpu);
         self.hook_gpio_inputs(cx.analog(), cpu).map_err(ElabError::msg)?;
-        self.hook_adc(cx.analog()).map_err(ElabError::msg)?;
+        self.hook_adc(cx.analog(), cpu).map_err(ElabError::msg)?;
         self.record_input_levels(|name| cx.op_value(name));
         if let Some(soc) = &self.soc {
             let t = soc.hart.local_time();
@@ -536,8 +563,13 @@ impl Component for Esp32c3Component {
         let Some(vdd) = &self.vdd_net else {
             return;
         };
-        let v = view.value(&format!("v({vdd})")).unwrap_or(0.0);
-        let i_q = v * self.quiescent_a / 3.3;
+        let v_vdd = view.value(&format!("v({vdd})")).unwrap_or(0.0);
+        let v_gnd = self
+            .gnd_net
+            .as_ref()
+            .and_then(|n| view.value(&format!("v({n})")))
+            .unwrap_or(0.0);
+        let i_q = (v_vdd - v_gnd) * self.quiescent_a / 3.3;
         // Each GPIO pad is a high-side leg from 3V3 and a low-side leg to
         // GND (`pad::add_pin_drivers`); a driver's probe `i(name)` is the
         // current out of its first terminal, so the leg currents are
