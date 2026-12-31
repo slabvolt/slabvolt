@@ -92,6 +92,15 @@ pub trait Bus {
         false
     }
 
+    /// Return `true` (once) after the SoC changed which instruction bytes
+    /// an address holds without the hart storing to it: a flash MMU remap,
+    /// an instruction-cache invalidate or disable, or newly loaded code.
+    /// The hart then drops its decoded-instruction cache before its next
+    /// fetch, even on a cache hit (a hit never reaches the bus).
+    fn take_icache_invalidate(&mut self) -> bool {
+        false
+    }
+
     /// Return `true` (once) after an access that needs the rest of the
     /// simulation to catch up, typically any peripheral register access. The
     /// run loop then stops after the current instruction so the scheduler can
