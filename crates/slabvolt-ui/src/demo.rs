@@ -117,6 +117,8 @@ pub struct SlabvoltDemo {
     inspect: crate::inspect_card::Inspect,
     /// DC values written on the schematic (#213; off by default).
     show_dc_values: bool,
+    /// Part references, values and net labels hidden on the schematic (#201).
+    hide_labels: bool,
     /// The look (saved; Classic by default) and the theme last applied to
     /// the egui context.
     theme: ThemeKind,
@@ -264,6 +266,7 @@ impl SlabvoltDemo {
             show_current_flow: prefs.show_current_flow,
             inspect: crate::inspect_card::Inspect::default(),
             show_dc_values: prefs.show_dc_values,
+            hide_labels: prefs.hide_labels,
             theme: appearance.theme(),
             layout: appearance.layout(),
             applied_theme: None,
@@ -731,6 +734,26 @@ impl SlabvoltDemo {
         };
         self.log(Level::Info, Source::Ui, text, Some(sim));
         self.save_prefs(|p| p.show_dc_values = on);
+    }
+
+    /// The header's "Hide labels" box: saved, and logged on a change.
+    fn hide_labels_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut hide = self.hide_labels;
+        let r = ui
+            .checkbox(&mut hide, "Hide labels")
+            .on_hover_text("Hide part references, values and net labels on the schematic for a clean view");
+        if !r.changed() {
+            return;
+        }
+        self.hide_labels = hide;
+        crate::labels::set_hidden(ui.ctx(), hide);
+        let text = if hide {
+            "Schematic labels hidden"
+        } else {
+            "Schematic labels shown"
+        };
+        self.log(Level::Info, Source::Ui, text, Some(sim));
+        self.save_prefs(|p| p.hide_labels = hide);
     }
 
     /// The wires draw the same snapshot as the rest of the view.
@@ -1422,6 +1445,7 @@ impl SlabvoltDemo {
 
     /// Draw the demo. The kernel runs on the worker thread.
     pub fn ui(&mut self, ui: &mut Ui) {
+        crate::labels::set_hidden(ui.ctx(), self.hide_labels);
         self.now = ui.input(|i| i.time);
         let ctx = ui.ctx().clone();
         self.poll_open();
@@ -1731,6 +1755,7 @@ impl SlabvoltDemo {
                     ui.add_space(12.0);
                     self.current_flow_toggle(ui, snap.time);
                     self.dc_values_toggle(ui, snap.time);
+                    self.hide_labels_toggle(ui, snap.time);
                     self.about_button(ui);
                     ui.add_space(12.0);
                 });
@@ -2132,6 +2157,8 @@ impl SlabvoltDemo {
                 self.current_flow_toggle(ui, snap.time);
                 ui.add_space(8.0);
                 self.dc_values_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.hide_labels_toggle(ui, snap.time);
             });
         });
     }
