@@ -504,6 +504,7 @@ fn draw(
     crate::wire_flow::paint(ui, &painter, file.circuit.name.as_str(), board, meters.wires, |p| {
         fit.screen(p.x, p.y + 4.0)
     });
+    crate::dc_values::paint(&painter, board, meters.dc, |p| fit.screen(p.x, p.y + 4.0));
     (meter_layer(ui, xy, &painter, &points, meters, muted), pressed)
 }
 
@@ -540,6 +541,7 @@ mod tests {
             readings: &[],
             bench: Default::default(),
             wires: None,
+            dc: None,
         };
         let led = super::LedState {
             duty: None,
