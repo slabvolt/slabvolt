@@ -23,6 +23,8 @@ pub mod brand;
 #[cfg(feature = "gui")]
 mod button;
 #[cfg(feature = "gui")]
+mod canvas_theme;
+#[cfg(feature = "gui")]
 mod command_palette;
 #[cfg_attr(not(feature = "gui"), allow(dead_code, unused_imports))]
 mod console;
@@ -32,6 +34,7 @@ mod dc_values;
 mod demo;
 #[cfg(feature = "gui")]
 mod digital_ui;
+pub mod first_run;
 #[cfg(feature = "gui")]
 mod focus_ring;
 #[cfg(feature = "gui")]

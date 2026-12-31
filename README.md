@@ -22,6 +22,18 @@ It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today, and t
 - Every part is orderable. Parts are data (`part.toml`) with a manufacturer part number, supplier links and a ZAR price, so the BOM and the build checklist come straight from the circuit file.
 - Readings are never faked. Meters and scopes show what the solver computed. When a circuit is wrong, the error names the schematic component, and the UI stays up.
 
+## Install
+
+There are no tagged releases yet, so for now build from source with the Quickstart below. From the first release, Linux (x64 and arm64) and macOS (Intel and Apple silicon) can install the desktop app and the `slabvolt` command with one line:
+
+```sh
+curl -fsSL https://github.com/slabvolt/slabvolt/releases/latest/download/install.sh | sh
+```
+
+With `wget`, use `wget -qO- https://github.com/slabvolt/slabvolt/releases/latest/download/install.sh | sh`. The installer puts `slabvolt-app` and `slabvolt` in `~/.local/bin` and adds a Linux desktop entry or `~/Applications/Slabvolt.app` on macOS. Run it again with `--uninstall` to remove them. Windows users download the `.zip` from the [releases page](https://github.com/slabvolt/slabvolt/releases).
+
+The release binaries are not signed or notarized yet. On macOS, if Gatekeeper blocks the app, open it once, then go to System Settings, Privacy & Security, and click Open Anyway, or run `xattr -d com.apple.quarantine ~/Applications/Slabvolt.app`. On Windows, if SmartScreen shows "Windows protected your PC", click More info, then Run anyway. Check the download against `SHA256SUMS` first. The [install guide](docs/src/guide/install.md) covers manual installs, uninstalling, and the first-run prompt.
+
 ## Quickstart
 
 You need Rust 1.95 or newer (edition 2024). `rust-toolchain.toml` selects stable with rustfmt, clippy and the `wasm32-unknown-unknown` target. On Windows, build from a shell with the MSVC Build Tools environment loaded (see [`AGENTS.md`](AGENTS.md) section 9).
