@@ -13,6 +13,7 @@
 //!   on each other.
 
 mod engine;
+pub mod env;
 
 pub use engine::{Engine, EngineError, EngineId, HOST, Kernel, KernelStats, Stop, SyncCtx};
 

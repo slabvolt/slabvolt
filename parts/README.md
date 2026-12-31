@@ -12,7 +12,7 @@ including supply and ground pins. Instrument profiles (multimeter, scope, PSU, l
 
 Every part is a **pack** (format 1): top-level `format = 1`, `[part] api` and `capabilities`, `bom = false` for bench equipment, and a `[symbol]` the schematic draws from shape data. The format is described in [`docs/design/component-packs.md`](../docs/design/component-packs.md). `slabvolt validate-parts parts/` checks every pack. Symbols that are not parts (the ground mark) live in `parts/symbols/<name>/symbol.toml`.
 
-Current parts:
+The library has 62 official part packs:
 
 | Folder | Part id | Part |
 |---|---|---|

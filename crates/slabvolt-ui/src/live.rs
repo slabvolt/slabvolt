@@ -125,6 +125,10 @@ pub(crate) struct Snapshot {
     /// Every net's voltage and every part's pin currents at `time` (time
     /// travel keeps them; moving-current wires will draw from them).
     pub circuit: CircuitState,
+    /// Latest component stress states (#143).
+    pub stress: Vec<slabvolt_circuit::stress::ComponentStress>,
+    /// Every stress state change so far, oldest first (the UI logs new ones).
+    pub stress_events: Vec<slabvolt_circuit::stress::StressEvent>,
     /// Document revision last elaborated via `Command::LoadDocument`, if any.
     pub doc_revision: Option<u64>,
     /// Normal simulation vs. DC operating point Preview fallback (M0 §7.1 #4).
@@ -177,6 +181,8 @@ impl Snapshot {
             scope_warning: None,
             generation: 0,
             circuit: CircuitState::default(),
+            stress: Vec::new(),
+            stress_events: Vec::new(),
             doc_revision: None,
             sim_mode: SimMode::Normal,
         }
@@ -515,6 +521,8 @@ fn file_snapshot(s: &mut SessionSim, snap: &mut Snapshot) {
     snap.logic = s.logic();
     snap.layout = s.layout();
     snap.circuit = s.circuit_state(&snap.layout);
+    snap.stress = s.stress();
+    snap.stress_events = s.stress_events();
     snap.scope_warning = s.scope_history_warning();
 }
 
@@ -800,7 +808,7 @@ mod tests {
         let msg = e.to_string();
         if msg.contains("fetch-esp-rom-elfs") || msg.contains("not bundled") {
             assert!(
-                std::env::var_os("OF_REQUIRE_ESP_ROM").is_none(),
+                slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_none(),
                 "OF_REQUIRE_ESP_ROM is set but the ROM was not found: {msg}"
             );
             true
@@ -1048,7 +1056,12 @@ mod tests {
         let d0 = s0.pwm_duty.expect("a duty at 0.5");
         assert!((d0 - 52.99).abs() < 1.0, "duty {d0} % at 0.5");
         live.send(Command::SetPot(0.1));
-        let t = s0.time;
+        // The worker applies commands between slices; at MAX_SPEED the sim
+        // can pass t + 40 ms before it pops SetPot, so wait for the pot
+        // itself before timing the new duty from that moment.
+        let applied = wait_for(&live, |s| (s.pot - 0.1).abs() < 1e-9);
+        assert!((applied.pot - 0.1).abs() < 1e-9, "pot {}", applied.pot);
+        let t = applied.time;
         let s1 = wait_for(&live, |s| s.time > t + 40e-3);
         assert_eq!(s1.error, None);
         assert!((s1.pot - 0.1).abs() < 1e-9, "pot {}", s1.pot);
@@ -1064,15 +1077,25 @@ mod tests {
         use crate::kind::DemoKind;
 
         let live = super::LiveSession::start(DemoKind::Ne555Monostable);
-        live.send(Command::SetSpeed(MAX_SPEED));
+        // Run at 1x real time (~220 ms total): at MAX_SPEED (10x), 10-15 ms of
+        // CI thread scheduling jitter advances past the 110 ms monostable pulse
+        // before the test checks `lit`.
+        live.send(Command::SetSpeed(1.0));
         let idle = wait_for(&live, |s| !s.booting && s.time > 20e-3);
         assert_eq!(idle.error, None);
         assert!(idle.led_instant < 0.01, "idle {} mA", idle.led_instant);
         live.send(Command::SetButton(true));
-        let t = idle.time;
+        // The worker applies commands between slices; at MAX_SPEED the sim
+        // can pass idle.time + 20 ms before it pops SetButton(true), so wait
+        // for the switch itself and time the pulse from the press.
+        let pressed = wait_for(&live, |s| s.button);
+        assert!(pressed.button, "the switch is closed");
+        let t = pressed.time;
         let held = wait_for(&live, |s| s.time > t + 20e-3);
         assert!(held.button, "the switch is closed");
         live.send(Command::SetButton(false));
+        let released = wait_for(&live, |s| !s.button);
+        assert!(!released.button, "the switch is open again");
         let lit = wait_for(&live, |s| s.time > t + 60e-3);
         assert!(
             lit.led_instant > 5.0,

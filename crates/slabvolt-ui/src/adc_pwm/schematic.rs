@@ -387,6 +387,7 @@ fn draw(
     }
     let canvas = if position.is_some() { "dimmer" } else { "fade" };
     crate::wire_flow::paint(ui, &painter, canvas, board, meters.wires, |p| fit.screen(p.x, p.y));
+    crate::dc_values::paint(&painter, board, meters.dc, |p| fit.screen(p.x, p.y));
     let probe = meter_layer(ui, point, &painter, &probes, meters, muted);
     SchematicHit { button: false, probe }
 }

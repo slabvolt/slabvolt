@@ -69,7 +69,7 @@ fn rom_demo_runs_or_says_the_rom_is_missing() {
     let o = run(&["circuits/demos/fade.circuit.toml", "--until", "1ms", "--uart"]);
     if !o.status.success() && stderr(&o).contains("not bundled") {
         assert!(
-            std::env::var_os("OF_REQUIRE_ESP_ROM").is_none(),
+            slabvolt_core::env::env_var("REQUIRE_ESP_ROM").is_none(),
             "OF_REQUIRE_ESP_ROM is set: {}",
             stderr(&o)
         );
@@ -654,4 +654,13 @@ signal = "v(no)"
     let last: Vec<f64> = lines.last().unwrap().split(',').map(|v| v.parse().unwrap()).collect();
     assert!(last[no_col] > 4.9, "relay NO should be closed at 5 V DC: {last:?}");
     assert!(last[nc_col] < 0.1, "relay NC should be open at 5 V DC: {last:?}");
+}
+
+#[test]
+fn run_prints_a_component_stress_summary() {
+    let o = run(&["circuits/demos/blink.circuit.toml", "--until", "3ms"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let err = stderr(&o);
+    assert!(err.contains("stress summary:"), "{err}");
+    assert!(err.contains("D1") && err.contains("normal"), "{err}");
 }

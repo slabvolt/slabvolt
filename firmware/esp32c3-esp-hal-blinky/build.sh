@@ -39,11 +39,11 @@ dd if="$tmp/merged.bin" of=partitions.bin bs=1024 skip=32 count=3 status=none
 dd if="$tmp/merged.bin" of=app.bin bs=1024 skip=64 status=none
 chmod 644 esp_hal_blinky.elf partitions.bin app.bin
 
-if [ -n "${OF_CHECK_BOOTLOADER:-}" ]; then
+if [ -n "${SLABVOLT_CHECK_BOOTLOADER:-${OF_CHECK_BOOTLOADER:-}}" ]; then
   # espflash writes the flash size and frequency into header byte 3 (0x20:
   # 4 MB, 40 MHz) and re-appends the image SHA-256; the rest of the
   # bootloader is unchanged.
-  python3 - "$OF_CHECK_BOOTLOADER" "$tmp/merged.bin" <<'PY'
+  python3 - "${SLABVOLT_CHECK_BOOTLOADER:-$OF_CHECK_BOOTLOADER}" "$tmp/merged.bin" <<'PY'
 import hashlib, sys
 bl = bytearray(open(sys.argv[1], 'rb').read())
 merged = open(sys.argv[2], 'rb').read()

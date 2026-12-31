@@ -1,0 +1,49 @@
+# 5 V CMOS full-can crystal clock oscillator (DIP-14 footprint: 1 EN, 7 GND, 8 OUT, 14 VCC).
+# Must be a CMOS-level output can for Z84C00 CLK (VIH >= VCC - 0.6 V); a TTL-only can is out of spec.
+format = 1
+
+[part]
+id = "generic.clock-oscillator"
+name = "5 V CMOS Clock Oscillator (DIP-14 Can)"
+category = "clock/oscillator"
+datasheet = "https://abracon.com/Oscillators/ACO.pdf"
+model = "rust:clock-oscillator"
+verification = "datasheet"
+api = 1
+capabilities = ["digital.logic", "rust.model", "symbol.schematic"]
+
+[[pin]]
+number = "1"
+name = "EN"
+kind = "input"
+[[pin]]
+number = "7"
+name = "GND"
+kind = "power"
+[[pin]]
+number = "8"
+name = "OUT"
+kind = "output"
+[[pin]]
+number = "14"
+name = "VCC"
+kind = "power"
+
+[electrical]
+vcc = { min = 4.5, typ = 5.0, max = 5.5, unit = "V" }
+voh = { min = 4.5, unit = "V", note = "CMOS rail-to-rail output (meets Z84C00 VCC - 0.6 V)" }
+
+[[variant]]
+label = "3.6864 MHz 5 V CMOS DIP-14 oscillator"
+mpn = "ACO-3.6864MHZ-EK"
+manufacturer = "Abracon"
+footprint = "Oscillator:Oscillator_DIP-14"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "OSC"
+body = [0.0, 0.0, 84.0, 64.0]

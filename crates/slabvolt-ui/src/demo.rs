@@ -4,8 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::{
-    Align2, Color32, ComboBox, Event, FontId, Frame, Margin, Pos2, Rect, RichText, Sense, Shape, Slider, Stroke, Ui,
-    pos2, vec2,
+    Align2, ComboBox, Event, FontId, Frame, Margin, Pos2, Rect, RichText, Sense, Shape, Slider, Stroke, Ui, pos2, vec2,
 };
 use slabvolt_core::SimTime;
 use slabvolt_instruments::{Candidate, Delivery, Multimeter, PartPins, SerialMonitor, candidates};
@@ -54,6 +53,8 @@ pub struct SlabvoltDemo {
     kind: DemoKind,
     session: LiveSession,
     monitor: SerialMonitor,
+    /// Stress state changes already written to the log console (#143).
+    stress_logged: usize,
     serial_panel: SerialMonitorPanel,
     uart_cursor: usize,
     pot: f64,
@@ -112,6 +113,10 @@ pub struct SlabvoltDemo {
     fits_stale: bool,
     /// Moving-current wires on the schematic (COD-13; off by default).
     show_current_flow: bool,
+    /// Click-to-inspect part or net card (#199), run view only.
+    inspect: crate::inspect_card::Inspect,
+    /// DC values written on the schematic (#213; off by default).
+    show_dc_values: bool,
     /// The look (saved; Classic by default) and the theme last applied to
     /// the egui context.
     theme: ThemeKind,
@@ -166,6 +171,14 @@ pub struct SlabvoltDemo {
     pending_dc_op: bool,
     /// First-launch welcome & quick-start onboarding state (Editor E7, #170).
     onboarding: crate::editor::OnboardingState,
+    /// Unified Ctrl+K / Cmd+K command and part search palette (#207).
+    command_palette: crate::command_palette::PaletteState,
+    /// Keys the palette consumed this frame.
+    palette_keys: crate::command_palette::PaletteKeys,
+    /// Instrument the palette asked to bring into view.
+    palette_scroll: Option<crate::command_palette::Instrument>,
+    /// `doc.revision` the canvas view shift belongs to.
+    palette_view_rev: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,6 +220,7 @@ impl SlabvoltDemo {
             kind: DemoKind::Blink,
             session: LiveSession::start_with(DemoKind::Blink, prefs.scope.event_headroom()),
             monitor,
+            stress_logged: 0,
             serial_panel: SerialMonitorPanel::default(),
             uart_cursor: 0,
             pot: 0.5,
@@ -248,6 +262,8 @@ impl SlabvoltDemo {
             fits_stale: true,
             show_startup_animation: prefs.show_startup_animation,
             show_current_flow: prefs.show_current_flow,
+            inspect: crate::inspect_card::Inspect::default(),
+            show_dc_values: prefs.show_dc_values,
             theme: appearance.theme(),
             layout: appearance.layout(),
             applied_theme: None,
@@ -286,6 +302,10 @@ impl SlabvoltDemo {
             } else {
                 prefs.onboarding_dismissed
             }),
+            command_palette: crate::command_palette::PaletteState::default(),
+            palette_keys: crate::command_palette::PaletteKeys::default(),
+            palette_scroll: None,
+            palette_view_rev: 0,
         };
         demo.log_loaded();
         demo
@@ -675,6 +695,42 @@ impl SlabvoltDemo {
         };
         self.log(Level::Info, Source::Ui, text, Some(sim));
         self.save_prefs(|p| p.show_current_flow = on);
+    }
+
+    /// The DC values overlay for the snapshot being drawn, when it is on.
+    fn dc_overlay(&self, view_snap: &Snapshot) -> Option<crate::dc_values::DcOverlay> {
+        if !self.show_dc_values {
+            return None;
+        }
+        let pinned = self.pin.is_some();
+        if self.is_editor_active() {
+            Some(crate::dc_values::DcOverlay::from_file(
+                &self.doc.file,
+                view_snap,
+                pinned,
+            ))
+        } else {
+            crate::dc_values::DcOverlay::new(self.kind, view_snap, pinned)
+        }
+    }
+
+    /// The header's "DC values" box: saved, and logged on a change.
+    fn dc_values_toggle(&mut self, ui: &mut Ui, sim: f64) {
+        let mut on = self.show_dc_values;
+        let r = ui.checkbox(&mut on, "DC values").on_hover_text(
+            "Write each net's voltage, each pin's current and each part's power on the schematic; a current the model does not give reads 'not modelled'",
+        );
+        if !r.changed() {
+            return;
+        }
+        self.show_dc_values = on;
+        let text = if on {
+            "DC values overlay on"
+        } else {
+            "DC values overlay off"
+        };
+        self.log(Level::Info, Source::Ui, text, Some(sim));
+        self.save_prefs(|p| p.show_dc_values = on);
     }
 
     /// The wires draw the same snapshot as the rest of the view.
@@ -1086,7 +1142,12 @@ impl SlabvoltDemo {
                         } else {
                             self.file_history.error = None;
                             self.editor.palette_open = true;
-                            self.log(Level::Info, Source::Ui, format!("{label} (undoable with Ctrl+Z)"), None);
+                            self.log(
+                                Level::Info,
+                                Source::Ui,
+                                format!("{label} (undoable with {})", crate::theme::shortcut_label("Z")),
+                                None,
+                            );
                         }
                     }
                     Err(e) => {
@@ -1138,6 +1199,8 @@ impl SlabvoltDemo {
         self.pending_discard = None;
         self.save_then_continue = None;
         self.editor.cancel_tool();
+        self.editor.palette_reveal_canvas = false;
+        self.editor.view_shift = [0.0, 0.0];
         self.editor_error = None;
         if kind != DemoKind::Open
             && let Ok(file) = crate::session_sim::parsed(kind)
@@ -1364,8 +1427,18 @@ impl SlabvoltDemo {
         self.poll_open();
         self.poll_save(&ctx);
         self.poll_diff_pick();
-        self.handle_document_shortcuts(&ctx);
-        self.handle_transport_shortcuts(&ctx);
+        // Esc closes an open inspect card before it reaches time travel or the editor.
+        if self.inspect.is_open()
+            && !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.inspect.close();
+        }
+        self.palette_keys = crate::command_palette::handle_keys(&ctx, &mut self.command_palette);
+        if !self.command_palette.open {
+            self.handle_document_shortcuts(&ctx);
+            self.handle_transport_shortcuts(&ctx);
+        }
         self.handle_close_guard(&ctx);
         self.sync_window_title(&ctx);
         let mut snap = self.session.snapshot();
@@ -1384,6 +1457,7 @@ impl SlabvoltDemo {
         };
         if snap.generation != self.generation {
             self.generation = snap.generation;
+            self.stress_logged = 0;
             self.reset_monitor();
         }
         if snap.kind == self.kind && !snap.booting {
@@ -1475,6 +1549,7 @@ impl SlabvoltDemo {
 
         self.sync_live_editor(&ctx, &snap);
         self.show_onboarding_window(&ctx);
+        self.show_command_palette(&ctx);
 
         if snap.playing || snap.booting {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -1578,7 +1653,10 @@ impl SlabvoltDemo {
     }
 
     fn is_editor_active(&self) -> bool {
-        self.kind == DemoKind::Open || !self.doc.is_demo() || self.editor.palette_open
+        self.kind == DemoKind::Open
+            || !self.doc.is_demo()
+            || self.editor.palette_open
+            || self.editor.palette_reveal_canvas
     }
 
     /// The Classic layout: one scrolling page per demo.
@@ -1650,6 +1728,7 @@ impl SlabvoltDemo {
                     self.appearance_controls(ui);
                     ui.add_space(12.0);
                     self.current_flow_toggle(ui, snap.time);
+                    self.dc_values_toggle(ui, snap.time);
                     self.about_button(ui);
                     ui.add_space(12.0);
                 });
@@ -1675,12 +1754,15 @@ impl SlabvoltDemo {
                 psu_readout(ui, view_snap, view_band);
                 self.update_status(snap);
                 ui.add_space(4.0);
+                crate::status_sentence::show(ui, view_snap, crate::status_sentence::Run::of(snap));
+                ui.add_space(4.0);
                 self.status_strip(ui, view_snap);
 
                 self.bounce_controls(ui, snap, view_snap);
 
                 ui.add_space(8.0);
                 self.profile_bar(ui, Some(snap.time));
+                self.palette_scroll_here(ui, crate::command_palette::Instrument::Meters);
                 self.meter_bar(ui, view_snap, Some(snap.time));
 
                 ui.add_space(8.0);
@@ -1694,8 +1776,10 @@ impl SlabvoltDemo {
                 // pauses it and shows in the status strip; the instruments keep
                 // the last good readings.
                 let prev = (self.time_div, self.scope_hold);
+                self.palette_scroll_here(ui, crate::command_palette::Instrument::Scope);
                 let hit = {
                     let wires = self.wire_overlay(view_snap);
+                    let dc = self.dc_overlay(view_snap);
                     let view = MeterView {
                         arm: self.arm,
                         pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
@@ -1703,6 +1787,7 @@ impl SlabvoltDemo {
                         readings: &view_snap.meter_readings,
                         bench: self.bench,
                         wires: wires.as_ref(),
+                        dc: dc.as_ref(),
                     };
                     let editor_active = self.is_editor_active();
                     // While pinned, don't feed or update the live Hold
@@ -1721,6 +1806,7 @@ impl SlabvoltDemo {
                             view_snap.supply_status,
                             &self.erc_cache.3,
                             wires.as_ref(),
+                            dc.as_ref(),
                             &mut self.editor_error,
                         );
                         ui.add_space(12.0);
@@ -1751,6 +1837,10 @@ impl SlabvoltDemo {
                     }
                 };
                 self.log_scope_changes(prev, snap);
+                if !self.is_editor_active() {
+                    crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
+                }
+                self.update_inspect(ui, view_snap, &hit);
                 self.apply_hit(hit, snap, view_snap);
                 ui.add_space(12.0);
                 self.serial_and_logic(ui, snap, view_snap);
@@ -1777,12 +1867,13 @@ impl SlabvoltDemo {
             .rect;
         let bottom = egui::Panel::bottom(("dash-status", 0))
             .resizable(false)
-            .exact_size(crate::status::STRIP_HEIGHT + DASH_GAP + DASH_FOOTER_H)
+            .exact_size(crate::status::STRIP_HEIGHT + DASH_GAP + DASH_FOOTER_H + crate::status_sentence::ROW_HEIGHT)
             .frame(Frame::NONE.inner_margin(Margin {
                 top: gap,
                 ..Margin::ZERO
             }))
             .show(ui, |ui| {
+                crate::status_sentence::show(ui, view_snap, crate::status_sentence::Run::of(snap));
                 self.status_strip(ui, view_snap);
                 // Facts only: version, demo, run state and speed.
                 let state = if snap.booting {
@@ -1924,6 +2015,7 @@ impl SlabvoltDemo {
                         self.bounce_controls(ui, snap, view_snap);
                         ui.add_space(8.0);
                         self.profile_bar(ui, Some(snap.time));
+                        self.palette_scroll_here(ui, crate::command_palette::Instrument::Meters);
                         self.meter_bar(ui, view_snap, Some(snap.time));
                         ui.add_space(8.0);
                         readouts(ui, view_snap);
@@ -1935,6 +2027,7 @@ impl SlabvoltDemo {
                         let pos = self.kind.has_pot().then_some(view_snap.pot);
                         let hit = {
                             let wires = self.wire_overlay(view_snap);
+                            let dc = self.dc_overlay(view_snap);
                             let view = MeterView {
                                 arm: self.arm,
                                 pending_a: self.pending_a.as_ref().map(|p| p.id.as_str()),
@@ -1942,6 +2035,7 @@ impl SlabvoltDemo {
                                 readings: &view_snap.meter_readings,
                                 bench: self.bench,
                                 wires: wires.as_ref(),
+                                dc: dc.as_ref(),
                             };
                             if self.is_editor_active() {
                                 crate::editor::ui::show_editor_canvas(
@@ -1951,6 +2045,7 @@ impl SlabvoltDemo {
                                     view_snap.supply_status,
                                     &self.erc_cache.3,
                                     wires.as_ref(),
+                                    dc.as_ref(),
                                     &mut self.editor_error,
                                 );
                                 SchematicHit {
@@ -1961,6 +2056,10 @@ impl SlabvoltDemo {
                                 schematic(ui, self.kind, current, brightness(current), pos, view_snap, &view)
                             }
                         };
+                        if !self.is_editor_active() {
+                            crate::stress::overlay(ui, self.kind, Some(view_snap.pot), &view_snap.stress);
+                        }
+                        self.update_inspect(ui, view_snap, &hit);
                         self.apply_hit(hit, snap, view_snap);
                         ui.add_space(12.0);
                         self.serial_and_logic(ui, snap, view_snap);
@@ -2029,6 +2128,8 @@ impl SlabvoltDemo {
                 self.startup_checkbox(ui, Some(snap.time));
                 ui.add_space(8.0);
                 self.current_flow_toggle(ui, snap.time);
+                ui.add_space(8.0);
+                self.dc_values_toggle(ui, snap.time);
             });
         });
     }
@@ -2050,6 +2151,294 @@ impl SlabvoltDemo {
         self.open_controls(ui);
         if std::mem::take(&mut self.fits_stale) {
             crate::schematic::reset_fits(ui.ctx());
+        }
+    }
+
+    /// Rows for the Ctrl+K palette, built from the open circuit and app state.
+    fn command_palette_entries(&self) -> Vec<crate::command_palette::PaletteEntry> {
+        use crate::command_palette::{AppCommand, Instrument, PaletteAction, PaletteEntry, PaletteKind};
+        let mut out = Vec::new();
+        let cat = crate::editor::catalog();
+        let param_text = |v: &slabvolt_circuit::ParamValue| match v {
+            slabvolt_circuit::ParamValue::Number(n) => format!("{n}"),
+            slabvolt_circuit::ParamValue::Bool(b) => b.to_string(),
+            slabvolt_circuit::ParamValue::Text(t) => t.clone(),
+            slabvolt_circuit::ParamValue::List(l) => l.join(" "),
+        };
+        for c in &self.doc.file.components {
+            let reference = c.reference().to_owned();
+            let part_id = c.part.get_ref().clone();
+            let part_name = cat
+                .parts()
+                .get(&part_id)
+                .map_or_else(|| part_id.clone(), |p| p.part.name.clone());
+            let values: Vec<String> = c.params.values().map(param_text).collect();
+            let mut fields = vec![reference.clone(), part_name.clone(), part_id.clone()];
+            fields.extend(values.iter().cloned());
+            let mut detail = part_name;
+            if !values.is_empty() {
+                detail = format!("{detail}  {}", values.join(" "));
+            }
+            out.push(PaletteEntry {
+                kind: PaletteKind::Component,
+                title: reference.clone(),
+                detail,
+                shortcut: None,
+                fields,
+                action: PaletteAction::SelectComponent(reference),
+            });
+        }
+        for sym in &self.doc.file.symbols {
+            let reference = sym.reference().to_owned();
+            let kind = sym.kind.get_ref().clone();
+            let mut fields = vec![reference.clone(), kind.clone()];
+            if let Some(net) = &sym.net {
+                fields.push(net.clone());
+            }
+            out.push(PaletteEntry {
+                kind: PaletteKind::Component,
+                title: reference.clone(),
+                detail: kind,
+                shortcut: None,
+                fields,
+                action: PaletteAction::SelectComponent(reference),
+            });
+        }
+        for net in &self.doc.file.nets {
+            let name = net.name().to_owned();
+            let mut fields = vec![name.clone()];
+            if let Some(label) = &net.label {
+                fields.push(label.clone());
+            }
+            out.push(PaletteEntry {
+                kind: PaletteKind::Net,
+                title: name.clone(),
+                detail: net.label.clone().unwrap_or_default(),
+                shortcut: None,
+                fields,
+                action: PaletteAction::SelectNet(name),
+            });
+        }
+        let instruments = [
+            (Instrument::Scope, "Scope"),
+            (Instrument::LogicAnalyser, "Logic analyser"),
+            (Instrument::Meters, "Meters"),
+            (Instrument::SerialConsole, "Serial console"),
+            (Instrument::LogConsole, "Log console"),
+        ];
+        for (inst, name) in instruments {
+            out.push(PaletteEntry {
+                kind: PaletteKind::Instrument,
+                title: name.to_owned(),
+                detail: String::new(),
+                shortcut: (inst == Instrument::LogConsole).then_some("`"),
+                fields: vec![name.to_owned()],
+                action: PaletteAction::Instrument(inst),
+            });
+        }
+        for k in crate::kind::PICKER {
+            out.push(PaletteEntry {
+                kind: PaletteKind::Circuit,
+                title: k.label().to_owned(),
+                detail: "Demo".to_owned(),
+                shortcut: None,
+                fields: vec![k.label().to_owned(), k.title().to_owned()],
+                action: PaletteAction::Demo(k),
+            });
+        }
+        for ex in crate::editor::EXAMPLES {
+            out.push(PaletteEntry {
+                kind: PaletteKind::Circuit,
+                title: ex.title.to_owned(),
+                detail: "Example".to_owned(),
+                shortcut: None,
+                fields: vec![ex.title.to_owned(), ex.id.to_owned()],
+                action: PaletteAction::Example(ex.id),
+            });
+        }
+        for path in &self.open_prefs.recent {
+            let name = std::path::Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            out.push(PaletteEntry {
+                kind: PaletteKind::Circuit,
+                title: name.clone(),
+                detail: format!("Recent  {path}"),
+                shortcut: None,
+                fields: vec![name, path.clone()],
+                action: PaletteAction::Recent(std::path::PathBuf::from(path)),
+            });
+        }
+        let commands: [(AppCommand, &str, Option<&'static str>); 19] = [
+            (AppCommand::New, "New circuit", Some("Ctrl+N")),
+            (AppCommand::Open, "Open circuit", Some("Ctrl+O")),
+            (AppCommand::Save, "Save", Some("Ctrl+S")),
+            (AppCommand::SaveAs, "Save as", Some("Ctrl+Shift+S")),
+            (AppCommand::Undo, "Undo", Some("Ctrl+Z")),
+            (AppCommand::Redo, "Redo", Some("Ctrl+Y")),
+            (AppCommand::PartsPalette, "Place part (show parts palette)", None),
+            (AppCommand::Wire, "Wire tool", Some("W")),
+            (AppCommand::Label, "Net label tool", Some("L")),
+            (AppCommand::RotateClockwise, "Rotate clockwise", Some("R")),
+            (
+                AppCommand::RotateCounterClockwise,
+                "Rotate counter-clockwise",
+                Some("Shift+R"),
+            ),
+            (AppCommand::Duplicate, "Duplicate selection", Some("Ctrl+D")),
+            (AppCommand::Delete, "Delete selection", Some("Delete")),
+            (AppCommand::PlayPause, "Run / pause simulation", None),
+            (AppCommand::Reset, "Reset simulation", None),
+            (AppCommand::ToggleTheme, "Switch theme", None),
+            (AppCommand::ToggleLayout, "Switch layout", None),
+            (AppCommand::LogConsole, "Toggle log console", Some("`")),
+            (AppCommand::About, "About Slabvolt", None),
+        ];
+        for (cmd, title, shortcut) in commands {
+            out.push(PaletteEntry {
+                kind: PaletteKind::Command,
+                title: title.to_owned(),
+                detail: String::new(),
+                shortcut,
+                fields: vec![title.to_owned()],
+                action: PaletteAction::Command(cmd),
+            });
+        }
+        out
+    }
+
+    /// Draw the Ctrl+K palette and run the chosen row.
+    fn show_command_palette(&mut self, ctx: &egui::Context) {
+        if self.doc.revision != self.palette_view_rev {
+            self.palette_view_rev = self.doc.revision;
+            self.editor.view_shift = [0.0, 0.0];
+        }
+        if !self.command_palette.open {
+            return;
+        }
+        let entries = self.command_palette_entries();
+        let keys = self.palette_keys;
+        if let Some(action) = crate::command_palette::show(ctx, &mut self.command_palette, keys, &entries) {
+            self.run_palette_action(action, ctx);
+        }
+    }
+
+    /// Select a component or net and bring it into view on the canvas.
+    fn reveal_on_canvas(&mut self, target: crate::editor::canvas::RevealTarget) {
+        self.editor.palette_reveal_canvas = true;
+        self.editor.cancel_tool();
+        self.doc.selection.clear();
+        match &target {
+            crate::editor::canvas::RevealTarget::Component(r) => self.doc.selection.refs.push(r.clone()),
+            crate::editor::canvas::RevealTarget::Net(n) => self.doc.selection.nets.push(n.clone()),
+        }
+        self.editor.reveal = Some(target);
+    }
+
+    /// Run what the user chose in the Ctrl+K palette.
+    fn run_palette_action(&mut self, action: crate::command_palette::PaletteAction, ctx: &egui::Context) {
+        use crate::command_palette::{AppCommand, Instrument, PaletteAction};
+        match action {
+            PaletteAction::SelectComponent(r) => {
+                self.reveal_on_canvas(crate::editor::canvas::RevealTarget::Component(r));
+            }
+            PaletteAction::SelectNet(n) => {
+                self.reveal_on_canvas(crate::editor::canvas::RevealTarget::Net(n));
+            }
+            PaletteAction::Instrument(inst) => {
+                if inst == Instrument::LogConsole {
+                    self.console.open();
+                }
+                self.palette_scroll = Some(inst);
+            }
+            PaletteAction::Demo(kind) => self.select(kind),
+            PaletteAction::Example(id) => {
+                if let Some(ex) = crate::editor::example(id) {
+                    self.request_open_example(ex);
+                }
+            }
+            PaletteAction::Recent(path) => self.request_open_path(path),
+            PaletteAction::Command(cmd) => match cmd {
+                AppCommand::New => self.request_new(),
+                AppCommand::Open => self.request_open(ctx),
+                AppCommand::Save => {
+                    self.save_current(ctx);
+                }
+                AppCommand::SaveAs => self.start_save_as(ctx),
+                AppCommand::Undo => self.perform_undo(),
+                AppCommand::Redo => self.perform_redo(),
+                AppCommand::PartsPalette => self.editor.palette_open = true,
+                AppCommand::Wire => self.editor.arm_wire(),
+                AppCommand::Label => self.editor.arm_label(""),
+                AppCommand::RotateClockwise | AppCommand::RotateCounterClockwise => {
+                    let delta = if cmd == AppCommand::RotateCounterClockwise {
+                        -90
+                    } else {
+                        90
+                    };
+                    if !self.editor.rotate_ghost(delta)
+                        && self.is_editor_active()
+                        && let Err(e) = crate::editor::rotate_selected(&mut self.doc, delta)
+                    {
+                        self.editor_error = Some(e.to_string());
+                    }
+                }
+                AppCommand::Duplicate => {
+                    if self.is_editor_active()
+                        && let Err(e) = crate::editor::duplicate_selected(&mut self.doc)
+                    {
+                        self.editor_error = Some(e.to_string());
+                    }
+                }
+                AppCommand::Delete => {
+                    if self.is_editor_active()
+                        && let Err(e) = crate::editor::delete_selected(&mut self.doc)
+                    {
+                        self.editor_error = Some(e.to_string());
+                    }
+                }
+                AppCommand::PlayPause => {
+                    let snap = self.session.snapshot();
+                    if snap.error.is_none() && !snap.booting {
+                        self.toggle_play(&snap);
+                    }
+                }
+                AppCommand::Reset => self.restart(),
+                AppCommand::ToggleTheme => {
+                    self.theme = match self.theme {
+                        ThemeKind::Classic => ThemeKind::CyberBrutalist,
+                        ThemeKind::CyberBrutalist => ThemeKind::Classic,
+                    };
+                    let appearance = crate::prefs::AppearancePrefs::new(self.theme, self.layout);
+                    self.save_prefs(|p| p.appearance = appearance);
+                }
+                AppCommand::ToggleLayout => {
+                    self.layout = match self.layout {
+                        Layout::Classic => Layout::Dashboard,
+                        Layout::Dashboard => Layout::Classic,
+                    };
+                    let appearance = crate::prefs::AppearancePrefs::new(self.theme, self.layout);
+                    self.save_prefs(|p| p.appearance = appearance);
+                }
+                AppCommand::LogConsole => self.console.open(),
+                AppCommand::About => self.about_open = true,
+            },
+        }
+    }
+
+    /// Scroll an instrument chosen in the palette into view (once).
+    fn palette_scroll_here(&mut self, ui: &egui::Ui, inst: crate::command_palette::Instrument) {
+        if self.palette_scroll == Some(inst) {
+            self.palette_scroll = None;
+            let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 40.0));
+            ui.scroll_to_rect_animation(
+                rect,
+                Some(egui::Align::TOP),
+                egui::style::ScrollAnimation {
+                    points_per_second: f32::INFINITY,
+                    duration: egui::Rangef::new(0.0, 0.0),
+                },
+            );
         }
     }
 
@@ -2258,7 +2647,10 @@ impl SlabvoltDemo {
         let ctx = ui.ctx().clone();
         if ui
             .button("New")
-            .on_hover_text("Create a new empty circuit (Ctrl+N)")
+            .on_hover_text(format!(
+                "Create a new empty circuit ({})",
+                crate::theme::shortcut_label("N")
+            ))
             .clicked()
         {
             self.request_new();
@@ -2266,7 +2658,10 @@ impl SlabvoltDemo {
         let open_busy = self.open_rx.is_some();
         if ui
             .add_enabled(!open_busy, egui::Button::new("Open circuit..."))
-            .on_hover_text("Run any .circuit.toml file, not just the bundled demos (Ctrl+O)")
+            .on_hover_text(format!(
+                "Run any .circuit.toml file, not just the bundled demos ({})",
+                crate::theme::shortcut_label("O")
+            ))
             .clicked()
         {
             self.request_open(&ctx);
@@ -2318,22 +2713,28 @@ impl SlabvoltDemo {
         let save_label = if self.doc.is_dirty() { "Save*" } else { "Save" };
         if ui
             .add_enabled(!save_busy, egui::Button::new(save_label))
-            .on_hover_text("Save circuit in canonical .circuit.toml format (Ctrl+S)")
+            .on_hover_text(format!(
+                "Save circuit in canonical .circuit.toml format ({})",
+                crate::theme::shortcut_label("S")
+            ))
             .clicked()
         {
             self.save_current(&ctx);
         }
         if ui
             .add_enabled(!save_busy, egui::Button::new("Save As..."))
-            .on_hover_text("Save circuit to a new file (Ctrl+Shift+S)")
+            .on_hover_text(format!(
+                "Save circuit to a new file ({})",
+                crate::theme::shortcut_label("Shift+S")
+            ))
             .clicked()
         {
             self.start_save_as(&ctx);
         }
-        let undo_tip = self
-            .doc
-            .undo_label()
-            .map_or_else(|| "Undo (Ctrl+Z)".to_owned(), |l| format!("Undo {l} (Ctrl+Z)"));
+        let undo_tip = self.doc.undo_label().map_or_else(
+            || format!("Undo ({})", crate::theme::shortcut_label("Z")),
+            |l| format!("Undo {l} ({})", crate::theme::shortcut_label("Z")),
+        );
         if ui
             .add_enabled(self.doc.can_undo(), egui::Button::new("Undo"))
             .on_hover_text(undo_tip)
@@ -2341,10 +2742,10 @@ impl SlabvoltDemo {
         {
             self.perform_undo();
         }
-        let redo_tip = self
-            .doc
-            .redo_label()
-            .map_or_else(|| "Redo (Ctrl+Y)".to_owned(), |l| format!("Redo {l} (Ctrl+Y)"));
+        let redo_tip = self.doc.redo_label().map_or_else(
+            || format!("Redo ({})", crate::theme::shortcut_label("Y")),
+            |l| format!("Redo {l} ({})", crate::theme::shortcut_label("Y")),
+        );
         if ui
             .add_enabled(self.doc.can_redo(), egui::Button::new("Redo"))
             .on_hover_text(redo_tip)
@@ -2454,7 +2855,7 @@ impl SlabvoltDemo {
             } else {
                 "Play"
             };
-            let play = egui::Button::new(RichText::new(action).strong().color(Color32::from_rgb(12, 35, 31)))
+            let play = egui::Button::new(RichText::new(action).strong().color(crate::theme::ON_ACCENT_INK))
                 .fill(accent)
                 .min_size(vec2(86.0, 32.0));
             let can_play = snap.error.is_none() && !snap.booting;
@@ -2637,6 +3038,15 @@ impl SlabvoltDemo {
             for m in changes.cleared {
                 self.log(Level::Debug, m.source, format!("Cleared: {}", m.text), Some(snap.time));
             }
+            // A rebuilt run starts its event list again.
+            if snap.stress_events.len() < self.stress_logged {
+                self.stress_logged = 0;
+            }
+            for e in snap.stress_events.iter().skip(self.stress_logged) {
+                let (level, source, text) = crate::stress::log_entry(e);
+                self.log(level, source, text, Some(e.time));
+            }
+            self.stress_logged = snap.stress_events.len();
         }
     }
 
@@ -2683,6 +3093,76 @@ impl SlabvoltDemo {
                 ui.weak("seed 0 is the firmware bounce test train");
             }
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn select_for_test(&mut self, kind: DemoKind) {
+        self.select(kind);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn kind_for_test(&self) -> DemoKind {
+        self.kind
+    }
+
+    #[cfg(test)]
+    pub(crate) fn session_snapshot_time(&self) -> f64 {
+        self.session.snapshot().time
+    }
+
+    #[cfg(test)]
+    pub(crate) fn snapshot_count(&self) -> usize {
+        self.snapshots.len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pin_latest_for_test(&mut self) {
+        if let Some(id) = self.console.log.entries().last().map(|e| e.id) {
+            self.console.select(id);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pinned_time_for_test(&self) -> Option<f64> {
+        self.pin.as_ref().map(|(_, t, _)| *t)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_editor_for_test(&mut self) {
+        self.editor.palette_open = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn inspect_open_for_test(&self) -> bool {
+        self.inspect.is_open()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn editor_selection_for_test(&self) -> Vec<String> {
+        self.doc.selection.refs.clone()
+    }
+
+    /// Click-to-inspect (#199): open, switch or close the part/net card from
+    /// this frame's clicks, then paint it from the snapshot being drawn.
+    fn update_inspect(&mut self, ui: &Ui, view_snap: &Snapshot, hit: &SchematicHit) {
+        let editor = self.is_editor_active();
+        let board = if editor {
+            crate::wiring::Schematic::default()
+        } else {
+            let pos = self.kind.has_pot().then_some(view_snap.pot);
+            boards::board(self.kind, pos)
+        };
+        crate::inspect_card::update_and_show(
+            ui,
+            &mut self.inspect,
+            self.kind,
+            &board,
+            view_snap,
+            self.pin.is_some(),
+            editor,
+            self.arm.is_some(),
+            hit.probe.is_some(),
+        );
     }
 
     /// A press on the schematic's button (live only), or a probe click for a
@@ -2765,12 +3245,16 @@ impl SlabvoltDemo {
             for b in &view_snap.uart {
                 frozen.push_rx(b.at, &[b.byte]);
             }
+            self.palette_scroll_here(ui, crate::command_palette::Instrument::SerialConsole);
             self.serial_panel
                 .show(ui, &mut frozen, "UART0", SimTime::from_secs_f64(view_snap.time));
+            self.palette_scroll_here(ui, crate::command_palette::Instrument::LogicAnalyser);
             crate::digital_ui::show(ui, &view_snap.consoles, &view_snap.logic, view_snap.time);
         } else {
             let now = SimTime::from_secs_f64(snap.time);
+            self.palette_scroll_here(ui, crate::command_palette::Instrument::SerialConsole);
             self.serial_panel.show(ui, &mut self.monitor, "UART0", now);
+            self.palette_scroll_here(ui, crate::command_palette::Instrument::LogicAnalyser);
             crate::digital_ui::show(ui, &snap.consoles, &snap.logic, snap.time);
         }
     }
@@ -4622,6 +5106,7 @@ mod render_tests {
                 readings: &[],
                 bench: BenchProfiles::default(),
                 wires: None,
+                dc: None,
             };
             for width in [980.0, 470.0, 320.0] {
                 let ctx = Context::default();
@@ -5476,5 +5961,228 @@ mod readout_tests {
         app.onboarding.dismiss(true);
         assert!(!app.onboarding.open);
         assert!(app.onboarding.dismissed);
+    }
+
+    use super::*;
+    use egui::Context;
+
+    /// Every piece of text painted in a frame.
+    fn painted_text(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        fn walk(s: &egui::Shape, out: &mut Vec<String>) {
+            match s {
+                egui::Shape::Text(t) => out.push(t.galley.text().to_owned()),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+        out
+    }
+    fn palette_frame(ctx: &Context, app: &mut SlabvoltDemo, events: Vec<egui::Event>) -> Vec<String> {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0))),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.ui(ui));
+        });
+        out.textures_delta.clear();
+        painted_text(&out.shapes)
+    }
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    fn open_palette(ctx: &Context, app: &mut SlabvoltDemo) -> Vec<String> {
+        palette_frame(ctx, app, vec![key(egui::Key::K, egui::Modifiers::COMMAND)]);
+        palette_frame(ctx, app, Vec::new())
+    }
+
+    fn type_text(ctx: &Context, app: &mut SlabvoltDemo, text: &str) -> Vec<String> {
+        palette_frame(ctx, app, vec![egui::Event::Text(text.to_owned())]);
+        palette_frame(ctx, app, Vec::new())
+    }
+
+    #[test]
+    fn ctrl_k_opens_the_palette_in_the_demo_view_and_escape_closes_it() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        let text = palette_frame(&ctx, &mut app, Vec::new());
+        assert!(!text.iter().any(|s| s.contains("UP/DOWN MOVE")));
+        let text = open_palette(&ctx, &mut app);
+        assert!(app.command_palette.open, "Ctrl+K opens the palette");
+        assert!(text.iter().any(|s| s.contains("UP/DOWN MOVE")), "{text:?}");
+        for header in ["COMPONENTS", "NETS", "INSTRUMENTS"] {
+            assert!(text.iter().any(|s| s == header), "missing group {header}: {text:?}");
+        }
+        let groups = crate::command_palette::search(&app.command_palette_entries(), "");
+        let kinds: Vec<_> = groups.iter().map(|g| g.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                crate::command_palette::PaletteKind::Component,
+                crate::command_palette::PaletteKind::Net,
+                crate::command_palette::PaletteKind::Instrument,
+                crate::command_palette::PaletteKind::Circuit,
+                crate::command_palette::PaletteKind::Command,
+            ]
+        );
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::Escape, egui::Modifiers::NONE)]);
+        assert!(!app.command_palette.open, "Esc closes the palette");
+    }
+
+    #[test]
+    fn ctrl_k_opens_the_palette_in_the_editor_and_escape_keeps_the_selection() {
+        let mut app = SlabvoltDemo::new();
+        app.editor.palette_open = true;
+        app.doc.selection.refs.push("R1".to_owned());
+        let ctx = Context::default();
+        open_palette(&ctx, &mut app);
+        assert!(app.command_palette.open);
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::Escape, egui::Modifiers::NONE)]);
+        assert!(!app.command_palette.open);
+        assert_eq!(
+            app.doc.selection.refs,
+            vec!["R1".to_owned()],
+            "Esc only closes the palette"
+        );
+    }
+
+    #[test]
+    fn ctrl_k_does_nothing_while_typing_in_a_text_field() {
+        let mut app = SlabvoltDemo::new();
+        app.editor.palette_open = true;
+        let ctx = Context::default();
+        palette_frame(&ctx, &mut app, Vec::new());
+        palette_frame(&ctx, &mut app, Vec::new());
+        // Click into the parts palette search field.
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.ui(ui));
+        });
+        out.textures_delta.clear();
+        fn find(shape: &egui::Shape, hit: &mut Option<Pos2>) {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == "Search analog & logic..." => {
+                    *hit = Some(t.pos + vec2(10.0, 6.0));
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| find(s, hit)),
+                _ => {}
+            }
+        }
+        let mut hit = None;
+        out.shapes.iter().for_each(|c| find(&c.shape, &mut hit));
+        let pos = hit.expect("parts palette search field");
+        let click = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        palette_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), click(true)]);
+        palette_frame(&ctx, &mut app, vec![egui::Event::PointerMoved(pos), click(false)]);
+        palette_frame(&ctx, &mut app, Vec::new());
+        assert!(ctx.text_edit_focused(), "the search field has focus");
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::K, egui::Modifiers::COMMAND)]);
+        assert!(!app.command_palette.open, "Ctrl+K must not open while typing");
+        // Plain W typed into the field does not arm the wire tool.
+        palette_frame(&ctx, &mut app, vec![egui::Event::Text("k".to_owned())]);
+        assert!(!app.command_palette.open);
+    }
+
+    #[test]
+    fn typing_a_reference_lists_it_first_and_enter_selects_and_reveals_it() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        open_palette(&ctx, &mut app);
+        let text = type_text(&ctx, &mut app, "R1");
+        assert!(text.iter().any(|s| s == "R1"), "{text:?}");
+        let groups = crate::command_palette::search(&app.command_palette_entries(), "R1");
+        let first = &groups[0].items[0].entry;
+        assert_eq!(first.title, "R1");
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+        assert!(!app.command_palette.open, "Enter closes the palette");
+        assert_eq!(app.doc.selection.refs, vec!["R1".to_owned()]);
+        assert!(app.is_editor_active(), "the editable canvas shows the selection");
+        palette_frame(&ctx, &mut app, Vec::new());
+        assert!(app.editor.reveal.is_none(), "the canvas consumed the reveal");
+    }
+
+    #[test]
+    fn choosing_a_net_selects_it() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        open_palette(&ctx, &mut app);
+        type_text(&ctx, &mut app, "led_a");
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+        assert_eq!(app.doc.selection.nets, vec!["led_a".to_owned()]);
+    }
+
+    #[test]
+    fn arrows_move_through_results_and_commands_show_their_shortcuts() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        let text = open_palette(&ctx, &mut app);
+        for shortcut in ["Ctrl+Z", "Ctrl+S", "Shift+R"] {
+            assert!(text.iter().any(|s| s == shortcut), "missing shortcut {shortcut}");
+        }
+        assert_eq!(app.command_palette.selected, 0);
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::ArrowDown, egui::Modifiers::NONE)]);
+        assert_eq!(app.command_palette.selected, 1);
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::ArrowUp, egui::Modifiers::NONE)]);
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::ArrowUp, egui::Modifiers::NONE)]);
+        assert_eq!(app.command_palette.selected, 0);
+    }
+
+    #[test]
+    fn choosing_a_command_runs_it() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        open_palette(&ctx, &mut app);
+        type_text(&ctx, &mut app, "about slabvolt");
+        palette_frame(&ctx, &mut app, vec![key(egui::Key::Enter, egui::Modifiers::NONE)]);
+        assert!(app.about_open, "the About command opens the About dialog");
+    }
+
+    #[test]
+    fn the_palette_is_announced_to_screen_readers() {
+        let mut app = SlabvoltDemo::new();
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        open_palette(&ctx, &mut app);
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.ui(ui));
+        });
+        out.textures_delta.clear();
+        let update = out.platform_output.accesskit_update.expect("accesskit update");
+        let labels: Vec<String> = update
+            .nodes
+            .iter()
+            .filter_map(|(_, n)| n.label().map(str::to_owned).or_else(|| n.value().map(str::to_owned)))
+            .collect();
+        assert!(
+            labels.iter().any(|l| l.starts_with("Command and part search")),
+            "search field label missing: {labels:?}"
+        );
+        assert!(
+            labels.iter().any(|l| l.starts_with("COMMANDS ")),
+            "rows missing: {labels:?}"
+        );
     }
 }
