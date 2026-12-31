@@ -701,6 +701,54 @@ fn build_session_from_doc(
     Ok(built.session)
 }
 
+/// Build a standalone `Session` and its `PartsIndex` for an operating-envelope
+/// grid point from an already-overridden `CircuitFile` (#146).
+pub(crate) fn build_envelope_session(
+    kind: DemoKind,
+    file: &CircuitFile,
+    src: &str,
+    base_dir: Option<&Path>,
+) -> Result<(Session, &'static PartsIndex), String> {
+    let (index, lib) = parts_of(kind)?;
+    let reg = registry(file, Arc::clone(lib));
+    let has_mcu = file
+        .components
+        .iter()
+        .any(|c| index.get(c.part_id()).is_some_and(|p| p.part.model == "rust:esp32c3"));
+    let built = if let Some(dir) = base_dir {
+        let res = FsResolver::for_file(dir).with_rom("espressif.esp32-c3", C3_ROM);
+        build(src, file, index, &reg, &res)
+    } else if crate::firmware_picker::has_absolute_firmware(file) {
+        let res = FsResolver::new("").with_rom("espressif.esp32-c3", C3_ROM);
+        build(src, file, index, &reg, &res)
+    } else if has_mcu && kind != DemoKind::Open {
+        let res = demos::resolver().with_booted(move |_, _, _| booted(kind));
+        build(src, file, index, &reg, &res)
+    } else {
+        let res = demos::resolver();
+        build(src, file, index, &reg, &res)
+    }
+    .map_err(|e| crate::editor::format_solver_error(&e.to_string(), file))?;
+    Ok((built.session, index))
+}
+
+/// Optional load/LED current probe signal for a circuit file, or `None` if
+/// the circuit has no explicit load probe and no LED.
+pub(crate) fn load_current_probe(file: &CircuitFile) -> Option<Signal> {
+    if let Some(probe) = file
+        .probes
+        .iter()
+        .find(|p| crate::ne555::LOAD_PROBES.contains(&p.name()))
+        && let Ok(sig) = probe.signal().parse::<Signal>()
+    {
+        return Some(sig);
+    }
+    file.components
+        .iter()
+        .find(|c| crate::pack_symbol::symbol(c.part_id()).is_some_and(|s| s.class == "led"))
+        .and_then(|led| format!("i({})", led.reference()).parse::<Signal>().ok())
+}
+
 /// The sampling loop of a demo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Loop {

@@ -542,6 +542,11 @@ fn net_segments(schematic: &Schematic) -> Vec<(String, Point, Point)> {
     out
 }
 
+/// Count distinct perpendicular foreign-net crossings in `schematic`.
+pub(crate) fn foreign_crossing_count(schematic: &Schematic) -> usize {
+    perpendicular_crossings(schematic).len()
+}
+
 fn perpendicular_crossings(schematic: &Schematic) -> Vec<ForeignCrossing> {
     let segs = net_segments(schematic);
     let mut out = Vec::new();

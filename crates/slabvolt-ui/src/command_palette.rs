@@ -79,6 +79,7 @@ pub(crate) enum AppCommand {
     ViewBreadboard,
     ViewSplit,
     LogConsole,
+    OperatingEnvelope,
     About,
 }
 
