@@ -1,0 +1,76 @@
+format = 1
+
+[circuit]
+name = "Arduino-ESP32 validation: i2c_master"
+ground = "gnd"
+description = "Fixture for upstream tests/validation/i2c_master on ESP32-C3: pin-level I2C0 on GPIO8 (SDA) and GPIO9 (SCL) with 4.7 kohm pull-ups, 100 nF decoupling, and a 0x68 slave (MPU-6050)."
+
+[sim]
+quantum_us = 2
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.023 }
+
+[[component]]
+ref = "U2"
+part = "tdk.mpu6050"
+
+[[component]]
+ref = "C1"
+part = "generic.capacitor-mlcc"
+params = { capacitance = 1e-7 }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 4700 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 4700 }
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "U2.VCC", "C1.1", "R1.1", "R2.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "U2.GND", "U2.AD0", "C1.2"]
+
+[[net]]
+name = "sda"
+kind = "signal"
+pins = ["U1.GPIO8", "U2.SDA", "R1.2"]
+
+[[net]]
+name = "scl"
+kind = "signal"
+pins = ["U1.GPIO9", "U2.SCL", "R2.2"]
+
+[[probe]]
+name = "Supply rail"
+signal = "v(vdd)"
+
+[[probe]]
+name = "I2C SDA"
+signal = "v(sda)"
+
+[[probe]]
+name = "I2C SCL"
+signal = "v(scl)"
+
+[[bus]]
+name = "i2c0"
+kind = "i2c"
+level = "pin"
+nets = { scl = "scl", sda = "sda" }

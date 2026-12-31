@@ -1,0 +1,61 @@
+format = 1
+
+[circuit]
+name = "Arduino-ESP32 validation: uart"
+ground = "gnd"
+description = "Fixture for upstream tests/validation/uart on ESP32-C3: UART1 TX (GPIO19) looped back to RX (GPIO18) through 100 ohm with a 10 kohm pull-up."
+
+[sim]
+max_step = 2e-5
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.023 }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 100 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "R2.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND"]
+
+[[net]]
+name = "uart1_tx"
+kind = "signal"
+pins = ["U1.GPIO19", "R1.1"]
+
+[[net]]
+name = "uart1_rx"
+kind = "signal"
+pins = ["U1.GPIO18", "R1.2", "R2.2"]
+
+[[probe]]
+name = "Supply rail"
+signal = "v(vdd)"
+
+[[probe]]
+name = "UART1 TX"
+signal = "v(uart1_tx)"
+
+[[probe]]
+name = "UART1 RX"
+signal = "v(uart1_rx)"

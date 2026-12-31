@@ -1,0 +1,74 @@
+format = 1
+
+[circuit]
+name = "Arduino-ESP32 validation: gpio"
+ground = "gnd"
+description = "Fixture for upstream tests/validation/gpio on ESP32-C3: pushbutton on GPIO10 to GND and red LED with 330 ohm resistor on GPIO4."
+
+[sim]
+max_step = 2e-5
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.023 }
+
+[[component]]
+ref = "SW1"
+part = "generic.pushbutton"
+params = { bounce = false, closed = 0 }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 330 }
+
+[[component]]
+ref = "D1"
+part = "generic.led-red-0603"
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["V1.+", "U1.3V3"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "SW1.2", "D1.K"]
+
+[[net]]
+name = "btn_gpio"
+kind = "signal"
+pins = ["U1.GPIO10", "SW1.1"]
+
+[[net]]
+name = "led_gpio"
+kind = "signal"
+pins = ["U1.GPIO4", "R1.1"]
+
+[[net]]
+name = "led_a"
+kind = "signal"
+pins = ["R1.2", "D1.A"]
+
+[[probe]]
+name = "Supply rail"
+signal = "v(vdd)"
+
+[[probe]]
+name = "Button pin"
+signal = "v(btn_gpio)"
+
+[[probe]]
+name = "LED pin"
+signal = "v(led_gpio)"
+
+[[probe]]
+name = "LED current"
+signal = "i(R1)"

@@ -1,0 +1,84 @@
+format = 1
+
+[circuit]
+name = "Arduino-ESP32 validation: spi"
+ground = "gnd"
+description = "Fixture for upstream tests/validation/spi on ESP32-C3: SPI2 pins GPIO4 (SCK), GPIO5 (MISO), GPIO6 (MOSI), GPIO7 (CS) with 100 ohm MOSI-to-MISO loopback."
+
+[sim]
+max_step = 2e-5
+
+[[component]]
+ref = "V1"
+part = "bench.psu"
+params = { volts = 3.3 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-c3"
+params = { quiescent_a = 0.023 }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 100 }
+
+[[component]]
+ref = "R2"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "R3"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["V1.+", "U1.3V3", "R2.1"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["V1.-", "U1.GND", "R3.2"]
+
+[[net]]
+name = "sck"
+kind = "signal"
+pins = ["U1.GPIO4", "R3.1"]
+
+[[net]]
+name = "miso"
+kind = "signal"
+pins = ["U1.GPIO5", "R1.2"]
+
+[[net]]
+name = "mosi"
+kind = "signal"
+pins = ["U1.GPIO6", "R1.1"]
+
+[[net]]
+name = "cs"
+kind = "signal"
+pins = ["U1.GPIO7", "R2.2"]
+
+[[probe]]
+name = "Supply rail"
+signal = "v(vdd)"
+
+[[probe]]
+name = "SPI SCK"
+signal = "v(sck)"
+
+[[probe]]
+name = "SPI MOSI"
+signal = "v(mosi)"
+
+[[probe]]
+name = "SPI MISO"
+signal = "v(miso)"
+
+[[probe]]
+name = "SPI CS"
+signal = "v(cs)"
