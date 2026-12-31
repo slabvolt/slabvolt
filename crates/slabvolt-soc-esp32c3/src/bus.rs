@@ -96,6 +96,8 @@ pub struct SocBus {
     sync: bool,
     pins_dirty: bool,
     input_horizon: Option<SimTime>,
+    /// GPIO pads the circuit watches (see [`Self::note_linked_pin`]).
+    linked_pins: u32,
 }
 
 impl Default for SocBus {
@@ -156,6 +158,7 @@ impl SocBus {
             sync: false,
             pins_dirty: false,
             input_horizon: None,
+            linked_pins: 0,
         };
         bus.sync_i2c_signals();
         bus
@@ -330,6 +333,31 @@ impl SocBus {
     pub fn apply_signal(&mut self, c: SignalChange) {
         self.gpio
             .set_output_signal(usize::from(crate::ledc::SIGNAL_BASE + c.channel), c.level);
+    }
+
+    /// Record that the circuit watches `pin`, so UART0 times its TX
+    /// frames on the line once `U0TXD_OUT` reaches a watched pad.
+    pub fn note_linked_pin(&mut self, pin: u8) {
+        if usize::from(pin) < crate::gpio::GPIO_COUNT {
+            self.linked_pins |= 1 << pin;
+        }
+        self.refresh_uart0_tx_line();
+    }
+
+    /// Time UART0's TX frames on `U0TXD` when GPIO21 (its IO MUX pin) is
+    /// watched, as before, or when `U0TXD_OUT` is routed through the GPIO
+    /// matrix to any other watched pad. Otherwise the line stays untimed,
+    /// so a run that only logs UART0 bytes costs no extra events.
+    fn refresh_uart0_tx_line(&mut self) {
+        use crate::gpio::{GPIO_COUNT, U0TXD_OUT, U0TXD_PIN};
+        if self.uart0.tx_line() {
+            return;
+        }
+        let watched = |pin: usize| self.linked_pins >> pin & 1 != 0;
+        let remapped = (0..GPIO_COUNT).any(|pin| watched(pin) && self.gpio.pin_routes_output(pin, U0TXD_OUT));
+        if watched(U0TXD_PIN) || remapped {
+            self.uart0.set_tx_line(true);
+        }
     }
 
     /// Whether GPIO output state may have changed since the last call.
@@ -642,6 +670,14 @@ impl SocBus {
         if block == map::SYSTEM_BASE && off == PERIP_RST_EN0 && v & PERIP_RST_I2C_EXT0 != 0 {
             // SYSTEM_I2C_EXT0_RST: esp-hal's FSM reset on the C3.
             self.i2c.reset();
+            // The reset releases SCL and SDA: put that on the GPIO matrix
+            // now, or a line held low stays low in the circuit. The
+            // release is stamped at the current time through
+            // `pins_dirty`; the controller would time-stamp it with its
+            // own last event, which can be well in the past.
+            let _ = self.i2c.take_changes();
+            self.sync_i2c_signals();
+            self.pins_dirty = true;
         }
         let handled = match block {
             map::GPIO_BASE if off == GPIO_STRAP => Some(()),
@@ -650,11 +686,15 @@ impl SocBus {
                 if self.gpio.signal_is_routed_out(crate::gpio::U1TXD_OUT) {
                     self.uart1.set_tx_line(true);
                 }
+                self.refresh_uart0_tx_line();
             }),
             map::RTC_CNTL_BASE if off >= map::EFUSE_OFFSET => self.efuse.write(off - map::EFUSE_OFFSET, v),
             map::USB_SERIAL_JTAG_BASE => self.usb_serial.write(off, v),
             map::SHA_BASE => self.sha.write(off, v),
-            map::IO_MUX_BASE => self.gpio.io_mux_write(off, v).map(|()| self.pins_dirty = true),
+            map::IO_MUX_BASE => self.gpio.io_mux_write(off, v).map(|()| {
+                self.pins_dirty = true;
+                self.refresh_uart0_tx_line();
+            }),
             map::SYSTIMER_BASE
             | map::TIMG0_BASE
             | map::TIMG1_BASE

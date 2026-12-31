@@ -241,10 +241,10 @@ impl Esp32c3Engine {
 
     /// Forward changes of `link.pin` as events to `link.target`.
     pub fn link_pin(&mut self, link: PinLink) {
-        if usize::from(link.pin) == crate::gpio::U0TXD_PIN {
-            // A circuit watches U0TXD: time UART0's frames on it.
-            self.soc.bus.uart0.set_tx_line(true);
-        }
+        // Time UART0's frames once U0TXD reaches a watched pad: GPIO21
+        // (its IO MUX pin), or any watched pad it is routed to through
+        // the GPIO matrix (checked again when the routing changes).
+        self.soc.bus.note_linked_pin(link.pin);
         self.links.push(link);
     }
 
