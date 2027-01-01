@@ -165,7 +165,7 @@ pub const FRAMES: &[&str] = &["body", "body-y", "pins", "box"];
 /// other), and either coordinate may be a pair `[a, b]`, added in turn
 /// (`a` then `b`), so artwork that offsets one point from another lands
 /// on exactly the same float the hand-written arithmetic did.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Symbol {
     /// Drawing standard, `iec` (the default) or later `ansi`.
@@ -196,7 +196,7 @@ pub struct Symbol {
 }
 
 /// An alternative drawing of a [`Symbol`], in its own frame.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SymbolView {
     /// One of [`FRAMES`].
@@ -221,7 +221,7 @@ impl Symbol {
 
 /// A symbol with no part: the artwork of a circuit-file net symbol (the
 /// ground mark), in its own `symbol.toml`.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SymbolFile {
     /// Schema generation, as in `part.toml`.
@@ -248,7 +248,7 @@ pub fn parse_symbol(src: &str) -> Result<SymbolFile, String> {
 }
 
 /// One coordinate of a point: a number, or `[a, b]` added in turn.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Coord {
     /// A single offset.
@@ -280,7 +280,7 @@ fn iec() -> String {
 }
 
 /// Where a pin meets the symbol, relative to the body origin.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Anchor {
     /// Pin name or number.
@@ -292,7 +292,7 @@ pub struct Anchor {
 }
 
 /// A stroke or fill.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Paint {
     /// One of [`PAINT_ROLES`].
@@ -307,7 +307,7 @@ pub struct Paint {
 }
 
 /// One drawing primitive of a [`Symbol`].
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SymbolShape {
     /// One of [`SHAPE_KINDS`]: `line` (open polyline), `segment` (two
@@ -441,7 +441,7 @@ impl SymbolShape {
 }
 
 /// A pack-local test bench.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PackTest {
     /// Name, unique in the pack.
@@ -465,7 +465,7 @@ pub struct PackTest {
 }
 
 /// An expected reading with a cited band.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Expect {
     /// The signal, for example `i(D1.A)` or `v(out)`.

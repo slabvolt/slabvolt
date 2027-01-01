@@ -16,7 +16,7 @@ use crate::PartFile;
 pub const POLARITY_KINDS: [&str; 3] = ["polarized_capacitor", "led", "diode"];
 
 /// A traceable datasheet or standard citation for a rating or interface figure.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RatingSource {
     /// Document title, datasheet code, or standard (e.g. `"ESP32-C3 Datasheet"`, `"UM10204"`).
@@ -91,7 +91,7 @@ impl RatingSource {
 }
 
 /// A single electrical rating or interface threshold with an optional citation.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CitedValue {
     /// Numeric value in SI base units (`V`, `A`, `W`, `F`, or dimensionless ratio).
@@ -157,7 +157,7 @@ impl CitedValue {
 }
 
 /// Digital logic-level thresholds and input voltage limits (`[interface.logic]`).
-#[derive(Debug, Clone, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LogicInterface {
     /// Reference supply voltage (V) for fixed-voltage thresholds, if applicable.
@@ -312,7 +312,7 @@ impl LogicInterface {
 }
 
 /// Decoupling / bypass capacitor requirement for a power pin (`[interface.decoupling]`).
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DecouplingSpec {
     /// Power pin name or number that requires local decoupling (e.g. `"VCC"`, `"VOUT"`).
@@ -326,7 +326,7 @@ pub struct DecouplingSpec {
 }
 
 /// Cited current, power, and reverse-voltage stress limits (`[interface.limits]`).
-#[derive(Debug, Clone, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LimitsSpec {
     /// Maximum continuous forward current (A), e.g. for LEDs and diodes.
@@ -360,7 +360,7 @@ impl LimitsSpec {
 }
 
 /// Polarity metadata for polarized 2-pin parts (`[interface.polarity]`).
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PolaritySpec {
     /// Pin number or name of the positive / anode terminal.
@@ -372,7 +372,7 @@ pub struct PolaritySpec {
 }
 
 /// I2C bus interface metadata (`[interface.i2c]`).
-#[derive(Debug, Clone, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct I2cInterface {
     /// On-board pull-up resistance (ohm) when the part is a breakout module with built-in pull-ups.
@@ -384,7 +384,7 @@ pub struct I2cInterface {
 }
 
 /// Cited electrical interface, decoupling, stress, and polarity metadata (`[interface]`).
-#[derive(Debug, Clone, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InterfaceSpec {
     /// Digital logic-level thresholds and input voltage limits.
