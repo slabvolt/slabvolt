@@ -32,6 +32,7 @@ flate2 = { workspace = true, optional = true }
 slabvolt-circuit = { path = ".", features = ["fs", "demos", "bom"] }
 slabvolt-components.workspace = true
 slabvolt-soc-esp32c3.workspace = true
+slabvolt-soc-esp32.workspace = true
 
 [features]
 default = []

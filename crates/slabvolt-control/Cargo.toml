@@ -24,6 +24,7 @@ slabvolt-engine.workspace = true
 slabvolt-firmware.workspace = true
 slabvolt-parts.workspace = true
 slabvolt-soc-esp32c3.workspace = true
+slabvolt-soc-esp32.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(unix)'.dependencies]

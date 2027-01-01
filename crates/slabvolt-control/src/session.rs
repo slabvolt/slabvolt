@@ -128,7 +128,7 @@ impl SimHost {
             ..Env::default()
         };
         let mut reg = Registry::new();
-        slabvolt_soc_esp32c3::register_all(&mut reg, Arc::new(lib), corner(file.sim.corner), env);
+        slabvolt_soc_esp32::register_all(&mut reg, Arc::new(lib), corner(file.sim.corner), env);
         let resolver = FsResolver::for_file(path).with_rom("espressif.esp32-c3", C3_ROM);
         let built = build(&src, &file, &parts, &reg, &resolver)
             .map_err(|e| ControlError::Sim(e.with_path(path).to_string()))?;

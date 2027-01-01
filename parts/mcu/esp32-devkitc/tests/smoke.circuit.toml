@@ -1,0 +1,35 @@
+format = 1
+
+[circuit]
+name = "ESP32-DevKitC V4 GPIO36 pull-up smoke"
+ground = "gnd"
+description = "DC check that needs no qemu-system-xtensa: the board is powered from 3V3, and GPIO36 is pulled up to 3V3 through 10 kohm. With no firmware running, the pad stays high-impedance, so GPIO36 sits at 3V3."
+
+[[component]]
+ref = "PSU1"
+part = "bench.psu"
+params = { volts = 3.3, series_r = 0.1, current_limit = 1, on = true }
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+params = { resistance = 10000 }
+
+[[component]]
+ref = "U1"
+part = "espressif.esp32-devkitc-v4"
+
+[[net]]
+name = "vdd"
+kind = "power"
+pins = ["PSU1.+", "R1.1", "U1.3V3"]
+
+[[net]]
+name = "pullup"
+kind = "signal"
+pins = ["R1.2", "U1.GPIO36"]
+
+[[net]]
+name = "gnd"
+kind = "ground"
+pins = ["PSU1.-", "U1.GND2"]

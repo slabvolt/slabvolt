@@ -1,0 +1,106 @@
+format = 1
+
+[circuit]
+name = "ESP32 DevKit V1 LED blink"
+ground = "gnd"
+description = "Classic ESP32 DevKit V1 with a red LED on GPIO2 through 330 ohm, powered from 3V3 by the bench PSU. The firmware file is a placeholder classic ESP32 image header, not a compiled blink program. Running it needs Espressif's qemu-system-xtensa (SLABVOLT_QEMU_XTENSA or PATH); without QEMU the circuit still opens, checks, breadboards and gives a BOM, and a run stops with an error naming U1."
+
+[[component]]
+ref = "U1"
+part = "doit.esp32-devkit-v1"
+at = [40, 40]
+nc = ["EN"]
+
+[component.firmware]
+app = "../../firmware/esp32-devkit-blinky/blinky.bin"
+app_sha256 = "afcb463c753653cba22fae648a18c2f232236ac910cc4f4c7d664670cb6cfdd3"
+boot = "image"
+
+[component.schematic]
+body = [0, 0, 104, 120]
+pins = [
+  { pin = "3V3", at = [0, 20], dir = "W" },
+  { pin = "GPIO2", at = [104, 40], dir = "E" },
+  { pin = "GND", at = [0, 100], dir = "W" },
+  { pin = "GND2", at = [104, 100], dir = "E" },
+]
+
+[component.breadboard]
+hole = "E10"
+
+[[component]]
+ref = "R1"
+part = "generic.resistor"
+at = [200, 68]
+params = { resistance = 330 }
+
+[component.schematic]
+body = [0, 0, 52, 24]
+pins = [
+  { pin = "1", at = [0, 12], dir = "W" },
+  { pin = "2", at = [52, 12], dir = "E" },
+]
+
+[component.breadboard]
+hole = "J26"
+pin_holes = { 1 = "J26", 2 = "J30" }
+
+[[component]]
+ref = "D1"
+part = "generic.led-red-0603"
+at = [300, 68]
+
+[component.schematic]
+body = [0, 0, 24, 25]
+pins = [
+  { pin = "A", at = [0, 12], dir = "W" },
+  { pin = "K", at = [24, 12], dir = "E" },
+]
+
+[component.breadboard]
+hole = "J34"
+pin_holes = { A = "J34", K = "J35" }
+
+[[component]]
+ref = "PSU"
+part = "bench.psu"
+at = [40, 220]
+params = { current_limit = 0.5, on = true, series_r = 0.1, volts = 3.3 }
+
+[component.schematic]
+body = [0, 0, 78, 52]
+pins = [
+  { pin = "+", at = [80, 12], dir = "E" },
+  { pin = "-", at = [80, 40], dir = "E" },
+]
+
+[component.breadboard]
+hole = "T+1"
+pin_holes = { "+" = "T+1", - = "T-1" }
+
+[[net]]
+name = "gpio2"
+label = "GPIO2"
+kind = "signal"
+pins = ["U1.GPIO2", "R1.1"]
+
+[[net]]
+name = "led_a"
+label = "LED anode"
+kind = "signal"
+pins = ["R1.2", "D1.A"]
+
+[[net]]
+name = "vdd"
+label = "3V3"
+kind = "power"
+pins = ["U1.3V3", "PSU.+"]
+
+[[net]]
+name = "gnd"
+label = "GND"
+kind = "ground"
+pins = ["U1.GND", "U1.GND2", "D1.K", "PSU.-"]
+
+[breadboard]
+board = "generic.breadboard-830"

@@ -27,6 +27,7 @@ slabvolt-firmware.workspace = true
 slabvolt-parts.workspace = true
 slabvolt-bom = { workspace = true, optional = true }
 slabvolt-soc-esp32c3 = { workspace = true, optional = true }
+slabvolt-soc-esp32 = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
@@ -59,6 +60,7 @@ gui = [
     "dep:slabvolt-instruments",
     "dep:slabvolt-bom",
     "dep:slabvolt-soc-esp32c3",
+    "dep:slabvolt-soc-esp32",
     "dep:image",
     "dep:serde",
     "dep:toml",
