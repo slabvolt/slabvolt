@@ -1,0 +1,196 @@
+# ESP32-C3 SuperMini, 16-pin (2x8) USB-C development board sold unbranded by
+# several vendors. ESP32-C3FH4 with 4 MB in-package flash, ME6211 3.3 V LDO,
+# blue LED on GPIO8 (active low, lights when GPIO8 is LOW), BOOT button on
+# GPIO9 and RST button on CHIP_PU. USB-C goes to the chip's USB pins
+# GPIO18/GPIO19, which are not on the headers.
+# Pin order, USB-C end up, component side: left header top to bottom
+# GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO20 (RX), GPIO21 (TX);
+# right header top to bottom 5V, GND, 3V3, GPIO4, GPIO3, GPIO2, GPIO1, GPIO0.
+# Pin numbers follow DIP order: 1-8 down the left header, 9-16 up the right
+# header (pin 9 = GPIO0, pin 16 = 5V).
+# Board 18.00 x 22.52 mm, header rows 15.24 mm (6 x 2.54 mm) apart, so it
+# straddles a breadboard's centre trench with free rows on both sides.
+# Runs on the native `Esp32c3Component` (`model = "rust:esp32c3"`).
+format = 1
+
+[part]
+id = "generic.esp32-c3-supermini"
+name = "ESP32-C3 SuperMini"
+category = "ic/mcu"
+datasheet = "https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf"
+model = "rust:esp32c3"
+verification = "community"
+api = 1
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
+
+[[pin]]
+number = "1"
+name = "GPIO5"
+kind = "io"
+
+[[pin]]
+number = "2"
+name = "GPIO6"
+kind = "io"
+
+[[pin]]
+number = "3"
+name = "GPIO7"
+kind = "io"
+
+[[pin]]
+number = "4"
+name = "GPIO8"
+kind = "io"
+
+[[pin]]
+number = "5"
+name = "GPIO9"
+kind = "io"
+
+[[pin]]
+number = "6"
+name = "GPIO10"
+kind = "io"
+
+[[pin]]
+number = "7"
+name = "GPIO20"
+kind = "io"
+
+[[pin]]
+number = "8"
+name = "GPIO21"
+kind = "io"
+
+[[pin]]
+number = "9"
+name = "GPIO0"
+kind = "io"
+
+[[pin]]
+number = "10"
+name = "GPIO1"
+kind = "io"
+
+[[pin]]
+number = "11"
+name = "GPIO2"
+kind = "io"
+
+[[pin]]
+number = "12"
+name = "GPIO3"
+kind = "io"
+
+[[pin]]
+number = "13"
+name = "GPIO4"
+kind = "io"
+
+[[pin]]
+number = "14"
+name = "3V3"
+kind = "power"
+
+[[pin]]
+number = "15"
+name = "GND"
+kind = "ground"
+
+[[pin]]
+number = "16"
+name = "5V"
+kind = "power"
+
+[[variant]]
+label = "ESP32-C3 SuperMini, 4 MB flash, USB-C"
+mpn = "ESP32-C3 SuperMini"
+manufacturer = "Generic"
+footprint = "Module:ESP32-C3-SuperMini"
+
+[electrical]
+vdd = { min = 3.0, typ = 3.3, max = 3.6, unit = "V" }
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "ESP32-C3 SuperMini"
+body = [0.0, 0.0, 102.0, 120.0]
+# A box takes its pins (and their labels) from the placement.
+
+[interface.logic]
+vih_min_vdd_ratio = { value = 0.75, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+vil_max_vdd_ratio = { value = 0.25, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+voh_min_vdd_ratio = { value = 0.80, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+vol_max_vdd_ratio = { value = 0.10, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+v_in_abs_max = { value = 3.6, unit = "V", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-1 Absolute Maximum Ratings", page = 39 } }
+v_in_max_vdd_offset = { value = 0.3, unit = "V", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics (VIH max = VDD + 0.3 V)", page = 40 } }
+
+[interface.limits]
+i_out_max = { value = 0.04, unit = "A", condition = "single GPIO pad, max drive strength", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+
+[[test]]
+name = "modem-sleep-supply-current"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "i(R1)", typ = 0.023, tol = 0.1, unit = "A" }
+note = "Espressif ESP32-C3 Datasheet v2.5 Table 5-8: 23 mA typical supply current at 3.3 V."
+
+# Anchor hole on row E: left header lands on row C, right header on row G,
+# so rows A-B and H-J stay free beside the board.
+[breadboard]
+style = "module"
+body_mm = [22.52, 18.0]
+spans_gutter = true
+[[breadboard.pin]]
+pin = "1"
+at = [0, -2]
+[[breadboard.pin]]
+pin = "2"
+at = [1, -2]
+[[breadboard.pin]]
+pin = "3"
+at = [2, -2]
+[[breadboard.pin]]
+pin = "4"
+at = [3, -2]
+[[breadboard.pin]]
+pin = "5"
+at = [4, -2]
+[[breadboard.pin]]
+pin = "6"
+at = [5, -2]
+[[breadboard.pin]]
+pin = "7"
+at = [6, -2]
+[[breadboard.pin]]
+pin = "8"
+at = [7, -2]
+[[breadboard.pin]]
+pin = "9"
+at = [7, 4]
+[[breadboard.pin]]
+pin = "10"
+at = [6, 4]
+[[breadboard.pin]]
+pin = "11"
+at = [5, 4]
+[[breadboard.pin]]
+pin = "12"
+at = [4, 4]
+[[breadboard.pin]]
+pin = "13"
+at = [3, 4]
+[[breadboard.pin]]
+pin = "14"
+at = [2, 4]
+[[breadboard.pin]]
+pin = "15"
+at = [1, 4]
+[[breadboard.pin]]
+pin = "16"
+at = [0, 4]

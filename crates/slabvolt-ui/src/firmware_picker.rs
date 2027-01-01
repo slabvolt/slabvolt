@@ -24,7 +24,11 @@ use crate::editor::{CircuitDocument, DocError, EditCommand};
 
 /// Library part ids that run firmware.
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-const FIRMWARE_PARTS: &[&str] = &["espressif.esp32-c3"];
+const FIRMWARE_PARTS: &[&str] = &[
+    "espressif.esp32-c3",
+    "generic.esp32-c3-supermini",
+    "espressif.esp32-c3-devkitm-1",
+];
 
 /// Kind of firmware file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

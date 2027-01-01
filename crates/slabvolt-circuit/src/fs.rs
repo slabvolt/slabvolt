@@ -52,9 +52,12 @@ impl Resolver for FsResolver {
     }
 
     fn rom(&self, part: &str) -> Result<RomFiles, String> {
+        // ESP32-C3 development boards boot the same ESP32-C3 mask ROM as the chip.
+        let board = matches!(part, "generic.esp32-c3-supermini" | "espressif.esp32-c3-devkitm-1");
         let source = self
             .roms
             .get(part)
+            .or_else(|| board.then(|| self.roms.get("espressif.esp32-c3")).flatten())
             .ok_or_else(|| format!("no mask ROM is known for {part}"))?;
         fetch_rom(source).map_err(|e| match e {
             FetchError::Missing(file) => format!(
