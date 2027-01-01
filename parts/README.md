@@ -33,6 +33,8 @@ The library has 62 official part packs:
 | `memory/microchip-24lc02b` | `microchip.24lc02b` | 24LC02B 2 Kbit I²C EEPROM, PDIP-8 (Rust model `rust:24lc02b`, fit to DS21709J) |
 | `bench/psu` | `bench.psu` | Bench power supply (instrument: CV with a current limit, no variant) |
 | `mcu/esp32-c3` | `espressif.esp32-c3` | ESP32-C3 (Rust SoC model; pins including 3V3 and GND) |
+| `mcu/esp32-devkit-v1` | `doit.esp32-devkit-v1` | DOIT ESP32 DevKit V1, 30-pin, ESP32-WROOM-32 (classic ESP32 via `rust:esp32`; qemu-system-xtensa sidecar only when firmware runs) |
+| `mcu/esp32-devkitc` | `espressif.esp32-devkitc-v4` | Espressif ESP32-DevKitC V4, 38-pin, ESP32-WROOM-32 (classic ESP32 via `rust:esp32`) |
 | `discretes/2n3904` | `onsemi.2n3904` | 2N3904 NPN, 40 V 200 mA (Gummel-Poon fit to onsemi 2N3904/D) |
 | `discretes/2n7002` | `onsemi.2n7002` | 2N7002 N-channel MOSFET, 60 V 115 mA (level 3 fit to onsemi NDS7002A/D, with body diode and nonlinear Cgd) |
 | `discretes/bc547b` | `onsemi.bc547b` | BC547B NPN, 45 V 100 mA (Gummel-Poon fit to onsemi BC546/D) |

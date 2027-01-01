@@ -387,7 +387,7 @@ fn registry(file: &CircuitFile, lib: Arc<Library>) -> Registry {
         ..Env::default()
     };
     let mut reg = Registry::new();
-    slabvolt_soc_esp32c3::register_all(&mut reg, lib, corner(file.sim.corner), env);
+    slabvolt_soc_esp32::register_all(&mut reg, lib, corner(file.sim.corner), env);
     reg
 }
 

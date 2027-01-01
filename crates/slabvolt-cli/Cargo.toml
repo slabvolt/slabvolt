@@ -27,6 +27,7 @@ slabvolt-gdb.workspace = true
 slabvolt-instruments.workspace = true
 slabvolt-kicad.workspace = true
 slabvolt-soc-esp32c3.workspace = true
+slabvolt-soc-esp32.workspace = true
 slabvolt-netlist.workspace = true
 slabvolt-parts.workspace = true
 slabvolt-sweep.workspace = true

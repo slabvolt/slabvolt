@@ -56,7 +56,7 @@ fn build(reg: &Registry, places: Vec<Place<'_>>, cfg: SessionConfig) -> Session 
 }
 
 /// Every official pack's model is registered, so a circuit file can place
-/// any part in `parts/` (the ESP32-C3 registers from slabvolt-soc-esp32c3).
+/// any part in `parts/` (the ESP32-C3 registers from slabvolt-soc-esp32c3, and the classic ESP32 boards register from slabvolt-soc-esp32).
 #[test]
 fn every_pack_model_is_registered() {
     let reg = registry();
@@ -64,7 +64,7 @@ fn every_pack_model_is_registered() {
     let mut missing = Vec::new();
     for id in lib.ids() {
         let model = &lib.get(id).expect("listed").part.part.model;
-        if model == "rust:esp32c3" {
+        if model == "rust:esp32c3" || model == "rust:esp32" {
             continue;
         }
         if !reg.contains(model) {

@@ -219,6 +219,14 @@ pub const U1TXD_OUT: usize = 9;
 pub const U1CTS_IN: usize = 10;
 /// `U1RTS_OUT`, UART1's RTS / RS-485 DE output signal in the GPIO matrix.
 pub const U1RTS_OUT: usize = 10;
+/// `RMT_SIG_IN0`, RMT RX channel 2 input signal in the GPIO matrix.
+pub const RMT_SIG_IN0: usize = 51;
+/// `RMT_SIG_OUT0`, RMT TX channel 0 output signal in the GPIO matrix.
+pub const RMT_SIG_OUT0: usize = 51;
+/// `RMT_SIG_IN1`, RMT RX channel 3 input signal in the GPIO matrix.
+pub const RMT_SIG_IN1: usize = 52;
+/// `RMT_SIG_OUT1`, RMT TX channel 1 output signal in the GPIO matrix.
+pub const RMT_SIG_OUT1: usize = 52;
 /// `FSPICLK_IN` / `FSPICLK_OUT`, GPSPI2 clock signal in the GPIO matrix.
 pub const FSPICLK_IN: usize = 63;
 /// `FSPICLK_OUT`, GPSPI2 clock output signal in the GPIO matrix.
@@ -251,6 +259,8 @@ const DRIVEN_SIGNALS: u128 = (1 << U0TXD_OUT)
     | (1 << U1TXD_OUT)
     | (1 << U1RTS_OUT)
     | (0x3f << 45)
+    | (1 << RMT_SIG_OUT0)
+    | (1 << RMT_SIG_OUT1)
     | (0b11 << 53)
     | (1 << FSPICLK_OUT)
     | (1 << FSPIQ_OUT)
@@ -688,9 +698,9 @@ mod tests {
         assert_eq!(g.pin_out(8).level, Some(true));
         g.write(reg::FUNC_OUT_SEL + 4 * 8, 45 | OEN_INV_SEL).unwrap();
         assert_eq!(g.pin_out(8).level, None);
-        // Signals no modelled peripheral drives stay high-impedance.
-        g.set_output_signal(51, true);
-        g.write(reg::FUNC_OUT_SEL + 4 * 8, 51).unwrap();
+        // Signals no modelled peripheral drives stay high-impedance (e.g. I2S = 12).
+        g.set_output_signal(12, true);
+        g.write(reg::FUNC_OUT_SEL + 4 * 8, 12).unwrap();
         assert_eq!(g.pin_out(8).level, None);
     }
 

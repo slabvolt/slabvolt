@@ -3213,6 +3213,7 @@ dependencies = [
  "slabvolt-firmware",
  "slabvolt-instruments",
  "slabvolt-parts",
+ "slabvolt-soc-esp32",
  "slabvolt-soc-esp32c3",
  "toml",
 ]
@@ -3244,6 +3245,7 @@ dependencies = [
  "slabvolt-kicad",
  "slabvolt-netlist",
  "slabvolt-parts",
+ "slabvolt-soc-esp32",
  "slabvolt-soc-esp32c3",
  "slabvolt-suppliers",
  "slabvolt-sweep",
@@ -3287,6 +3289,7 @@ dependencies = [
  "slabvolt-engine",
  "slabvolt-firmware",
  "slabvolt-parts",
+ "slabvolt-soc-esp32",
  "slabvolt-soc-esp32c3",
  "thiserror 2.0.27",
 ]
@@ -3434,9 +3437,12 @@ name = "slabvolt-soc-esp32"
 version = "0.0.1"
 dependencies = [
  "slabvolt-analog",
+ "slabvolt-component-api",
  "slabvolt-components",
  "slabvolt-core",
  "slabvolt-cpu-qemu-ipc",
+ "slabvolt-engine",
+ "slabvolt-soc-esp32c3",
  "thiserror 2.0.27",
 ]
 
@@ -3480,6 +3486,7 @@ dependencies = [
  "slabvolt-engine",
  "slabvolt-instruments",
  "slabvolt-parts",
+ "slabvolt-soc-esp32",
  "slabvolt-soc-esp32c3",
  "thiserror 2.0.27",
  "toml",
@@ -3504,6 +3511,7 @@ dependencies = [
  "slabvolt-firmware",
  "slabvolt-instruments",
  "slabvolt-parts",
+ "slabvolt-soc-esp32",
  "slabvolt-soc-esp32c3",
  "toml",
  "web-sys",
