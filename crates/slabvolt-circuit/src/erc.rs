@@ -478,7 +478,7 @@ fn check_floating_pins(file: &CircuitFile, parts: &BTreeMap<String, PartFile>, o
     for comp in &file.components {
         let cref = comp.reference();
         let part = parts.get(comp.part_id());
-        let is_mcu = part.is_some_and(|p| p.part.model == "rust:esp32c3");
+        let is_mcu = part.is_some_and(|p| matches!(p.part.model.as_str(), "rust:esp32c3" | "rust:esp32"));
 
         let mut pins_to_check: Vec<(String, String, String)> = Vec::new();
         if let Some(p) = part {
@@ -699,7 +699,7 @@ fn direct_driver_on_net(
                 return Some((c.reference().to_owned(), c.reference().to_owned()));
             }
             if let Some(part) = parts.get(c.part_id()) {
-                if part.part.model == "rust:esp32c3" {
+                if matches!(part.part.model.as_str(), "rust:esp32c3" | "rust:esp32") {
                     let is_pwr = part.pin(pin_id).is_some_and(|pp| pp.kind.as_deref() == Some("power"));
                     if !is_pwr {
                         return Some((c.reference().to_owned(), format!("{}.{pin_id}", c.reference())));
@@ -916,7 +916,8 @@ fn check_gpio_overvoltage(
                 continue;
             };
             let is_driver = pp.kind.as_deref() == Some("output")
-                || (part.part.model == "rust:esp32c3" && pp.kind.as_deref() == Some("io"));
+                || (matches!(part.part.model.as_str(), "rust:esp32c3" | "rust:esp32")
+                    && pp.kind.as_deref() == Some("io"));
             if is_driver && let Some(v) = component_rail_voltage(file, comp, part, rail_sources) {
                 drivers.push((
                     v,

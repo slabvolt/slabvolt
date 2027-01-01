@@ -1,0 +1,358 @@
+# DOIT ESP32 DevKit V1, 30-pin (ESP32-WROOM-32, 2x15 2.54 mm headers).
+# Pin order follows the board with the antenna at the top and the USB
+# connector at the bottom: pins 1-15 run down the left header from EN to
+# VIN, pins 16-30 run down the right header from GPIO23 to 3V3. GPIO0 is
+# only on the BOOT button and is not brought out to the headers; GPIO6-11
+# connect to the module's internal SPI flash and are not on the headers.
+# The model is `rust:esp32` in slabvolt-soc-esp32: classic ESP32 firmware
+# runs in an external qemu-system-xtensa sidecar, which is only started
+# when a run advances a board that has firmware.
+format = 1
+
+[part]
+id = "doit.esp32-devkit-v1"
+name = "DOIT ESP32 DevKit V1 (30-pin)"
+category = "ic/mcu"
+datasheet = "https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32_datasheet_en.pdf"
+model = "rust:esp32"
+verification = "community"
+api = 1
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
+
+# Left header
+
+# Left header pin 1: CHIP_PU reset, active low, pulled high on the board
+[[pin]]
+number = "1"
+name = "EN"
+kind = "input"
+
+# Left header pin 2: VP / SENSOR_VP; input-only, no internal pulls; ADC1_CH0
+[[pin]]
+number = "2"
+name = "GPIO36"
+kind = "input"
+
+# Left header pin 3: VN / SENSOR_VN; input-only, no internal pulls; ADC1_CH3
+[[pin]]
+number = "3"
+name = "GPIO39"
+kind = "input"
+
+# Left header pin 4: input-only, no internal pulls; ADC1_CH6
+[[pin]]
+number = "4"
+name = "GPIO34"
+kind = "input"
+
+# Left header pin 5: input-only, no internal pulls; ADC1_CH7
+[[pin]]
+number = "5"
+name = "GPIO35"
+kind = "input"
+
+# Left header pin 6: ADC1_CH4, TOUCH9
+[[pin]]
+number = "6"
+name = "GPIO32"
+kind = "io"
+
+# Left header pin 7: ADC1_CH5, TOUCH8
+[[pin]]
+number = "7"
+name = "GPIO33"
+kind = "io"
+
+# Left header pin 8: DAC1, ADC2_CH8
+[[pin]]
+number = "8"
+name = "GPIO25"
+kind = "io"
+
+# Left header pin 9: DAC2, ADC2_CH9
+[[pin]]
+number = "9"
+name = "GPIO26"
+kind = "io"
+
+# Left header pin 10: ADC2_CH7, TOUCH7
+[[pin]]
+number = "10"
+name = "GPIO27"
+kind = "io"
+
+# Left header pin 11: ADC2_CH6, TOUCH6, MTMS
+[[pin]]
+number = "11"
+name = "GPIO14"
+kind = "io"
+
+# Left header pin 12: strapping pin (flash voltage): must be low at boot; ADC2_CH5, TOUCH5, MTDI
+[[pin]]
+number = "12"
+name = "GPIO12"
+kind = "io"
+
+# Left header pin 13: ADC2_CH4, TOUCH4, MTCK
+[[pin]]
+number = "13"
+name = "GPIO13"
+kind = "io"
+
+# Left header pin 14: ground
+[[pin]]
+number = "14"
+name = "GND"
+kind = "ground"
+
+# Left header pin 15: 5 V from USB, or 5 V supply input
+[[pin]]
+number = "15"
+name = "VIN"
+kind = "power"
+
+# Right header
+
+# Right header pin 1: VSPI MOSI
+[[pin]]
+number = "16"
+name = "GPIO23"
+kind = "io"
+
+# Right header pin 2: I2C SCL
+[[pin]]
+number = "17"
+name = "GPIO22"
+kind = "io"
+
+# Right header pin 3: TX0 / U0TXD, shared with the USB-serial bridge
+[[pin]]
+number = "18"
+name = "GPIO1"
+kind = "io"
+
+# Right header pin 4: RX0 / U0RXD, shared with the USB-serial bridge
+[[pin]]
+number = "19"
+name = "GPIO3"
+kind = "io"
+
+# Right header pin 5: I2C SDA
+[[pin]]
+number = "20"
+name = "GPIO21"
+kind = "io"
+
+# Right header pin 6: VSPI MISO
+[[pin]]
+number = "21"
+name = "GPIO19"
+kind = "io"
+
+# Right header pin 7: VSPI CLK
+[[pin]]
+number = "22"
+name = "GPIO18"
+kind = "io"
+
+# Right header pin 8: strapping pin (SDIO timing), high at boot; VSPI CS
+[[pin]]
+number = "23"
+name = "GPIO5"
+kind = "io"
+
+# Right header pin 9: TX2 / U2TXD
+[[pin]]
+number = "24"
+name = "GPIO17"
+kind = "io"
+
+# Right header pin 10: RX2 / U2RXD
+[[pin]]
+number = "25"
+name = "GPIO16"
+kind = "io"
+
+# Right header pin 11: ADC2_CH0, TOUCH0
+[[pin]]
+number = "26"
+name = "GPIO4"
+kind = "io"
+
+# Right header pin 12: strapping pin (download mode): low or floating at boot; on-board LED; ADC2_CH2, TOUCH2
+[[pin]]
+number = "27"
+name = "GPIO2"
+kind = "io"
+
+# Right header pin 13: strapping pin (boot log on TX0), high at boot; ADC2_CH3, TOUCH3, MTDO
+[[pin]]
+number = "28"
+name = "GPIO15"
+kind = "io"
+
+# Right header pin 14: ground (second GND pin, tied to GND on the board)
+[[pin]]
+number = "29"
+name = "GND2"
+kind = "ground"
+
+# Right header pin 15: 3.3 V output of the on-board regulator, or 3.3 V supply input
+[[pin]]
+number = "30"
+name = "3V3"
+kind = "power"
+
+[electrical]
+vdd = { min = 3.0, typ = 3.3, max = 3.6, unit = "V" }
+
+[[variant]]
+label = "DOIT ESP32 DevKit V1, 30-pin, ESP32-WROOM-32, 4 MB flash"
+mpn = "ESP32-DevKit-V1"
+manufacturer = "DOIT"
+footprint = "Module:DOIT-ESP32-DevKit-V1-30pin"
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "ESP32 DevKit V1"
+body = [0.0, 0.0, 102.0, 120.0]
+# A box takes its pins (and their labels) from the placement.
+
+[[test]]
+name = "input-only-pad-pulled-up"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "v(pullup)", typ = 3.3, tol = 0.01, unit = "V" }
+note = "GPIO34 is input-only; with no firmware the pad is high-impedance, so the 10 kohm pull-up holds it at 3V3."
+
+[breadboard]
+style = "module"
+body_mm = [51.0, 28.0]
+spans_gutter = true
+# Header rows are 25.40 mm (10 hole pitches) apart. With the anchor on row E,
+# dy = -4 puts the left header on row A and dy = +6 puts the right header on
+# row I, 10 pitches away across the central gutter.
+
+[[breadboard.pin]]
+pin = "EN"
+at = [0, -4]
+
+[[breadboard.pin]]
+pin = "GPIO36"
+at = [1, -4]
+
+[[breadboard.pin]]
+pin = "GPIO39"
+at = [2, -4]
+
+[[breadboard.pin]]
+pin = "GPIO34"
+at = [3, -4]
+
+[[breadboard.pin]]
+pin = "GPIO35"
+at = [4, -4]
+
+[[breadboard.pin]]
+pin = "GPIO32"
+at = [5, -4]
+
+[[breadboard.pin]]
+pin = "GPIO33"
+at = [6, -4]
+
+[[breadboard.pin]]
+pin = "GPIO25"
+at = [7, -4]
+
+[[breadboard.pin]]
+pin = "GPIO26"
+at = [8, -4]
+
+[[breadboard.pin]]
+pin = "GPIO27"
+at = [9, -4]
+
+[[breadboard.pin]]
+pin = "GPIO14"
+at = [10, -4]
+
+[[breadboard.pin]]
+pin = "GPIO12"
+at = [11, -4]
+
+[[breadboard.pin]]
+pin = "GPIO13"
+at = [12, -4]
+
+[[breadboard.pin]]
+pin = "GND"
+at = [13, -4]
+
+[[breadboard.pin]]
+pin = "VIN"
+at = [14, -4]
+
+[[breadboard.pin]]
+pin = "GPIO23"
+at = [0, 6]
+
+[[breadboard.pin]]
+pin = "GPIO22"
+at = [1, 6]
+
+[[breadboard.pin]]
+pin = "GPIO1"
+at = [2, 6]
+
+[[breadboard.pin]]
+pin = "GPIO3"
+at = [3, 6]
+
+[[breadboard.pin]]
+pin = "GPIO21"
+at = [4, 6]
+
+[[breadboard.pin]]
+pin = "GPIO19"
+at = [5, 6]
+
+[[breadboard.pin]]
+pin = "GPIO18"
+at = [6, 6]
+
+[[breadboard.pin]]
+pin = "GPIO5"
+at = [7, 6]
+
+[[breadboard.pin]]
+pin = "GPIO17"
+at = [8, 6]
+
+[[breadboard.pin]]
+pin = "GPIO16"
+at = [9, 6]
+
+[[breadboard.pin]]
+pin = "GPIO4"
+at = [10, 6]
+
+[[breadboard.pin]]
+pin = "GPIO2"
+at = [11, 6]
+
+[[breadboard.pin]]
+pin = "GPIO15"
+at = [12, 6]
+
+[[breadboard.pin]]
+pin = "GND2"
+at = [13, 6]
+
+[[breadboard.pin]]
+pin = "3V3"
+at = [14, 6]

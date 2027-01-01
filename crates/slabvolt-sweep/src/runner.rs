@@ -175,7 +175,7 @@ fn run_one_scenario(
         ..Env::default()
     };
     let mut reg = Registry::new();
-    slabvolt_soc_esp32c3::register_all(&mut reg, Arc::clone(library), corner(file.sim.corner), env);
+    slabvolt_soc_esp32::register_all(&mut reg, Arc::clone(library), corner(file.sim.corner), env);
     let resolver = FsResolver::for_file(circuit_path).with_rom("espressif.esp32-c3", C3_ROM);
     let mut built = match build(circuit_src, &file, parts_map, &reg, &resolver) {
         Ok(b) => b,

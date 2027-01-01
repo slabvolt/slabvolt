@@ -91,6 +91,8 @@ pub const PALETTE_PART_SOURCES: &[(&str, &str)] = embedded_parts![
     "bench/psu",
     // Firmware MCUs (P3b, #171)
     "mcu/esp32-c3",
+    "mcu/esp32-devkit-v1",
+    "mcu/esp32-devkitc",
 ];
 
 /// Embedded SPICE subcircuit libraries named by palette parts (`model = "spice:<file>"`).

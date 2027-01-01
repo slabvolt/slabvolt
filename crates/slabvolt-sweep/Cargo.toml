@@ -19,6 +19,7 @@ host = [
     "dep:slabvolt-components",
     "dep:slabvolt-engine",
     "dep:slabvolt-soc-esp32c3",
+    "dep:slabvolt-soc-esp32",
 ]
 
 [dependencies]
@@ -33,3 +34,4 @@ slabvolt-circuit = { workspace = true, features = ["engine", "fs"], optional = t
 slabvolt-components = { workspace = true, optional = true }
 slabvolt-engine = { workspace = true, optional = true }
 slabvolt-soc-esp32c3 = { workspace = true, optional = true }
+slabvolt-soc-esp32 = { workspace = true, optional = true }

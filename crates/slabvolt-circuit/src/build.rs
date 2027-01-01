@@ -527,7 +527,7 @@ fn add_component(
         None => None,
     };
     let mut params: BTreeMap<String, ApiParam> = c.params.iter().map(|(k, v)| (k.clone(), api_param(v))).collect();
-    if model == "rust:esp32c3" {
+    if model == "rust:esp32c3" || model == "rust:esp32" {
         let mut pin_inputs: Vec<String> = match params.get("inputs") {
             Some(ApiParam::List(list)) => list.clone(),
             _ => Vec::new(),

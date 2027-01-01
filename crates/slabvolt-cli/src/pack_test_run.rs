@@ -94,7 +94,7 @@ fn simulate(
         ..Env::default()
     };
     let mut reg = Registry::new();
-    slabvolt_soc_esp32c3::register_all(&mut reg, Arc::clone(lib), corner(file.sim.corner), env);
+    slabvolt_soc_esp32::register_all(&mut reg, Arc::clone(lib), corner(file.sim.corner), env);
     let res = FsResolver::for_file(&path);
     let mut b = build(&src, &file, parts, &reg, &res).map_err(|e| e.with_path(&path).to_string())?;
     if let Some(at) = at {

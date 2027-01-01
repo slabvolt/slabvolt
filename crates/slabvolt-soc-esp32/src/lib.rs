@@ -4,6 +4,7 @@
 //! `slabvolt-cpu-qemu-ipc`) to Slabvolt's `slabvolt-core` kernel and `slabvolt-analog`
 //! circuit solver without ever linking GPL-2.0 QEMU code.
 
+mod component;
 mod engine;
 mod firmware;
 mod gpio;
@@ -16,3 +17,5 @@ pub use engine::{
 pub use firmware::{Esp32Image, Esp32ImageKind};
 pub use gpio::{GPIO_COUNT, PinEdge, PinOut, R_PULL, U0RXD_PIN, U0TXD_PIN, VIH_FRACTION, VIL_FRACTION, is_input_only};
 pub use soc::{Esp32Error, Esp32Soc, PeripheralWrite};
+
+pub use component::{Esp32BoardComponent, MODEL, register, register_all};
