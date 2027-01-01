@@ -3294,6 +3294,10 @@ dependencies = [
 [[package]]
 name = "slabvolt-core"
 version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "slabvolt-cpu-qemu-ipc"
