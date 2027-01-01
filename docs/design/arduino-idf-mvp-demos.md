@@ -1,6 +1,6 @@
 # Arduino-ESP32 and ESP-IDF MVP demos
 
-Status: in progress. Tracks [#60](https://github.com/slabvolt/slabvolt/issues/60). **D1 (ESP-IDF blink) implemented** (`firmware/esp32c3-idf-blinky`, `tests/idf_blinky.rs`); D2 to D5 remain.
+Status: done. Tracks [#60](https://github.com/slabvolt/slabvolt/issues/60). All four MVP demos run from unmodified Arduino-ESP32 3.3.12 and ESP-IDF v5.3.2 builds alongside esp-hal.
 Date: 2026-11-23 (updated same day for D1).
 Related: [`ROADMAP.md`](../ROADMAP.md) (P2 MVP demo exit; first-milestone step 8); [`firmware/README.md`](../../firmware/README.md); [`editor-integration.md`](editor-integration.md) (I6 Arduino board package is a different deliverable); [`AGENTS.md`](../../AGENTS.md) §3c (ROM/bootloader fetch rules); [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §8 (firmware loading), §13.1 (licensing).
 
@@ -16,7 +16,7 @@ The four MVP behaviours already run from **unmodified esp-hal** apps under `firm
 | esp-hal ADC/PWM (dimmer + fade) | `firmware/esp32c3-esp-hal-adc-pwm` | Done (#24) |
 | Desktop demos | `slabvolt-ui` (blink, dimmer, fade, button) | Drive the esp-hal (or bare-metal blink) images |
 | Real ROM + espflash bootloader | Fetched by `scripts/fetch-esp-rom-elfs.*`, never committed | Required for the same boot path as esp-hal tests |
-| Arduino-ESP32 / ESP-IDF demo apps | `firmware/esp32c3-idf-blinky` (D1); rest: planned | **In progress (#60)** |
+| Arduino-ESP32 and ESP-IDF demo apps | `firmware/esp32c3-arduino-{blinky,button,adc-pwm}`, `firmware/esp32c3-idf-{blinky,button,adc-pwm}` | Done (#60) |
 | Arduino IDE board package (upload any sketch) | [`editor-integration.md`](editor-integration.md) I6 | P4; **not** this issue |
 
 Roadmap step 8 still says Arduino/ESP-IDF blink is "deferred: needs an ESP-IDF or Arduino toolchain in CI". This note un-defers the **design** and records how CI and licensing will work so implementation can start.
