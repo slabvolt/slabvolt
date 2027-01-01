@@ -11,17 +11,28 @@
 //! * [`ValueCode`]: a real value (such as a sampled voltage) carried in an
 //!   event code, so engines can exchange measurements without depending
 //!   on each other.
+//! * [`SchedulerSnapshot`] and [`KernelSnapshot`]: saved scheduler and
+//!   kernel state (virtual time, queued events, breakpoints, counters and
+//!   engine state) that can be serialized and restored to continue a
+//!   stopped run.
+//! * [`Recorder`] and [`ReplayLog`]: a log of the host calls that drove a
+//!   run, with the circuit, firmware, corner and seeds, which replays the
+//!   run and checks that it matches the recording.
 
 mod engine;
 pub mod env;
+mod replay;
+mod snapshot;
 
 pub use engine::{Engine, EngineError, EngineId, HOST, Kernel, KernelStats, Stop, SyncCtx};
+pub use replay::{Command, LogEntry, Outcome, REPLAY_LOG_VERSION, Recorder, ReplayError, ReplayLog, RunInputs};
+pub use snapshot::{EngineSnapshot, KernelSnapshot, SchedulerSnapshot, SnapshotError};
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 /// Simulation time in picoseconds. `u64` covers about 213 days.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, serde::Serialize, serde::Deserialize)]
 pub struct SimTime(pub u64);
 
 impl SimTime {
@@ -101,7 +112,7 @@ impl ValueCode {
 }
 
 /// A scheduled event: a target identifier and an opaque payload code.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Event {
     /// When the event fires.
     pub at: SimTime,
@@ -116,9 +127,9 @@ pub struct Event {
 /// Deterministic discrete-event scheduler.
 #[derive(Debug, Default)]
 pub struct Scheduler {
-    now: SimTime,
-    seq: u64,
-    queue: BinaryHeap<Reverse<Event>>,
+    pub(crate) now: SimTime,
+    pub(crate) seq: u64,
+    pub(crate) queue: BinaryHeap<Reverse<Event>>,
 }
 
 impl Scheduler {
