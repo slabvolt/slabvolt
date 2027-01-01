@@ -29,11 +29,11 @@ use crate::{Event, Scheduler, SimTime};
 pub const HOST: u32 = u32::MAX;
 
 /// Index of an engine in a [`Kernel`] (also its event target number).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct EngineId(pub u32);
 
 /// An engine failed (for example the analog solver did not converge).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EngineError {
     /// Engine name.
     pub engine: String,
@@ -125,10 +125,25 @@ pub trait Engine: Any + Send {
     fn is_quiescent(&self) -> bool {
         false
     }
+
+    /// Save the engine's state for [`Kernel::snapshot`], or `None` if the
+    /// engine cannot be snapshotted (the default).
+    fn snapshot_state(&self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Restore state saved by [`Engine::snapshot_state`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a message if `state` is not valid for this engine.
+    fn restore_state(&mut self, _state: &[u8]) -> Result<(), String> {
+        Err("engine cannot be restored".to_owned())
+    }
 }
 
 /// Why [`Kernel::run_until`] returned.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stop {
     /// The stop time was reached.
     Reached(SimTime),
@@ -142,7 +157,7 @@ pub enum Stop {
 }
 
 /// Counters for diagnostics and tests.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KernelStats {
     /// Time slices run.
     pub slices: u64,
@@ -156,12 +171,12 @@ pub struct KernelStats {
 
 /// Runs engines in time slices under one scheduler.
 pub struct Kernel {
-    sched: Scheduler,
-    engines: Vec<Box<dyn Engine>>,
-    now: SimTime,
-    quantum: SimTime,
-    breakpoints: BTreeSet<SimTime>,
-    stats: KernelStats,
+    pub(crate) sched: Scheduler,
+    pub(crate) engines: Vec<Box<dyn Engine>>,
+    pub(crate) now: SimTime,
+    pub(crate) quantum: SimTime,
+    pub(crate) breakpoints: BTreeSet<SimTime>,
+    pub(crate) stats: KernelStats,
 }
 
 impl fmt::Debug for Kernel {
