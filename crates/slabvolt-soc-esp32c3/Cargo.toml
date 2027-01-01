@@ -26,3 +26,5 @@ thiserror.workspace = true
 [dev-dependencies]
 slabvolt-instruments.workspace = true
 slabvolt-parts.workspace = true
+# `build-script` exposes `Chip`; `esp32c3` exposes its peripheral and pin macros.
+esp-metadata-generated = { version = "0.7.0", features = ["build-script", "esp32c3"] }
