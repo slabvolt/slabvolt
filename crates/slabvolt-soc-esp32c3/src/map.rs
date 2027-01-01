@@ -37,6 +37,8 @@ pub const EFUSE_OFFSET: u32 = EFUSE_BASE - RTC_CNTL_BASE;
 pub const IO_MUX_BASE: u32 = 0x6000_9000;
 /// I2C controller 0 (I2C0) registers.
 pub const I2C0_BASE: u32 = 0x6001_3000;
+/// Remote Control (RMT) registers and shared RAM (`0x6001_6400..0x6001_6700`).
+pub const RMT_BASE: u32 = 0x6001_6000;
 /// LED PWM controller (LEDC) registers.
 pub const LEDC_BASE: u32 = 0x6001_9000;
 /// Timer group 0 registers.
@@ -51,6 +53,8 @@ pub const SYSTIMER_BASE: u32 = 0x6002_3000;
 pub const SPI2_BASE: u32 = 0x6002_4000;
 /// SHA accelerator registers.
 pub const SHA_BASE: u32 = 0x6003_b000;
+/// General DMA (GDMA) controller registers.
+pub const GDMA_BASE: u32 = 0x6003_f000;
 /// SAR ADC digital controller (APB_SARADC) registers.
 pub const APB_SARADC_BASE: u32 = 0x6004_0000;
 /// USB Serial/JTAG controller registers.

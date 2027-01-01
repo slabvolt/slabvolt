@@ -12,11 +12,13 @@ use crate::cache::{self, Cache, CacheBus, CacheFault};
 use crate::csr::C3Csrs;
 use crate::efuse::Efuse;
 use crate::flash::SpiFlash;
+use crate::gdma::Gdma;
 use crate::gpio::Gpio;
 use crate::i2c::{I2c, Line};
 use crate::intmatrix::{IntMatrix, source};
 use crate::ledc::{Ledc, SignalChange};
 use crate::map::{self, within};
+use crate::rmt::Rmt;
 use crate::rng::{self, Rng};
 use crate::rtc_cntl::{RtcCntl, RtcWatchdog};
 use crate::saradc::SarAdc;
@@ -77,6 +79,10 @@ pub struct SocBus {
     pub intmatrix: IntMatrix,
     /// LED PWM controller.
     pub ledc: Ledc,
+    /// Remote Control (RMT) peripheral.
+    pub rmt: Rmt,
+    /// General DMA (GDMA) controller.
+    pub gdma: Gdma,
     /// I2C controller 0.
     pub i2c: I2c,
     /// General-purpose SPI2 (GPSPI2) controller.
@@ -120,9 +126,13 @@ pub const STRAP_SPI_BOOT: u32 = 0x0c;
 /// `GPIO_STRAP_REG` for download mode (GPIO9 low, GPIO8 high).
 pub const STRAP_DOWNLOAD: u32 = 0x04;
 const GPIO_STRAP: u32 = 0x38;
-/// `SYSTEM_PERIP_RST_EN0_REG` and its `I2C_EXT0_RST` bit.
+/// `SYSTEM_PERIP_RST_EN0_REG` and its `I2C_EXT0_RST` / `RMT_RST` bits.
 const PERIP_RST_EN0: u32 = 0x18;
 const PERIP_RST_I2C_EXT0: u32 = 1 << 7;
+const PERIP_RST_RMT: u32 = 1 << 9;
+/// `SYSTEM_PERIP_RST_EN1_REG` and its `DMA_RST` bit.
+const PERIP_RST_EN1: u32 = 0x1c;
+const PERIP_RST_DMA: u32 = 1 << 6;
 
 /// Human-readable name of the unmodelled ESP32-C3 peripheral block at
 /// 4 KiB-aligned `block`, or `None` when accesses there should not warn:
@@ -134,14 +144,12 @@ const PERIP_RST_I2C_EXT0: u32 = 1 << 7;
 pub fn unmodelled_block_name(block: u32) -> Option<&'static str> {
     Some(match block {
         0x6001_4000 => "UHCI0",
-        0x6001_6000 => "RMT",
         0x6002_b000 => "TWAI",
         0x6002_d000 => "I2S",
         0x6003_a000 => "AES",
         0x6003_c000 => "RSA",
         0x6003_d000 => "DS",
         0x6003_e000 => "HMAC",
-        0x6003_f000 => "GDMA",
         0x600c_c000 => "XTS_AES",
         0x600c_f000 => "DEDICATED_GPIO",
         0x600d_0000 => "WORLD_CNTL",
@@ -179,6 +187,10 @@ fn subword_write_without_read(block: u32, off: u32) -> bool {
         ),
         map::RTC_CNTL_BASE => matches!(off, crate::rtc_cntl::reg::INT_CLR | crate::rtc_cntl::reg::WDTFEED),
         map::LEDC_BASE => off == crate::ledc::reg::INT_CLR,
+        map::RMT_BASE => {
+            off == crate::rmt::reg::INT_CLR || matches!(off, crate::rmt::reg::CH0DATA..=crate::rmt::reg::CH3DATA)
+        }
+        map::GDMA_BASE => Gdma::is_int_clr(off),
         map::APB_SARADC_BASE => off == crate::saradc::reg::INT_CLR,
         map::APB_CTRL_BASE => off == rng::DATA,
         map::SPI2_BASE => matches!(off, crate::spi::reg::CMD | crate::spi::reg::DMA_INT_CLR),
@@ -224,6 +236,8 @@ impl SocBus {
             rtc_cntl: RtcCntl::new(),
             intmatrix: IntMatrix::new(),
             ledc: Ledc::new(),
+            rmt: Rmt::new(),
+            gdma: Gdma::new(),
             i2c: I2c::new(),
             spi2: Gpspi2::new(),
             saradc: SarAdc::new(),
@@ -541,6 +555,9 @@ impl SocBus {
         if block == map::APB_CTRL_BASE && off == rng::DATA {
             return 0;
         }
+        if block == map::RMT_BASE && matches!(off, crate::rmt::reg::CH0DATA..=crate::rmt::reg::CH3DATA) {
+            return 0;
+        }
         if let Some(&v) = self.regs.get(&addr) {
             return v;
         }
@@ -617,6 +634,8 @@ impl SocBus {
         self.intmatrix = IntMatrix::new();
         // With the GPIO matrix (its signal levels are cleared too).
         self.ledc = Ledc::new();
+        self.rmt.reset();
+        self.gdma.reset();
         self.i2c.reset();
         self.spi2 = Gpspi2::new();
         self.uart1 = Uart::new();
@@ -639,6 +658,7 @@ impl SocBus {
             self.timg[1].next_event(),
             self.rtc_cntl.next_event(),
             self.ledc.next_event(),
+            self.rmt.next_event(),
             self.i2c.next_event(),
             self.saradc.next_event(),
             self.uart0.next_event(uart::APB_HZ),
@@ -654,12 +674,15 @@ impl SocBus {
         self.systimer.advance(now);
         self.ledc.advance(now);
         let lim = self.i2c_limit(now);
+        self.route_rmt_inputs(lim);
+        self.rmt.advance(now);
         self.route_i2c_inputs(lim);
         self.i2c.advance(lim);
         self.saradc.advance(now);
         self.route_uart_inputs(now);
         self.uart0.advance(now, uart::APB_HZ);
         self.uart1.advance(now, uart::APB_HZ);
+        self.gdma.service_m2m(&mut self.sram);
         if self.spi2.has_pending_master() {
             if self.gpio.signal_is_routed_out(crate::gpio::FSPICLK_OUT)
                 || self.gpio.signal_is_routed_out(crate::gpio::FSPID_OUT)
@@ -671,6 +694,13 @@ impl SocBus {
         }
         self.route_spi_inputs();
         self.spi2.advance(lim);
+        if self.spi2.dma_rx_enabled() && self.spi2.has_dma_rx() && self.gdma.has_peripheral_rx(crate::gdma::peri::SPI2)
+        {
+            let rx = self.spi2.take_dma_rx();
+            let _ = self
+                .gdma
+                .push_peripheral_rx(crate::gdma::peri::SPI2, &rx, &mut self.sram);
+        }
         let mut resets = Vec::new();
         for (g, timg) in (0u8..).zip(&mut self.timg) {
             if let Some((at, kind)) = timg.advance(now) {
@@ -706,8 +736,18 @@ impl SocBus {
                     map::TIMG1_BASE => self.timg[1].write(off, v, now),
                     map::RTC_CNTL_BASE => self.rtc_cntl.write(off, v, now),
                     map::LEDC_BASE => self.ledc.write(off, v, now),
+                    map::RMT_BASE => self.rmt.write(off, v, now),
                     map::I2C0_BASE => self.i2c.write(off, v, now),
-                    map::SPI2_BASE => self.spi2.write(off, v),
+                    map::SPI2_BASE => {
+                        if off == crate::spi::reg::CMD
+                            && (v & crate::spi::bits::CMD_USR) != 0
+                            && self.spi2.dma_tx_enabled()
+                            && let Some(tx) = self.gdma.pull_peripheral_tx(crate::gdma::peri::SPI2, &mut self.sram)
+                        {
+                            self.spi2.load_dma_tx(tx);
+                        }
+                        self.spi2.write(off, v)
+                    }
                     map::APB_SARADC_BASE => self.saradc.write(off, v, now),
                     _ => None,
                 };
@@ -730,6 +770,10 @@ impl SocBus {
             | st(g1 & 2, source::TG1_WDT)
             | st(u32::from(self.rtc_cntl.irq()), source::RTC_CORE)
             | st(u32::from(self.ledc.irq()), source::LEDC)
+            | st(u32::from(self.rmt.irq()), source::RMT)
+            | st(u32::from(self.gdma.irq(0)), source::DMA_CH0)
+            | st(u32::from(self.gdma.irq(1)), source::DMA_CH1)
+            | st(u32::from(self.gdma.irq(2)), source::DMA_CH2)
             | st(u32::from(self.i2c.irq()), source::I2C_EXT0)
             | st(u32::from(self.saradc.irq()), source::APB_ADC)
             | st(u32::from(gpio_cpu), source::GPIO)
@@ -764,11 +808,18 @@ impl SocBus {
             || self.spi2.next_event().is_some_and(|t| t <= now && t > lim)
     }
 
+    /// Route external or loopback RMT RX input pin levels at `t`.
+    pub fn route_rmt_inputs(&mut self, t: SimTime) {
+        if let Some(level) = self.gpio.peripheral_input(crate::gpio::RMT_SIG_IN0) {
+            self.rmt.set_rx_input(0, level, t);
+        }
+        if let Some(level) = self.gpio.peripheral_input(crate::gpio::RMT_SIG_IN1) {
+            self.rmt.set_rx_input(1, level, t);
+        }
+    }
+
     fn route_spi_inputs(&mut self) {
-        let miso = self
-            .gpio
-            .routed_input_level(crate::gpio::FSPIQ_IN, None)
-            .unwrap_or(true);
+        let miso = self.gpio.peripheral_input(crate::gpio::FSPIQ_IN).unwrap_or(true);
         self.spi2.set_miso_input(miso);
     }
 
@@ -795,15 +846,18 @@ impl SocBus {
     /// A pad level from outside changes at `at` (before it is applied):
     /// bring I2C0 up to `at` with the old levels.
     pub fn before_pin_input(&mut self, at: SimTime) {
+        self.route_rmt_inputs(at);
+        self.rmt.advance(at);
         self.route_i2c_inputs(at);
         self.i2c.advance(at);
         self.route_spi_inputs();
         self.spi2.advance(at);
     }
 
-    /// After a pad level from outside changed at `at`: hand I2C0, GPSPI2,
+    /// After a pad level from outside changed at `at`: hand RMT, I2C0, GPSPI2,
     /// and UART0/UART1 their new input levels.
     pub fn after_pin_input(&mut self, at: SimTime) {
+        self.route_rmt_inputs(at);
         self.route_i2c_inputs(at);
         self.route_spi_inputs();
         self.route_uart_inputs(at);
@@ -826,6 +880,7 @@ impl SocBus {
             map::TIMG0_BASE | map::TIMG1_BASE => Timg::is_reg(off),
             map::RTC_CNTL_BASE => RtcCntl::is_reg(off),
             map::LEDC_BASE => Ledc::is_reg(off),
+            map::RMT_BASE => Rmt::is_reg(off),
             map::I2C0_BASE => I2c::is_reg(off),
             map::SPI2_BASE => crate::spi::Gpspi2::is_reg(off),
             map::APB_SARADC_BASE => SarAdc::is_reg(off),
@@ -850,6 +905,8 @@ impl SocBus {
             map::TIMG1_BASE => self.timg[1].read(off),
             map::RTC_CNTL_BASE => self.rtc_cntl.read(off),
             map::LEDC_BASE => self.ledc.read(off),
+            map::RMT_BASE => self.rmt.read(off),
+            map::GDMA_BASE => self.gdma.read(off),
             map::I2C0_BASE if off == crate::i2c::reg::DATA => Some(self.i2c.pop_data()),
             map::I2C0_BASE => self.i2c.read(off),
             map::SPI2_BASE => self.spi2.read(off),
@@ -887,6 +944,15 @@ impl SocBus {
             self.sync_i2c_signals();
             self.pins_dirty = true;
         }
+        if block == map::SYSTEM_BASE && off == PERIP_RST_EN0 && v & PERIP_RST_RMT != 0 {
+            self.rmt.reset();
+            self.gpio.set_output_signal(crate::gpio::RMT_SIG_OUT0, false);
+            self.gpio.set_output_signal(crate::gpio::RMT_SIG_OUT1, false);
+            self.pins_dirty = true;
+        }
+        if block == map::SYSTEM_BASE && off == PERIP_RST_EN1 && v & PERIP_RST_DMA != 0 {
+            self.gdma.reset();
+        }
         let handled = match block {
             map::GPIO_BASE if off == GPIO_STRAP => Some(()),
             map::GPIO_BASE => self.gpio.write(off, v).map(|()| {
@@ -908,6 +974,7 @@ impl SocBus {
             | map::TIMG1_BASE
             | map::RTC_CNTL_BASE
             | map::LEDC_BASE
+            | map::RMT_BASE
             | map::I2C0_BASE
             | map::SPI2_BASE
             | map::APB_SARADC_BASE
@@ -946,6 +1013,7 @@ impl SocBus {
                 Some(())
             }
             map::SPI2_BASE => self.spi2.write(off, v),
+            map::GDMA_BASE => self.gdma.write(off, v),
             map::UART0_BASE => self.uart0.write(off, v),
             map::UART1_BASE if off == uart::reg::FIFO => {
                 self.uart1_tx.push(v as u8);
@@ -1010,6 +1078,8 @@ impl SocBus {
             map::TIMG1_BASE => self.timg[1].read(off),
             map::RTC_CNTL_BASE => self.rtc_cntl.read(off),
             map::LEDC_BASE => self.ledc.read(off),
+            map::RMT_BASE => self.rmt.peek(off),
+            map::GDMA_BASE => self.gdma.read(off),
             map::I2C0_BASE if off == crate::i2c::reg::DATA => Some(self.i2c.peek_data()),
             map::I2C0_BASE => self.i2c.peek(off),
             map::SPI2_BASE => self.spi2.read(off),
@@ -1107,8 +1177,9 @@ impl Bus for SocBus {
         // I2C0's state depends on line levels while it runs.
         let i2c = word & !(map::BLOCK - 1) == map::I2C0_BASE && self.i2c.active();
         let spi = word & !(map::BLOCK - 1) == map::SPI2_BASE && self.spi2.active();
+        let rmt_rx = word & !(map::BLOCK - 1) == map::RMT_BASE && self.rmt.rx_active();
         let uart_rx = self.uart_rx_load(word);
-        if ahead && (gpio_input || i2c || spi || uart_rx) {
+        if ahead && (gpio_input || i2c || spi || rmt_rx || uart_rx) {
             return true;
         }
         if uart_rx {

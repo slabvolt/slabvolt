@@ -39,6 +39,8 @@ pub mod source {
     pub const UART1: u8 = 22;
     /// LED PWM controller.
     pub const LEDC: u8 = 23;
+    /// Remote Control (`RMT_INTR`).
+    pub const RMT: u8 = 28;
     /// I2C controller 0 (`I2C_EXT0_INTR`).
     pub const I2C_EXT0: u8 = 29;
     /// RTC core (includes the RTC watchdog interrupt).
@@ -59,6 +61,12 @@ pub mod source {
     pub const SYSTIMER_TARGET1: u8 = 38;
     /// SYSTIMER comparator 2.
     pub const SYSTIMER_TARGET2: u8 = 39;
+    /// GDMA channel 0 (`DMA_CH0_INTR`).
+    pub const DMA_CH0: u8 = 47;
+    /// GDMA channel 1 (`DMA_CH1_INTR`).
+    pub const DMA_CH1: u8 = 48;
+    /// GDMA channel 2 (`DMA_CH2_INTR`).
+    pub const DMA_CH2: u8 = 49;
     /// Software interrupt 0 (`FROM_CPU_INTR0`, used by FreeRTOS yield).
     pub const FROM_CPU_INTR0: u8 = 50;
     /// Software interrupt 1.

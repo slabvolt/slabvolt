@@ -434,12 +434,20 @@ impl Esp32c3 {
                 .into_iter()
                 .map(|c| (c.at, Err(c.signal), c.level)),
         );
+        changes.extend(
+            self.bus
+                .rmt
+                .take_changes()
+                .into_iter()
+                .map(|c| (c.at, Err(c.signal), c.level)),
+        );
         changes.sort_by_key(|c| c.0);
         for &(at, change, level) in &changes {
             match change {
                 Ok(c) => self.bus.apply_signal(c),
                 Err(signal) => self.bus.gpio.set_output_signal(signal, level),
             }
+            self.bus.route_rmt_inputs(at);
             self.stamp_pins(at);
         }
         !changes.is_empty()
