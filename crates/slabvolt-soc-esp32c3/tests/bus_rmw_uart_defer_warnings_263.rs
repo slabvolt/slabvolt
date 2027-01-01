@@ -258,19 +258,19 @@ fn store_firmware(addrs: &[u32]) -> Esp32c3 {
 
 #[test]
 fn unmodelled_peripheral_blocks_warn_once_in_commit() {
-    const RMT: u32 = 0x6001_6000;
+    const I2S: u32 = 0x6002_d000;
     const TWAI: u32 = 0x6002_b000;
-    let mut s = session_with(store_firmware(&[RMT + 0x10, RMT + 0x14, TWAI]));
+    let mut s = session_with(store_firmware(&[I2S + 0x10, I2S + 0x14, TWAI]));
     s.run_until(SimTime::from_us(50)).unwrap();
     let first = warnings(&mut s);
     assert_eq!(first.len(), 1, "{first:?}");
-    assert!(first[0].contains("RMT") && first[0].contains("TWAI"), "{first:?}");
+    assert!(first[0].contains("I2S") && first[0].contains("TWAI"), "{first:?}");
     assert!(first[0].starts_with("U1:"), "{first:?}");
     s.run_until(SimTime::from_us(100)).unwrap();
     let again = warnings(&mut s);
     assert!(again.is_empty(), "reported once, not every commit: {again:?}");
     let eng = s.engine_as::<Esp32c3Engine>("U1").unwrap();
-    assert!(eng.soc.bus.unmodelled().contains_key(&(RMT + 0x10)));
+    assert!(eng.soc.bus.unmodelled().contains_key(&(I2S + 0x10)));
 }
 
 #[test]

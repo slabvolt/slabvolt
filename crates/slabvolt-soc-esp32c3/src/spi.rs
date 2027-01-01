@@ -282,6 +282,24 @@ impl Gpspi2 {
         (self.int_raw & self.int_ena) != 0
     }
 
+    /// Whether DMA TX is enabled (`SPI_DMA_CONF_REG.DMA_TX_ENA`).
+    #[must_use]
+    pub fn dma_tx_enabled(&self) -> bool {
+        (self.dma_conf & bits::DMA_TX_ENA) != 0
+    }
+
+    /// Whether DMA RX is enabled (`SPI_DMA_CONF_REG.DMA_RX_ENA`).
+    #[must_use]
+    pub fn dma_rx_enabled(&self) -> bool {
+        (self.dma_conf & bits::DMA_RX_ENA) != 0
+    }
+
+    /// Whether any DMA RX bytes are buffered waiting to be drained.
+    #[must_use]
+    pub fn has_dma_rx(&self) -> bool {
+        !self.dma_rx.is_empty()
+    }
+
     /// Stage a DMA TX buffer for the next master or slave transaction.
     pub fn load_dma_tx(&mut self, data: Vec<u8>) {
         self.dma_tx = data;
