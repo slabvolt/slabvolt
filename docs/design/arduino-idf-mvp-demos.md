@@ -110,8 +110,8 @@ If full IDF install proves too slow for every PR, keep a **nightly / labeled** r
 | Artefact | Licence |
 |---|---|
 | Our sketches / IDF `main` components | AGPL-3.0-or-later (same as other `firmware/`) |
-| Arduino-ESP32 core (linked into the user's/demo binary) | LGPL-2.1, **not redistributed**; only appears inside built images the way hardware builds do ([`editor-integration.md`](editor-integration.md) §5b) |
-| ESP-IDF | Apache-2.0 (framework): **not vendored** in-tree |
+| Arduino-ESP32 core (linked into the user's/demo binary) | LGPL-2.1; the committed Arduino-ESP32 demo images (`app.bin`, `button_*.bin`, `pot_dimmer.bin`, `led_fade.bin`) are built against Arduino-ESP32 3.3.12, so the distributed binaries contain linked core code. The core's source is not vendored in this repository |
+| ESP-IDF | Apache-2.0 (framework): source **not vendored** in-tree; the committed ESP-IDF and Arduino-ESP32 demo images are built against it |
 | espflash bootloader / esp-rom-elfs ROM | Fetched, checksummed, never committed (existing rules) |
 
 `cargo deny` and repo licence policy are unchanged: we do not add GPL-2.0-only or LGPL **dependencies** to the Rust workspace. Running `arduino-cli` / `idf.py` as external tools is the same class of use as ngspice and zig.

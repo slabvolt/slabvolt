@@ -58,7 +58,7 @@ python3 scripts/arduino_validation.py run --upstream-dir /tmp/arduino-esp32 --sl
 | `ethernet` | networking | `skip` | External Ethernet PHY and MAC peripheral not yet modelled. |
 | `fs` | storage | `skip` | SPIFFS / LittleFS / FFat flash filesystem partitions not yet wired in harness. |
 | `gpio` | gpio | `pending` | GPIO10 pushbutton to GND and GPIO4 red LED; upstream interactive sync tokens require host UART stimulus for later stages. |
-| `hash` | crypto | `skip` | Hardware SHA/crypto accelerator peripheral not yet modelled. |
+| `hash` | crypto | `skip` | CPU-fed SHA-224 and SHA-256 are modelled, but the hardware SHA accelerator is not yet wired into the harness. |
 | `hello_world` | system | `skip` | Baseline print sketch; covered by peripheral suites and eligible for next batch. |
 | `i2c_master` | bus | `pending` | Pin-level I2C0 on GPIO8 (SDA) and GPIO9 (SCL) with 4.7 kohm pull-ups and 0x68 slave. |
 | `i2s` | audio | `skip` | I2S audio peripheral not yet modelled. |
@@ -72,7 +72,7 @@ python3 scripts/arduino_validation.py run --upstream-dir /tmp/arduino-esp32 --sl
 | `periman` | system | `skip` | Peripheral manager cross-peripheral handoff depends on unmodelled peripherals. |
 | `power_management` | power | `skip` | Light-sleep and deep-sleep RTC wake paths not yet modelled. |
 | `psram` | memory | `skip` | External PSRAM is not supported on ESP32-C3. |
-| `sdcard` | storage | `skip` | SD card block device model not yet implemented. |
+| `sdcard` | storage | `skip` | SPI SD card model (parts/memory/sd-card-spi) exists but is not yet wired into the harness. |
 | `signed_ota` | storage | `skip` | Signed OTA requires secure-boot crypto and network transport. |
 | `spi` | bus | `pending` | SPI2 on GPIO4 (SCK), GPIO5 (MISO), GPIO6 (MOSI), GPIO7 (CS) with 100 ohm MOSI-MISO loopback. |
 | `ticker` | timers | `skip` | Software Ticker periodic callbacks queued for second validation batch. |

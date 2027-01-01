@@ -202,7 +202,7 @@ Each subsection uses the same fields: what it is for us, the user-facing feature
 
 **User-facing feature.** `slabvolt parts refresh` and the in-app "Check availability" already planned (A2, A3, A4): staleness badges, EOL and out-of-stock warnings, never blocking simulation. Snapshot prices in `part.toml` stay lowest-priority, as A1 already says.
 
-**Technical integration.** Host-only `slabvolt-suppliers` as designed; user keys in the keychain; `fetched_at` and `Money` in millionths; cache TTLs; no prices in git. Hook A4. Findchips is **not** implemented until access, rate limits and terms are written down in §4a the same way Nexar already is.
+**Technical integration.** Host-only `slabvolt-suppliers` as designed; user keys in the keychain; `fetched_at` and `Money` in millionths; cache TTLs; no live or automatically fetched prices in git (git may hold only static, dated price snapshots, such as the hand-entered offers in `part.toml`). Hook A4. Findchips is **not** implemented until access, rate limits and terms are written down in §4a the same way Nexar already is.
 
 **Phase / milestone.** P4 A4 for Nexar (already on the roadmap). Findchips only after that review, same phase or later.
 

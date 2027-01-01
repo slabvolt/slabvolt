@@ -1,6 +1,6 @@
 # Schematic auto-layout: fewer crossings, best-practice placement
 
-Status: proposed (design only, no code). Phase L0 is this document (P2); L1 and L2 are planned in P3b / 0.3, L3 and L4 in P4 / 0.4 (section 7).
+Status: partly implemented. L1 layout metrics and lint (`slabvolt layout check`) and L2 layered placement (`slabvolt layout auto`) landed in #272, as planned for P3b / 0.3; L3 and L4 in P4 / 0.4 (section 7).
 Date: 2026-11-23.
 Related: [`wire-routing.md`](wire-routing.md) (the orthogonal router, hops, rip-up; its open items: 45° mode, waypoints, re-edit); [`engine-components.md`](engine-components.md) §3g (`[symbol]`, pin kinds) and §3h (circuit files with `at` positions); [`schematic-themes.md`](schematic-themes.md) (net-class colours); [`buses.md`](buses.md) (bus nets); [`component-stress-states.md`](component-stress-states.md); UX decision d1 ([`UX-Research/decisions/schematic-canvas.md`](../UX-Research/decisions/schematic-canvas.md)); [`ecosystem-integrations.md`](ecosystem-integrations.md) §2.13 (tscircuit is a study input only; no code is copied).
 

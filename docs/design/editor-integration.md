@@ -1,6 +1,6 @@
 # Editor integration: VS Code and the Arduino IDE
 
-Status: proposed (design only, no code). Phases I1 to I4 are planned in P3b / 0.3, I5 and I6 in P4 / 0.4 and I7 in P6 (section 6).
+Status: partly implemented. The control API, virtual serial port and firmware hot reload (I1, I2, I4) landed in #259, and the GDB server (I3) in #247; see [../src/guide/editor-integration.md](../src/guide/editor-integration.md). Phases I1 to I4 were planned for P3b / 0.3, I5 and I6 in P4 / 0.4 and I7 in P6 (section 6).
 Date: 2026-11-23.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §8 (firmware loading, steps 1 to 6), §9 (user interface and instruments), §13.1 (licensing); [`engine-components.md`](engine-components.md) (the base engine, the ESP32-C3 component and circuit files this builds on); [`arduino-idf-mvp-demos.md`](arduino-idf-mvp-demos.md) (P2 committed Arduino/ESP-IDF MVP test firmware, #60, and not I6); roadmap items "`slabvolt-gdb`" (phase one), "Flash like real hardware" (P3) and "Editor integration" (P3, P4, P6).
 

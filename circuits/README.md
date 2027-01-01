@@ -45,6 +45,14 @@ that fork into an unsaved copy on first edit, and pass `slabvolt circuit check`,
 `slabvolt circuit fmt --check`, ERC checks, and headless `slabvolt run` smoke
 tests.
 
+`examples/esp32-devkit-blinky.circuit.toml` (#280) puts a classic ESP32 DevKit V1
+in the same folder, with a red LED on GPIO2 through 330 Ω. Open it with **Open
+circuit...** in the desktop app. Its firmware is a 32-byte placeholder classic
+ESP32 image header, not a compiled blink program. The circuit opens and checks
+without QEMU; running it needs Espressif's `qemu-system-xtensa`.
+
+The bus examples in `buses/` are `i2c-mpu6050`, `spi-sd-card` and `uart1-tx`.
+
 The desktop's header and scope follow the probe named `LED current` (or
 `Load current`). It names the load from what the probe measures: the LED or
 motor itself, or the one in series with a probed resistor, so a motor board

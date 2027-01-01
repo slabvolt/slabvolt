@@ -1,6 +1,6 @@
 # Component stress states: showing when parts approach damage
 
-Status: proposed (design only, no code). Phase V0 is this document (P2); V1 to V3 are planned in P3b / 0.3, V4 in P4 / 0.4 and V5 in P5 / 0.5 (section 7).
+Status: partly implemented. The first slice landed in #254: V1 stress checks, log transitions and CLI summary, and V2 outlines, badges and tooltips. Paused edits with preview (V3) remain; V1 to V3 were planned for P3b / 0.3, V4 in P4 / 0.4 and V5 in P5 / 0.5 (section 7).
 Date: 2026-11-23.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9 (user interface), §10 (real-world realism, fault injection); [`engine-components.md`](engine-components.md) §3b (`commit` returns `Health`), §3j (telemetry, stress against `[electrical]` ratings); [`ai-and-scenario-sweeps.md`](ai-and-scenario-sweeps.md) §6c (the limits table) and §5f (rating checks); [`interconnects.md`](interconnects.md) (conductor ratings); [`schematic-themes.md`](schematic-themes.md) (stress colours per theme); [`wire-routing.md`](wire-routing.md) (schematic look and feel).
 

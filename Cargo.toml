@@ -15,8 +15,8 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates currently depended on by another crate via `x.workspace = true`.
-# Stub crates (slabvolt-digital, slabvolt-cpu-xtensa, slabvolt-plugin-wasm,
-# slabvolt-gdb) stay workspace members; re-add them here when a consumer lands.
+# Stub crates (slabvolt-plugin-wasm, slabvolt-web) and other crates without a
+# dependent stay workspace members; add them here when a consumer lands.
 # Planned dependency direction: see AGENTS.md crate map.
 slabvolt-core = { path = "crates/slabvolt-core" }
 slabvolt-netlist = { path = "crates/slabvolt-netlist" }

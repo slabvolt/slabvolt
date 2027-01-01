@@ -29,11 +29,11 @@ Example request:
 
 | Method | Parameters | Description |
 |---|---|---|
-| `session.info` | — | Returns protocol version, Slabvolt version, active MCU refdes, circuit/watch paths, and serial endpoints. |
-| `session.shutdown` | — | Stops the server cleanly and removes the session file. |
-| `circuit.status` / `sim.state` | — | Returns `running`, `sim_time_ps`, `sim_time_s`, `speed`, `mcu_refdes`, `strapping`, `en_high`, `gpio9_high`, `reset_count`, `firmware_reloads`, `uart_tx_bytes`, and net voltages (`nodes`). |
-| `sim.play` / `sim.run` | — | Starts continuous background simulation stepping. |
-| `sim.pause` | — | Pauses simulation at the next quantum boundary. |
+| `session.info` | none | Returns protocol version, Slabvolt version, active MCU refdes, circuit/watch paths, and serial endpoints. |
+| `session.shutdown` | none | Stops the server cleanly and removes the session file. |
+| `circuit.status` / `sim.state` | none | Returns `running`, `sim_time_ps`, `sim_time_s`, `speed`, `mcu_refdes`, `strapping`, `en_high`, `gpio9_high`, `reset_count`, `firmware_reloads`, `uart_tx_bytes`, and net voltages (`nodes`). |
+| `sim.play` / `sim.run` | none | Starts continuous background simulation stepping. |
+| `sim.pause` | none | Pauses simulation at the next quantum boundary. |
 | `sim.step` | `duration_us` (default `1000`) or `duration_ps` | Advances simulation time deterministically and returns updated status. |
 | `sim.reset` | `mode`: `"en"` (default), `"power_on"`, or `"download"` | Resets the MCU while preserving analog circuit state. `"download"` latches `GPIO_STRAP_REG` to `0x04` (`STRAP_DOWNLOAD`). |
 | `sim.setSpeed` | `speed` (`> 0.0`) | Sets the real-time speed multiplier. |
@@ -41,8 +41,8 @@ Example request:
 | `flash.write` | `offset`, `path` or `data_base64`, optional `reset` | Writes bytes into SPI flash at `offset` and optionally resets the MCU. |
 | `uart.send` | `text` or `data_base64` | Queues host bytes into UART0 RX. |
 | `uart.read` | `offset` (default `0`) | Reads captured UART0 TX bytes from `offset` onward (returns `text`, `data_base64`, and `next_offset`). |
-| `serial.ports` | — | Returns active `rfc2217_url`, `raw_tcp_addr`, and `pty_path` endpoints. |
-| `watch.status` | — | Returns the active `watch_path` and `firmware_reloads` counter. |
+| `serial.ports` | none | Returns active `rfc2217_url`, `raw_tcp_addr`, and `pty_path` endpoints. |
+| `watch.status` | none | Returns the active `watch_path` and `firmware_reloads` counter. |
 
 ## Virtual serial port (I2)
 

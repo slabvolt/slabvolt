@@ -1,6 +1,6 @@
 # Z80 breadboard computer: review, fit and reuse
 
-Status: reviewed proposal (documentation only; no code, no demo in the tree). Nothing in this note is implemented.
+Status: implemented (#248): `slabvolt-digital`, `slabvolt-cpu-z80` and [`examples/z80-breadboard/`](../../examples/z80-breadboard/README.md). The rest of this note is the review written before implementation; see the example's README for the current circuit.
 Date: 2026-12-09.
 Related: [`examples-and-sharing.md`](examples-and-sharing.md) (the planned `examples/` path and project packs); [`component-packs.md`](component-packs.md) (format-1 packs, capabilities, the mixed-signal boundary); [`parts-availability.md`](parts-availability.md) (hand-entered `bom.toml`, supplier offers); [`engine-components.md`](engine-components.md) (component API); [`ROADMAP.md`](../ROADMAP.md) (P3 E6 #50, the official example gallery, parts availability A1, B4 UART).
 

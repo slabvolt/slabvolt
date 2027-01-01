@@ -1,6 +1,6 @@
 # Parts availability: keeping BOMs current
 
-Status: proposed (design only, no code). Phase A0 is this document (P2); A1 to A3 are planned in P3b / 0.3, A4 in P4 / 0.4 and A5 in P5 / 0.5, where it replaces the existing "Supplier price plugins for the BOM" item (section 8).
+Status: partly implemented. A1 data model, offline SQLite cache and manual import landed in #252. Supplier providers (A2) and the in-app availability check (A3) remain; A1 to A3 were planned for P3b / 0.3, A4 in P4 / 0.4 and A5 in P5 / 0.5, where it replaces the existing "Supplier price plugins for the BOM" item (section 8).
 Date: 2026-11-23.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §7 (component model and `part.toml`), §11 (bill of materials and build tracking), §13.1 (licensing); [`engine-components.md`](engine-components.md) §3g and phase E6 (parts library and BOM from components, #50); [`COMPONENTS.md`](../COMPONENTS.md); [`ecosystem-integrations.md`](ecosystem-integrations.md) (aggregators, inventory imports, interactive HTML BOM, rebuild-and-buy packs); roadmap items "BOM v1" (P2, #59), "E6" (P3, #50) and "Supplier price plugins for the BOM" (P5).
 

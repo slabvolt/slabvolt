@@ -4,7 +4,7 @@ Status: phase A (pack format 1) and part of phase B (MOSFET and photodiode kinds
 Date: 2026-12-02.
 Related: [`engine-components.md`](engine-components.md) (RFC 0001, the Component API); [`part-creator.md`](part-creator.md); [`parts/README.md`](../../parts/README.md); [`parts/LICENSE.md`](../../parts/LICENSE.md).
 
-A **pack** is one `part.toml`, plus any model files beside it, that describes a part completely: pins, parameters, a tiered model, the schematic symbol, BOM data and benches. The core loads every pack through the same path (`slabvolt_parts::parse_part`, `slabvolt_components::LibraryComponent` on the engine API), so a new part should not need a special case in Rust. All 17 parts in `parts/` are format-1 packs. `slabvolt validate-parts` and `slabvolt_parts::PartFile::check_official` hold them to that.
+A **pack** is one `part.toml`, plus any model files beside it, that describes a part completely: pins, parameters, a tiered model, the schematic symbol, BOM data and benches. The core loads every pack through the same path (`slabvolt_parts::parse_part`, `slabvolt_components::LibraryComponent` on the engine API), so a new part should not need a special case in Rust. All 66 parts in `parts/` are format-1 packs. `slabvolt validate-parts` and `slabvolt_parts::PartFile::check_official` hold them to that.
 
 ## Pack format 1
 

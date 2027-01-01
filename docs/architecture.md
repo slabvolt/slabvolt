@@ -1,13 +1,13 @@
 # Architecture
 
-This page shows how the crates and runtime on `main` fit together. Two views, both generated with [Archify](https://github.com/tt-a1i/archify):
+This page preserves an earlier snapshot of how the crates and runtime fit together. Two views, both generated with [Archify](https://github.com/tt-a1i/archify):
 
-- [`architecture.html`](architecture.html) is the crate and data-flow overview, from circuit file to solver, SoC, instruments, UI and BOM. Each crate links to its source. Open it in a browser (GitHub will not run HTML). The same flow is drawn as a Mermaid diagram in the [README](../README.md#how-it-fits-together).
+- [`architecture.html`](architecture.html) is a historical crate and data-flow overview, from circuit file to solver, SoC, instruments, UI and BOM. It does not show every crate now in the workspace. Each crate links to its source. Open it in a browser (GitHub will not run HTML). The same flow is drawn as a Mermaid diagram in the [README](../README.md#how-it-fits-together).
 - The runtime view below is more detailed and is a snapshot of `main` at the commit named there. GitHub renders its SVG and PNG, switching with `prefers-color-scheme`; its interactive HTML is in [`docs/architecture/`](architecture/).
 
 ## How Slabvolt works
 
-The following diagram reflects the code on `main` at [`0634788`](https://github.com/slabvolt/slabvolt/commit/06347881c54d84354d8c41e1a7036e0e7b514bb0) (the wire-flow coverage merge, PR #114). It includes time travel in the log console (PR #107), moving-current wires (PR #112, with capacitor, NE555 and AMS1117 terminal currents in #114), and the first Cyber-brutalist theme plus Dashboard layout slice (PR #113; Classic remains the default).
+The following diagram is a historical snapshot of the code on `main` at [`0634788`](https://github.com/slabvolt/slabvolt/commit/06347881c54d84354d8c41e1a7036e0e7b514bb0) (the wire-flow coverage merge, PR #114). It includes time travel in the log console (PR #107), moving-current wires (PR #112, with capacitor, NE555 and AMS1117 terminal currents in #114), and the first Cyber-brutalist theme plus Dashboard layout slice (PR #113; Classic remains the default).
 
 A circuit file (`*.circuit.toml`), the parts library, firmware (by path and SHA-256) and the fetched ESP32-C3 ROM (never committed) are loaded by `slabvolt-circuit`, `slabvolt-parts` and `slabvolt-firmware`. Those become a `Session` on the picosecond `Kernel` in `slabvolt-engine` / `slabvolt-core`. The analog MNA solver (`slabvolt-analog`) and the ESP32-C3 plus RISC-V core (`slabvolt-soc-esp32c3`, `slabvolt-cpu-riscv`) run as engines under that kernel; GPIO, ADC and LEDC pads couple them. Instruments and the BOM (`slabvolt-instruments`, `slabvolt-bom`) record probes from the session. The bench PSU is a component, not an instrument.
 
@@ -22,6 +22,23 @@ On the desktop, a worker thread owns the session and ticks the kernel. The UI th
 </p>
 
 [Dark SVG](architecture/slabvolt-how-it-works.svg) · [Light SVG](architecture/slabvolt-how-it-works-light.svg) · [Dark PNG](architecture/slabvolt-how-it-works.png) · [Light PNG](architecture/slabvolt-how-it-works-light.png) · [Interactive HTML](architecture/slabvolt-how-it-works.html) (open the file locally; GitHub will not run it)
+
+## Later crates and features
+
+The workspace now has 30 crates. Since this snapshot, `main` has gained several
+ways to simulate and control circuits:
+
+* `slabvolt-control`: JSON-RPC 2.0 control server (`slabvolt serve`), virtual serial ports and firmware hot reload (#259).
+* `slabvolt-gdb`: GDB remote debugging (#247).
+* `slabvolt-soc-esp32` and `slabvolt-cpu-qemu-ipc`: classic ESP32 through an external QEMU sidecar (#240, #280).
+* `slabvolt-cpu-xtensa`: native Xtensa LX6 core, not yet connected to a SoC (#279).
+* `slabvolt-digital` and `slabvolt-cpu-z80`: digital logic kernel and the Z80 breadboard example (#248).
+* `slabvolt-kicad`: KiCad schematic export (#235).
+* `slabvolt-part-creator`: desktop part authoring (#196).
+* `slabvolt-suppliers`: host-only parts availability cache and manual BOM data (#252).
+* `slabvolt-sweep`: scenario sweeps (`slabvolt sweep`, #253).
+
+The desktop UI has also gained the schematic editor, breadboard view, operating envelope and signal flow overlays. See the [README](../README.md#how-it-fits-together) and [`ROADMAP.md`](ROADMAP.md) for the current state.
 
 ## What's coming
 

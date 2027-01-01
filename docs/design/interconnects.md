@@ -1,6 +1,6 @@
 # Interconnects: wire sizes and PCB traces
 
-Status: proposed (design only, no code). Phase W0 is this document (P2); W1 is planned in P3b / 0.3, W2 and W3 in P4 / 0.4 and W4 in P5 / 0.5 (section 8).
+Status: partly implemented. W1 wire and trace properties, resistance, self-heating and overload warnings landed in #251, which also covers part of W2 and W3. W1 was planned for P3b / 0.3, W2 and W3 in P4 / 0.4 and W4 in P5 / 0.5 (section 8).
 Date: 2026-11-23.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §4 (analog engine), §10 (real-world realism), §11 (bill of materials); [`engine-components.md`](engine-components.md) §3h (circuit files) and §3j (thermal extension point); [`wire-routing.md`](wire-routing.md) (schematic net paths); [`ai-and-scenario-sweeps.md`](ai-and-scenario-sweeps.md) (wire size, trace width and length as sweep variables; the AI link's minimum-size suggestion); [`component-stress-states.md`](component-stress-states.md) (conductor overload shown like any other part); [`buses.md`](buses.md) (line capacitance for bus rise times); roadmap items "Breadboard view" and "PCB fabrication services" (P3), "Thermal model" (P5).
 
