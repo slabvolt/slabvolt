@@ -40,7 +40,7 @@ Status: done; the core is implemented and tested (68 unit tests, 1 doc test, 75 
 - [ ] `slabvolt-core`: scheduler snapshot/restore and replay log (still open; not required for the P0 exit of “repo public, CI green”) (#57)
 - [x] `slabvolt-core`: `Engine` trait (`advance_to(limit, ctx) -> reached`, `next_event`, `on_event`) and `Kernel` (quantum slices, events, breakpoints, host stops); used by the analog engine and the ESP32-C3 engine
 - [ ] Project file format v0 (`project.toml` + circuit file) with serde round-trip tests (deferred: circuit file is engine phase E4 / #48, [`design/engine-components.md`](design/engine-components.md); `project.toml` can follow on top)
-- [ ] `slabvolt-parts`: JSON Schema generation via schemars (still open; `validate-parts` covers live checks without exporting a schema file yet) (#58)
+- [x] `slabvolt-parts`: JSON Schema generation via schemars, checked in at `docs/schema/part.schema.json` and exported by `slabvolt part schema` (#58)
 - [x] `slabvolt-cli`: `slabvolt validate-parts parts/` (parses every `part.toml`, runs `PartFile::check`, requires CC-BY-SA-4.0 licence fields)
 - [x] RFC template in `rfcs/0000-template.md` (#16)
 - [x] mdBook docs skeleton (`docs/book.toml`, `docs/src/`; full user guide remains P6)
