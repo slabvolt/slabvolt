@@ -40,9 +40,11 @@ compile_sketch() {
   abs_sketch="$(cd "$sketch_dir" && pwd)"
   local bp="$TMP_ROOT/build-$sketch_name"
   local od="$TMP_ROOT/out-$sketch_name"
-  local flags="-ffile-prefix-map=$bp=/build -ffile-prefix-map=$abs_sketch=/sketch -ffile-prefix-map=$HOME=/home -fdebug-prefix-map=$bp=/build -fdebug-prefix-map=$abs_sketch=/sketch -fdebug-prefix-map=$HOME=/home"
+  local root="$PWD"
+  local flags="-ffile-prefix-map=$root=/project -fdebug-prefix-map=$root=/project -ffile-prefix-map=$bp=/build -ffile-prefix-map=$abs_sketch=/sketch -ffile-prefix-map=$HOME=/home  -fdebug-prefix-map=$bp=/build -fdebug-prefix-map=$abs_sketch=/sketch -fdebug-prefix-map=$HOME=/home"
 
   "$ARDUINO_CLI" compile \
+    --clean \
     --fqbn "$FQBN" \
     --build-path "$bp" \
     --output-dir "$od" \

@@ -21,6 +21,8 @@ docker run --rm -v "$PWD/../..:/project" -w /project/firmware/esp32c3-idf-adc-pw
   -e SOURCE_DATE_EPOCH=1767225600 espressif/idf:v5.3.2 ./build.sh
 ```
 
+Use the Docker command above when updating the committed binaries. CI rebuilds them in that image and compares the bytes; a local ESP-IDF installation can produce different binaries, depending on its version of esptool and other tools.
+
 Outputs (committed, mode 644): `partitions.bin` (flash `0x8000`),
 `pot_dimmer.bin` and `led_fade.bin` (flash `0x10000`). Do not commit
 `build/` or `sdkconfig`.
