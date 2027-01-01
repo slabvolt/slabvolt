@@ -1,26 +1,32 @@
 # Official examples and sharing a project
 
-This page previews the planned gallery and the file-based project pack. It does
-not work yet. The design is in
+The desktop app includes five official starter examples, and you can share a
+circuit as a file-based project pack. The design is in
 [`docs/design/examples-and-sharing.md`](https://github.com/slabvolt/slabvolt/blob/main/docs/design/examples-and-sharing.md).
-Circuit files (E4) are on `main`; the parts library on the circuit (E6) and the
-gallery itself still have to land. For what you can do **today**, use the bundled
-demos in the desktop app, or `slabvolt run` on a circuit file; see
-[Your first schematic](first-schematic.md).
 
 ## Open an official example
 
-*Needs E4 (done), E6, and the P3 gallery.*
+Open the **Examples** menu or the welcome panel and pick one of the five
+starter examples in `circuits/examples/` (#228):
 
-On the load screen, or under File → Examples, pick a project: title, chip, a
-short description, and a beginner or intermediate mark. Slabvolt copies it into
-a folder you own and opens it, so the original stays unchanged. Each example
-has a README that says what the circuit does, how to rebuild the firmware, and
-what to try next.
+* `led-resistor`
+* `zener-regulator`
+* `npn-led-switch`
+* `lm358-amplifier`
+* `hc08-and-gate`
 
-Release 0.2 aims for at least five official examples, including the blink,
-button, dimmer and fade circuits you can already run as built-in demos, plus
-one slightly richer board.
+These circuits use analog and logic parts and need no microcontroller firmware.
+An example opens as a read-only view. Your first edit makes an unsaved copy,
+which you can save as a separate circuit file; the bundled original stays
+unchanged. [Your first schematic](first-schematic.md) walks through
+`led-resistor`.
+
+The same folder contains `esp32-devkit-blinky.circuit.toml` (#280), which is
+not in the **Examples** menu. Open it with **Open circuit...**. Its firmware is
+a placeholder, and running it needs an external QEMU sidecar.
+
+The ESP32-C3 firmware demos (blink, dimmer, fade, button and button IRQ) are in
+`circuits/demos/`.
 
 ## Open any circuit file
 
@@ -66,8 +72,9 @@ URL credentials (`user:pass@host`) are rejected. The CLI never downloads an
 `https://` URL automatically; the P4 web app will ask for consent before
 fetching a remote archive and will not forward it to any other server.
 
-## What this is not
+## Accounts and online sharing
 
-Sharing does not wait on a cloud account. Accounts and cross-device sync stay a
-parked future idea. There is no Slabvolt-hosted gallery to upload to, and
-packs are not a live multi-user session.
+You share a project by sending the folder or archive to someone else; neither of
+you needs an account. Accounts and cross-device sync remain a possible future
+feature. Slabvolt does not host a gallery for uploads, and project packs do not
+support live collaboration.

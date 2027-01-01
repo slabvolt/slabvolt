@@ -1,6 +1,6 @@
 # Schematic themes and symbol styles
 
-Status: proposed (design only, no code). Phase T0 is this document (P2); T1 to T3 are planned in P3b / 0.3 and T4 in P4 / 0.4 (section 7).
+Status: partly implemented. T1 to T3 landed in #271: TOML schematic themes in `assets/themes/`, the built-in themes, `slabvolt themes check`, and IEC or ANSI/IEEE symbol styles. ANSI/IEEE 315 remains the default symbol style. Reduce motion landed in #268. T4, user themes, remains in P4 / 0.4 (section 7).
 Date: 2026-11-23.
 Related: [`wire-routing.md`](wire-routing.md) §2 and §5 (stroke language and rendering in egui); [`component-stress-states.md`](component-stress-states.md) (stress colours and badges); [`schematic-layout.md`](schematic-layout.md) (net classes, buses and labels); [`buses.md`](buses.md) (bus nets); UX decisions d1 (schematic canvas) and the canvas spec in [`UX-Research/`](../UX-Research/); [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9 and §13.1 (licensing).
 

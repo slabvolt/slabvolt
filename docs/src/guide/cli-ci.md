@@ -55,7 +55,7 @@ findings per file. It cannot be combined with `--format`.
 `--junit FILE` on `circuit check` and `run` writes a JUnit XML report, whether the
 command passes or fails. The file has a `<testsuites>` root containing a `<testsuite>`
 with one `<testcase>` per file. A failed file has a `<failure>` element listing its
-errors, and warnings appear in `<system-err>`. The user can combine `--junit` with
+errors, and warnings appear in `<system-err>`. You can combine `--junit` with
 either output format. The parent directory must already exist. Slabvolt rejects a
 JUnit path that names an input file or another output of the same command.
 Usage errors exit before writing a report.

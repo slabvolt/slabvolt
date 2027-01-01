@@ -127,7 +127,7 @@ name = "hash"
 category = "crypto"
 enabled = false
 status = "skip"
-skip_reason = "Hardware SHA/crypto accelerator peripheral not yet modelled."
+skip_reason = "CPU-fed SHA-224 and SHA-256 are modelled, but the hardware SHA accelerator is not yet wired into the harness."
 
 [[sketch]]
 name = "hello_world"
@@ -235,7 +235,7 @@ name = "sdcard"
 category = "storage"
 enabled = false
 status = "skip"
-skip_reason = "SD card block device model not yet implemented."
+skip_reason = "SPI SD card model (parts/memory/sd-card-spi) exists but is not yet wired into the harness."
 
 [[sketch]]
 name = "signed_ota"

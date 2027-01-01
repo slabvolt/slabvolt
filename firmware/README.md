@@ -1,8 +1,12 @@
 # Test firmware
 
-Small firmware images that the simulator's tests run. Everything here is our
-own code (AGPL-3.0-or-later; the esp-hal blinky links permissively licensed
-Rust crates, see below); third-party binaries are never committed.
+Small firmware images that the simulator's tests run. The source in this folder
+is our own code (AGPL-3.0-or-later). Some committed images are built against
+upstream frameworks: the Arduino-ESP32 3.3.12 demo images against Arduino-ESP32
+(LGPL-2.1) and ESP-IDF, and the ESP-IDF v5.3.2 demo images against ESP-IDF
+(Apache-2.0). The esp-hal images link permissively licensed Rust crates (see
+below). The upstream framework source is not vendored here. See
+[`NOTICE`](../NOTICE).
 
 | Folder | What it does | Used by |
 |---|---|---|
@@ -20,6 +24,11 @@ Rust crates, see below); third-party binaries are never committed.
 | `esp32c3-arduino-blinky` | Arduino-ESP32 3.3.12 sketch (`esp32:esp32:esp32c3`): prints `slabvolt arduino blinky` on UART0 and toggles GPIO8 every 500 µs. Committed `partitions.bin` and `app.bin` | `crates/slabvolt-soc-esp32c3/tests/arduino_blinky.rs` (real ROM and bootloader) |
 | `esp32c3-arduino-button` | Two Arduino-ESP32 3.3.12 sketches for a push button on GPIO9 (pull-up, pressed = low) and LED on GPIO8: `button_poll.bin` polls GPIO9; `button_irq.bin` uses `attachInterrupt(..., FALLING)` to toggle GPIO8 and wake the main task. Committed `partitions.bin`, `button_poll.bin` and `button_irq.bin` | `crates/slabvolt-soc-esp32c3/tests/arduino_button.rs` (real ROM and bootloader, analog push button) |
 | `esp32c3-arduino-adc-pwm` | Two Arduino-ESP32 3.3.12 sketches for a pot wiper on GPIO2 (ADC1 channel 2, 11 dB) and LED on GPIO8 (LEDC): `pot_dimmer.bin` reads `analogReadMilliVolts` every 5 ms and sets 1 kHz, 10-bit duty; `led_fade.bin` alternates 5 kHz, 8-bit hardware fades with `ledcFadeWithInterrupt`. Committed `partitions.bin`, `pot_dimmer.bin` and `led_fade.bin` | `crates/slabvolt-soc-esp32c3/tests/arduino_adc_pwm.rs` (real ROM and bootloader, potentiometer and LED circuit) |
+| `esp32c3-esp-hal-i2c` | Two esp-hal apps for I2C: reads a BME280 (`i2c_bme280.bin`) and uses a 24LC02B EEPROM (`i2c_eeprom.bin`) | `crates/slabvolt-soc-esp32c3/tests/esp_hal_bme280.rs`, `crates/slabvolt-soc-esp32c3/tests/esp_hal_i2c.rs` |
+| `esp32c3-bus-i2c` | Direct-boot I2C0 example reading MPU-6050 WHO_AM_I over GPIO6/GPIO7 | `circuits/buses/i2c-mpu6050.circuit.toml` |
+| `esp32c3-bus-spi` | Direct-boot GPSPI2 example sending SD CMD0 over GPIO6/GPIO7/GPIO2/GPIO10 | `circuits/buses/spi-sd-card.circuit.toml` |
+| `esp32c3-bus-uart` | Direct-boot UART1 and RS-485 DE example transmitting at 115200 8N1 on GPIO4/GPIO7 | `circuits/buses/uart1-tx.circuit.toml` |
+| `esp32-devkit-blinky` | `blinky.bin` is a 32-byte placeholder classic ESP32 image header, not a compiled blink program | `circuits/examples/esp32-devkit-blinky.circuit.toml`, `crates/slabvolt-circuit/tests/esp32_dev_boards.rs` |
 
 The assembly folders each hold the source, a linker script, a `build.sh` and
 the built ELF (plus the flash image `xip_blinky.bin` for `esp32c3-xip-blinky`). They are

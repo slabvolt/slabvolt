@@ -1,6 +1,6 @@
 # Your first schematic in Slabvolt™
 
-This guide walks the user through building, wiring, checking, simulating, and saving a first schematic in the Slabvolt™ 0.2 desktop editor: a 5 V bench supply driving a red 0603 LED through a 330 ohm resistor. The finished circuit ships as `circuits/examples/led-resistor.circuit.toml`, alongside four more starter examples in the same folder.
+This guide walks you through building, wiring, checking, simulating, and saving a first schematic in the Slabvolt™ 0.2 desktop editor: a 5 V bench supply driving a red 0603 LED through a 330 ohm resistor. The finished circuit ships as `circuits/examples/led-resistor.circuit.toml`, alongside four more starter examples in the same folder.
 
 ## Launch the app and start a blank circuit
 
@@ -106,5 +106,5 @@ Use `Up` and `Down` to move through the results and `Enter` to choose one. Choos
 
 ## What comes next
 
-- Firmware-bearing MCU placement (such as placing an ESP32-C3 from the palette and attaching firmware in the UI) is planned for P3b (0.3). Today, the bundled ESP32-C3 demos remain in `circuits/demos/` and run in both the desktop picker and `slabvolt run`.
+- You can place an ESP32-C3 from **Microcontrollers** in the parts palette (#249). Select it and use the **FIRMWARE** section of the properties inspector to attach an ELF (direct boot), an ESP flash image (ROM boot) or a raw ROM image. The bundled ESP32-C3 demos are in `circuits/demos/` and run in both the desktop picker and `slabvolt run`.
 - For the full circuit file specification, see [RFC 0003](https://github.com/slabvolt/slabvolt/blob/main/rfcs/0003-circuit-file.md).

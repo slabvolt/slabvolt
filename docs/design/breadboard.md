@@ -1,6 +1,6 @@
 # Breadboard view
 
-Status: proposed (design only, no code). The schematic router in [`wire-routing.md`](wire-routing.md) is planned to feed this view; there is no breadboard UI yet.
+Status: implemented (#275): the 830- and 400-point breadboard view and the breadboard editor share the circuit file, undo/redo stack and live simulation with the schematic editor. The rest of this note is the original design.
 Date: 2026-11-25.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §9; [`wire-routing.md`](wire-routing.md); [`interconnects.md`](interconnects.md) (W1 jumper defaults); [`engine-components.md`](engine-components.md) (E4 circuit files, E6 parts); [`compatibility-checks.md`](compatibility-checks.md).
 

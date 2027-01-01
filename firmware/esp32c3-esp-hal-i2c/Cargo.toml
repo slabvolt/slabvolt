@@ -7,7 +7,7 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 # Its own workspace: this is test firmware for the simulator, built for
-# riscv32imc-unknown-none-elf, not part of the Ohmforge workspace.
+# riscv32imc-unknown-none-elf, not part of the Slabvolt workspace.
 [workspace]
 
 # A 24LC02B EEPROM on I2C0: SDA on GPIO4, SCL on GPIO5, 100 kHz.

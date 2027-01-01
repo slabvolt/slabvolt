@@ -1,8 +1,8 @@
-# Z80 Breadboard Computer Example
+# Z80 breadboard computer example
 
 A Grant Searle 32K-RAM compatible Z80 breadboard computer built from a Z84C0008PEC CMOS Z80, W27C512-12 parallel ROM, HM62256 32 KB SRAM, 74HCT04/74HCT32 glue logic, 74HC574 8-bit LED latch, and HD63B50P 6850 ACIA UART.
 
-## Memory & I/O Map
+## Memory and I/O map
 
 | Range | Device | Decode |
 |---|---|---|
@@ -11,7 +11,7 @@ A Grant Searle 32K-RAM compatible Z80 breadboard computer built from a Z84C0008P
 | I/O write `0x00..0x7F` | U7 74HC574 LED latch | `CLK = (/IORQ OR /WR) OR A7` (U4.3, U4.4) |
 | I/O `0x80 / 0x81` | U6 HD63B50P 6850 ACIA | `E = NOT /IORQ` (U5.2), `CS0 = /M1`, `CS1 = A7`, `/CS2 = A6`, `RS = A0`, `R/W = /WR` |
 
-## Hardware & Simulation Design Notes
+## Hardware and simulation design notes
 
 1. **ACIA data clock within spec (`fc <= 1.5 MHz`):** The HD63B50P / MC68B50 datasheet limits `RXCLK`/`TXCLK` to 1.5 MHz maximum. Rather than feeding the 3.6864 MHz CPU clock directly (which violates the 1.5 MHz rating), this example clocks `U6` from `X2` at **921.6 kHz** (exact `/4` of 3.6864 MHz), giving 57600 baud with the ACIA's `/16` divider. The `hitachi.hd63b50p` pack declares `fc.max = 1.5e6 Hz` and the digital model emits a warning if exceeded.
 2. **RXD pull-up (`R11 = 10 kΩ`):** When no external USB-TTL adapter is plugged into `J1`, `rxd` must not read as a fake idle-high. `R11` pulls `rxd` to `VCC`, and `U6` warns if `RXDATA` is left floating.
@@ -21,7 +21,7 @@ A Grant Searle 32K-RAM compatible Z80 breadboard computer built from a Z84C0008P
 6. **Z84C00 CMOS clock level:** `U1.CLK` requires `VIH >= VCC - 0.6 V` (4.4 V at 5 V). Use a 5 V CMOS oscillator can, not a TTL-only can.
 7. **LED current:** 4.7 kΩ series resistors limit LED current to ~0.6 mA (red) or ~0.3 mA (blue), keeping `U7` lightly loaded.
 
-## Running the Simulation Tests
+## Running the simulation tests
 
 ```sh
 cargo test -p slabvolt-cpu-z80

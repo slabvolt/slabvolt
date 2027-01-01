@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/social-preview.png" alt="Slabvolt: a true-to-life ESP32 circuit simulator." width="700">
+  <img src="assets/social-preview.png" alt="Slabvolt: an ESP32 circuit simulator." width="700">
 </p>
 
 <p align="center">
@@ -10,17 +10,15 @@
 
 **Slabvolt™ (formerly Ohmforge)**
 
-Slabvolt™ is an open-source circuit simulator for the ESP32, written in Rust. It runs the firmware you would flash to a real board, unmodified, against an analog circuit solved the way SPICE solves it, and it keeps a bill of materials for the circuit as you build it.
+Slabvolt™ is an open-source circuit simulator for the ESP32, written in Rust. It runs unmodified firmware built for a real board against an analog circuit solved the way SPICE solves it, and it keeps a bill of materials for the circuit as you build it.
 
-It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today, and the desktop app has a schematic editor. Classic ESP32 support through QEMU is in two library crates. ESP32-S3 and the web app are planned. See [what works today](#what-works-today) for the honest list.
+It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today, and the desktop app has a schematic editor. Classic ESP32 development boards run through a separate QEMU process. ESP32-S3 and the web app are planned. See [what works today](#what-works-today).
 
 ## Why Slabvolt
 
-- Real firmware meets a real circuit. An esp-hal blinky boots through Espressif's own boot ROM and the ESP-IDF second-stage bootloader, then drives a simulated LED through a simulated resistor. Pins read voltages from the analog circuit and drive currents into it, so pull-ups, thresholds and loading behave as they do on a bench.
-- One clock. The CPU, the peripherals and the analog solver all advance under a single picosecond clock, so a run is deterministic and a PWM edge reaches the circuit at its exact time.
-- SPICE-grade analog. `slabvolt-analog` is a modified-nodal-analysis solver with Newton-Raphson, sparse LU and adaptive timestepping. DC, AC and transient results are checked against ngspice (within 1 % on the reference set).
-- Every part is orderable. Parts are data (`part.toml`) with a manufacturer part number, supplier links and a ZAR price, so the BOM and the build checklist come straight from the circuit file.
-- Readings are never faked. Meters and scopes show what the solver computed. When a circuit is wrong, the error names the schematic component, and the UI stays up.
+An esp-hal blinky boots through Espressif's own boot ROM and the ESP-IDF second-stage bootloader, then drives a simulated LED through a simulated resistor. Pins read voltages from the analog circuit and drive currents into it, so pull-ups, thresholds and loading behave as they do on a bench. The CPU, the peripherals and the analog solver all advance under a single picosecond clock, which makes a run deterministic and delivers each PWM edge to the circuit at its exact time.
+
+`slabvolt-analog` is a modified-nodal-analysis solver with Newton-Raphson, sparse LU and adaptive timestepping, and its DC, AC and transient results are checked against ngspice (within 1 % on the reference set). Meters and scopes show what the solver computed; when a circuit is wrong, the error names the schematic component and the UI stays up. Parts are data (`part.toml`) with a manufacturer part number, supplier links and a ZAR price, so the BOM and the build checklist come straight from the circuit file.
 
 ## Install
 
@@ -71,8 +69,8 @@ A file that cannot be opened shows an error in the status strip and the log cons
 
 | Command | What it does |
 | --- | --- |
-| `slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--raw FILE.raw]` | Run a SPICE netlist and write CSV, VCD or ASCII SPICE raw. |
-| `slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--raw FILE.raw] [--log FILE.csv\|FILE.vcd\|FILE.raw] [--uart]` | Run a circuit file with its firmware, log its probes and instruments as CSV, VCD or SPICE raw, and optionally print the UART output. |
+| `slabvolt run <netlist.cir> [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]` | Run a SPICE netlist and write CSV, VCD, FST or ASCII SPICE raw. |
+| `slabvolt run <FILE.circuit.toml> [--until 10ms] [--step 10us] [--raw FILE.raw] [--log FILE.csv\|FILE.vcd\|FILE.fst\|FILE.raw] [--uart]` | Run a circuit file with its firmware, log its probes and instruments as CSV, VCD, FST or SPICE raw, and optionally print the UART output. |
 | `slabvolt circuit check [--json] <FILE\|DIR>...` | Validate structure, parts, firmware hashes and probe signals, and run the electrical-rule checks (ERC). |
 | `slabvolt circuit fmt [--check] [--update-hashes] <FILE\|DIR>...` | Write the canonical file form, or check that files already match it. |
 | `slabvolt bom <FILE.circuit.toml\|demo> [--out FILE] [--format csv\|xlsx\|html] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]` | Build the BOM as CSV, XLSX or a self-contained offline HTML file, plus an optional build checklist. |
@@ -81,11 +79,18 @@ A file that cannot be opened shows an error in the status strip and the log cons
 | `slabvolt fab <FILE.circuit.toml\|demo> [--out DIR] [--footprints DIR]` | Write a KiCad schematic (`.kicad_sch`), a KiCad netlist, an XLSX BOM and an assembly CSV BOM in the JLCPCB column layout, plus a report of missing footprints and variants. |
 | `slabvolt pack <PROJECT_DIR\|FILE.circuit.toml> [--out FILE.slabvolt]` | Pack a project folder or circuit file, with its parts and firmware, into a `.slabvolt` archive. |
 | `slabvolt unpack [--list] [--force] <ARCHIVE\|DIR> [DEST_DIR]` | List or unpack a `.slabvolt` or `.zip` project pack. |
-| `slabvolt part <new\|check\|fmt\|import-spice\|export-spice> ...` | Create, check, format and convert `part.toml` packs (part creator). |
+| `slabvolt part <new\|check\|fmt\|import-spice\|export-spice\|schema> ...` | Create, check, format and convert `part.toml` packs (part creator); `part schema` prints or checks the JSON Schema. |
+| `slabvolt bom check <FILE.circuit.toml\|demo> [--offline] ...` | Check BOM availability against the local supplier cache (`bom set` and `bom import` edit or import manual offers). |
+| `slabvolt parts <import\|import-fx\|export-cache> ...` | Import supplier offers and exchange rates, or export the availability cache. |
+| `slabvolt sweep [run] <FILE.sweep.toml> [--jobs N] ...` | Run a deterministic parameter sweep with measures and pass/fail checks. |
+| `slabvolt layout <check\|auto> ... <FILE.circuit.toml>` | Lint a schematic layout or place its parts automatically. |
+| `slabvolt gdb <FILE.circuit.toml\|FILE.elf> [--port 3333] [--mcu REFDES]` | Start a GDB remote serial protocol server on localhost. |
+| `slabvolt serve [FILE.circuit.toml] [--listen 127.0.0.1:0] [--rfc2217 127.0.0.1:0] [--watch PATH] ...` | Start the JSON-RPC control server, an optional virtual serial port and firmware hot reload. |
+| `slabvolt themes <list\|check> [FILE.toml]...` | List schematic themes or check their contrast. |
 
 `--parts DIR` can be repeated on the `run`, `bom` and `circuit` commands to add part directories.
 
-For JSON, JUnit XML and a GitHub Actions recipe, see [Machine-readable output and CI](docs/src/guide/cli-ci.md).
+Run `slabvolt --help` for every command and option. For JSON, JUnit XML and a GitHub Actions recipe, see [Machine-readable output and CI](docs/src/guide/cli-ci.md).
 
 Desktop preferences live in `config.toml` in the platform config directory (`%APPDATA%\Slabvolt` on Windows, `~/Library/Application Support/Slabvolt` on macOS, `~/.config/slabvolt` on Linux). On the first run after the rename, the app copies an existing Ohmforge folder there, so earlier settings carry over.
 
@@ -121,19 +126,19 @@ Desktop preferences live in `config.toml` in the platform config directory (`%AP
 | --- | --- | --- |
 | Analog solver | Working | DC operating point and sweeps, AC and transient; R, C, L, sources, diodes and LEDs, BJT, MOSFET, switches; checked against ngspice |
 | RISC-V core | Working | RV32IMC with Zicsr and machine-mode traps; 75 of 77 riscv-tests pass |
-| ESP32-C3 SoC | Working | GPIO and IO MUX, UART0, SYSTIMER, timer groups and watchdogs, interrupt matrix, SPI flash with cache MMU, SAR ADC, LEDC PWM, I2C0 controller; boots from ELF, flash image or the real ROM |
+| ESP32-C3 SoC | Working | GPIO and IO MUX, UART0 and UART1, SYSTIMER, timer groups and watchdogs, interrupt matrix, SPI flash with cache MMU, SAR ADC, LEDC PWM, I2C0 controller and target, GPSPI2, RMT, minimal GDMA; boots from ELF, flash image or the real ROM |
 | Firmware demos | Done | Blink, button (polled and interrupt), pot dimmer and LED fade run from unmodified esp-hal, Arduino-ESP32 3.3.12 and ESP-IDF v5.3.2 builds (#60) |
 | Circuit files | Working | `*.circuit.toml` with line and column errors, canonical save, firmware hashes ([RFC 0003](rfcs/0003-circuit-file.md)) |
 | Instruments | Partly | Voltmeter with resistance mode, ammeter, scope, logic analyser with UART decode, UART console, bench supply face; ohms mode, mid-run meter re-elaboration and 10 ns digital capture landed in #185, which closed #49; only soft-front-panel hosting remains |
 | Desktop app | Partly | Nine bundled demos, opening any circuit file (**Open circuit...**), log console with time travel, current-flow view, classic and optional themes; the schematic editor is in the app (New, Save, Save As, parts palette, wiring, Inspector, live simulation and the Checks panel), with the starter analog and logic parts (Editor E6, #223) and onboarding (Editor E7, #228): a welcome panel, an **Examples** menu and five starter examples in `circuits/examples/`. The scope panel exports its traces as SPICE raw, and **Diff...** compares two circuit files or earlier versions from file history |
 | BOM | Working | From any circuit file, CSV with MPN, supplier link and ZAR cost, plus a build checklist (CLI and desktop); the CLI also writes XLSX and offline interactive HTML BOMs (#139) |
-| Parts library | Working | 62 self-contained component packs under `parts/`, checked by `validate-parts` (with `--run` for pack `[[test]]` benches); more parts welcome |
-| Buses | Partly | I2C master and slave, SPI, UART1, and I2C, SPI and UART logic-analyser decoders with VCD and sigrok `.sr` export landed in #186 and #187; #187 leaves some limits (GPSPI2 pins on IO MUX function 2, a fixed 1 MHz pin-level SPI clock, SD card and ST7735 slaves fixed at mode 0); RMT, DAC and CAN are still planned |
-| Classic ESP32 and S3, Xtensa | Partly | `slabvolt-cpu-qemu-ipc` and `slabvolt-soc-esp32` co-simulate the classic ESP32 with the analog solver through a separate QEMU process, never linked (#131, [design note](docs/design/qemu-sidecar.md)). Automated tests use a loopback sidecar; the desktop app and CLI do not use these crates yet. The roadmap plans an own Xtensa core for P4 and ESP32-S3 for P6 |
+| Parts library | Working | 66 self-contained component packs under `parts/`, checked by `validate-parts` (with `--run` for pack `[[test]]` benches); more parts welcome |
+| Buses | Partly | I2C master and slave, SPI, UART1, and I2C, SPI and UART logic-analyser decoders with VCD and sigrok `.sr` export landed in #186 and #187; remaining limits from #187: GPSPI2 pins on IO MUX function 2 are not driven as SPI signals, and the SD card and ST7735 slaves are fixed at mode 0. The pin-level SPI clock follows `SPI_CLOCK_REG` since #266. RMT (2 TX and 2 RX channels) and a minimal 3-channel GDMA controller (memory-to-memory and GPSPI2) landed in #282; a DAC for the classic ESP32 and CAN are still planned |
+| Classic ESP32 and S3, Xtensa | Partly | `slabvolt-cpu-qemu-ipc` and `slabvolt-soc-esp32` co-simulate the classic ESP32 with the analog solver through a separate QEMU process, never linked (#131, [design note](docs/design/qemu-sidecar.md)). The 30-pin DevKit V1 and 38-pin DevKitC V4 board packs (#280) put it in circuit files for the desktop app and CLI; running their firmware needs a user-installed Espressif QEMU. Automated tests use a loopback sidecar. `slabvolt-cpu-xtensa` has a native Rust Xtensa LX6 core MVP (#279), not yet connected to a SoC or the circuit engine. ESP32-S3 is planned for P6 |
 | Web app (WASM) | Planned | `slabvolt-web` is a stub today (P4) |
-| Editor integration, GDB | Planned | Control API, virtual serial port and GDB stub (P3b), VS Code and Arduino IDE (P4) |
+| Editor integration, GDB | Partly | JSON-RPC control API, virtual serial port and firmware hot reload (`slabvolt serve`, #259), and a GDB server (`slabvolt gdb`, #247). VS Code and Arduino IDE plugins are planned for P4 |
 | KiCad export | Working | `slabvolt fab` writes a KiCad 8/9 schematic and netlist (#139) |
-| Breadboard view | Planned | P3b |
+| Breadboard view | Working | 830- and 400-point breadboard view and breadboard editor with undo/redo, sharing the circuit and simulation with the schematic (#275) |
 | MicroPython, Wi-Fi radio | Planned | P4 |
 
 The detailed checklist is [`docs/ROADMAP.md`](docs/ROADMAP.md); the original design is [`docs/DESIGN_AND_PLAN.md`](docs/DESIGN_AND_PLAN.md).
@@ -170,7 +175,7 @@ The [interactive diagram](docs/architecture.html) shows the same flow with every
 
 ## Crate map
 
-All 26 crates live in `crates/`. The interop crates are permissively licensed; everything else is AGPL-3.0-or-later.
+All 30 crates live in `crates/`. The interop crates are permissively licensed; everything else is AGPL-3.0-or-later.
 
 | Crate | Purpose | State |
 | --- | --- | --- |
@@ -193,12 +198,16 @@ All 26 crates live in `crates/`. The interop crates are permissively licensed; e
 | `slabvolt-app` | Desktop binary | Working |
 | `slabvolt-cli` | The `slabvolt` command | Working |
 | `slabvolt-part-creator` | Standalone desktop window for authoring `part.toml` packs (part creator C2) | Working |
-| `slabvolt-digital` | Event-driven 4-state logic kernel | Stub |
+| `slabvolt-digital` | Event-driven 4-state logic kernel (`digital.logic`) | Working |
+| `slabvolt-cpu-z80` | Z80 CPU core (hg80) and Z80 breadboard digital companion models | Working |
 | `slabvolt-cpu-qemu-ipc` | Client for a separate QEMU process (QEMU is never linked) | Working |
 | `slabvolt-soc-esp32` | Classic ESP32 SoC adapter for the QEMU sidecar | Working |
-| `slabvolt-cpu-xtensa` | Own Xtensa core (P4) | Stub |
+| `slabvolt-cpu-xtensa` | Own Xtensa LX6 core, MVP not yet connected to a SoC (P4) | Partly |
 | `slabvolt-plugin-wasm` | Sandboxed WASM component host | Stub |
-| `slabvolt-gdb` | GDB remote protocol | Stub |
+| `slabvolt-gdb` | GDB remote protocol server | Working |
+| `slabvolt-control` | JSON-RPC control server, virtual serial port and firmware hot reload | Working |
+| `slabvolt-suppliers` | Host-only parts availability cache, exchange rates and manual offer import | Working |
+| `slabvolt-sweep` | Deterministic scenario sweeps | Working |
 | `slabvolt-web` | WASM entry point | Stub |
 
 Other folders: `parts/` (the parts library, [`parts/README.md`](parts/README.md)), `circuits/` (demo circuit files, [`circuits/README.md`](circuits/README.md)), `firmware/` (small test firmware, [`firmware/README.md`](firmware/README.md)), `rfcs/` (design decisions), `assets/` (brand, fonts, start-up frames) and `scripts/` (ROM fetch, riscv-tests build, licence guard).
@@ -220,17 +229,17 @@ cargo test -p slabvolt-ui --features gui
 
 ## What is planned
 
-P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the app by placing analog and logic parts, wiring them, setting values, saving and loading, running the simulation, and seeing readings, errors that name the component, and the BOM. P3b (0.3) takes the breadth work deferred from P3: a classic ESP32 through a QEMU sidecar, more buses, editor integration, a breadboard view and breadboard editor, placing firmware parts, shareable example projects, KiCad export and a part creator. P4 (0.4) brings an own Xtensa core, the web app, Wi-Fi and MicroPython. P5 (0.5) adds Monte Carlo and thermal realism; P6 (1.0) adds a stable plugin API.
+P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the app by placing analog and logic parts, wiring them, setting values, saving and loading, running the simulation, and seeing readings, errors that name the component, and the BOM. P3b (0.3) takes the breadth work deferred from P3: a classic ESP32 through a QEMU sidecar, more buses, editor integration, a breadboard view and breadboard editor, placing firmware parts, shareable example projects, KiCad export and a part creator; much of P3b is already on `main`. P4 (0.4) brings an own Xtensa core (an LX6 MVP has landed), the web app, Wi-Fi and MicroPython. P5 (0.5) adds Monte Carlo and thermal realism; P6 (1.0) adds a stable plugin API.
 
 | Phase | Status | What it covers | Release |
 | --- | --- | --- | --- |
-| P0 Foundations | Done (leftovers #57, #58) | Repo, CI, RFCs, parts validation | n/a |
+| P0 Foundations | Done (#57 and #58 landed in #276 and #277) | Repo, CI, RFCs, parts validation | n/a |
 | RISC-V core | Done | RV32IMC, 75 of 77 riscv-tests | n/a |
 | P1 Analog core | Done | DC, AC and transient within 1 % of ngspice | n/a |
-| P2 ESP32-C3 MVP | Done | Boot, GPIO, ADC, PWM, UART, live demos, BOM; unmodified esp-hal, Arduino-ESP32 and ESP-IDF demos (#60) |
+| P2 ESP32-C3 MVP | Done | Boot, GPIO, ADC, PWM, UART, live demos, BOM; unmodified esp-hal, Arduino-ESP32 and ESP-IDF demos (#60) | 0.1 |
 | P3 Editor | Editor epic done | Schematic editor (place, wire, set values, save and load, run, readings, checks, BOM), engine E4 to E6, compatibility checks, examples | 0.2 |
-| P3b Breadth | Under way | I2C and SPI (landed in #186 and #187), classic ESP32 QEMU sidecar (landed in #240), breadboard view and editor, firmware-part placement, examples and sharing, part creator (C1 and C2 landed in #196), KiCad and XLSX/HTML BOM export (landed in #232 and #235) | 0.3 |
-| P4 Own Xtensa core and web | Planned | Own Xtensa core, web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
+| P3b Breadth | Under way | I2C and SPI (landed in #186 and #187), RMT and minimal GDMA (#282), classic ESP32 QEMU sidecar (#240) and dev board packs (#280), breadboard view and editor (#275), firmware-part placement (#249), editor integration and GDB (#259, #247), examples and sharing, part creator (C1 and C2 landed in #196), KiCad and XLSX/HTML BOM export (landed in #232 and #235) | 0.3 |
+| P4 Own Xtensa core and web | Under way | Own Xtensa core (LX6 MVP landed in #279; integration into a classic ESP32 SoC remains), web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
 | P5 Realism | Planned | Monte Carlo, thermal model, fault injection, IBIS, switch-mode converters | 0.5 |
 | P6 1.0 | Planned | Stable API, ESP32-S3 and ESP32-C6, standalone part creator | 1.0 |
 

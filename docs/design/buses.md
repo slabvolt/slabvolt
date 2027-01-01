@@ -1,6 +1,6 @@
 # Buses: I2C, SPI, UART and CAN (TWAI)
 
-Status: B1 to B5 are on `main`. B1 (bus ports, the I2C transaction and pin levels and the I2C decoder; RFC 0002 Draft) came first, the first B2 I2C slice followed in #121, and #186 and #187 finished B2 to B5 (#132): I2C slave mode, `[[bus]]` naming and levels, the MPU-6050, GPSPI2 SPI master and slave with SD card and ST7735 models, UART1 and the rest of UART, and I2C, SPI and UART decoders with VCD and sigrok `.sr` export. Limits noted on #187: GPSPI2 pins selected by IO MUX function 2 are not driven as SPI signals, the pin-level SPI master runs at a fixed 1 MHz, the SD card and ST7735 slaves are fixed at mode 0, and a transaction-level `[[bus]]` is validated and recorded but installs no separate transaction router. B6 (TWAI/CAN) is in P4 / 0.4 and B7 (bus faults) in P5 / 0.5 (section 8).
+Status: B1 to B5 are on `main`. B1 (bus ports, the I2C transaction and pin levels and the I2C decoder; RFC 0002 Draft) came first, the first B2 I2C slice followed in #121, and #186 and #187 finished B2 to B5 (#132): I2C slave mode, `[[bus]]` naming and levels, the MPU-6050, GPSPI2 SPI master and slave with SD card and ST7735 models, UART1 and the rest of UART, and I2C, SPI and UART decoders with VCD and sigrok `.sr` export. Limits noted on #187: GPSPI2 pins selected by IO MUX function 2 are not driven as SPI signals, the SD card and ST7735 slaves are fixed at mode 0, and a transaction-level `[[bus]]` is validated and recorded but installs no separate transaction router. #266 changed the pin-level SPI master, which ran at a fixed 1 MHz in #187, to derive the clock from `SPI_CLOCK_REG`. RMT and minimal GDMA landed in #282. B6 (TWAI/CAN) is in P4 / 0.4 and B7 (bus faults) in P5 / 0.5 (section 8).
 Date: 2026-11-23.
 Related: [`DESIGN_AND_PLAN.md`](../DESIGN_AND_PLAN.md) §5 (bus traffic as real edges; accuracy tiers Functional, Timed and Electrical), §9 (logic analyser with decoders and VCD export), §10 (fault injection: I2C NACK, clock stretching); [`engine-components.md`](engine-components.md) §3b (component API, active components), §3c (UART0 as a port; "future I2C/SPI/RMT become ports of the same kind"), §3f (instruments); [`rfcs/0001-component-api.md`](../../rfcs/0001-component-api.md); [`editor-integration.md`](editor-integration.md) §4b (I2 virtual serial port); [`interconnects.md`](interconnects.md) (line capacitance and length); [`ai-and-scenario-sweeps.md`](ai-and-scenario-sweeps.md) (bus faults as sweep variables, design-review rules); [`component-stress-states.md`](component-stress-states.md); UX decision d4 ([`UX-Research/decisions/logic-decode.md`](../UX-Research/decisions/logic-decode.md)); [`COMPONENTS.md`](../COMPONENTS.md) (parts blocked on I2C, SPI and TWAI).
 
@@ -10,16 +10,18 @@ The user asked for I2C, SPI, UART and CAN bus simulation. Most of this is alread
 
 | Piece | Where it lives today | Status |
 |---|---|---|
-| UART0 | `slabvolt-soc-esp32c3::uart` | TX bytes are captured instantly (the TX FIFO never fills); RX is baud-timed, one frame at a time with start, data, optional parity and stop bits (#30), 128-byte RX FIFO, `RXFIFO_FULL`/`TOUT`/`OVF` interrupts; config registers hold values and `baud()` derives the rate. No pin-level TX waveform, no framing or parity error detection, no RTS/CTS flow control, no UART1 |
+| UART0 | `slabvolt-soc-esp32c3::uart` | TX bytes are captured instantly (the TX FIFO never fills); RX is baud-timed, one frame at a time with start, data, optional parity and stop bits (#30), 128-byte RX FIFO, `RXFIFO_FULL`/`TOUT`/`OVF` interrupts; config registers hold values and `baud()` derives the rate. Timed TX, framing and parity error detection, RTS/CTS flow control and UART1 landed in #186 and #187 |
 | UART port | `slabvolt-soc-esp32c3::component` (`UART0_PORT = "uart0"`, `Esp32c3Component::uart0_port`) | A named port a serial console instrument can attach to (E3) |
 | Serial monitor | `slabvolt-instruments::serial`, `slabvolt-ui` | TX log, Send into RX at the configured baud, hex view, find |
 | USB Serial/JTAG | `slabvolt-soc-esp32c3::usb_serial` | TX capture only |
-| SPI | `slabvolt-soc-esp32c3::spi_mem`, `flash` | SPI0/SPI1 flash controllers and a 4 MiB NOR chip for booting. **No general-purpose SPI (GPSPI2)** |
-| I2C, TWAI, RMT | - | Not modelled; no register blocks (`COMPONENTS.md` "Not modelled on the C3") |
-| Digital kernel | `slabvolt-digital` | Placeholder with a 4-state `Logic` type (`Low`, `High`, `HighZ`, `Unknown`); no scheduler yet |
+| SPI | `slabvolt-soc-esp32c3::spi_mem`, `flash`, `spi` | SPI0/SPI1 flash controllers and a 4 MiB NOR chip for booting. GPSPI2 master and slave (#186, #187), clocked from `SPI_CLOCK_REG` (#266); minimal GDMA supports GPSPI2 (#282) |
+| I2C | `slabvolt-soc-esp32c3::i2c` | I2C0 master and slave (#121, #186) |
+| RMT | `slabvolt-soc-esp32c3::rmt` | Two TX and two RX channels through the GPIO matrix (#282) |
+| TWAI | - | Not modelled; no register block (`COMPONENTS.md` "Not modelled on the C3") |
+| Digital kernel | `slabvolt-digital` | Event-driven `digital.logic` kernel with 4-state logic (`Low`, `High`, `HighZ`, `Unknown`), used by the Z80 breadboard example (#248) |
 | Bus devices | `parts/sensors/bosch-bme280`, `parts/sensors/bosch-bme280-lga`, `parts/memory/microchip-24lc02b` | The GY-BME280 breakout (`rust:bme280`, regulator and level shifter in the solver), the bare BME280 (`rust:bme280-lga`) and the 24LC02B (`rust:24lc02b`) have I2C models at the pin level (B2) |
-| Logic analyser | Roadmap P2 "logic analyser with UART decode" (not done); d4 (decode panels for I²C, SPI, UART, 1-Wire, WS2812; VCD export) | Planned |
-| Plans | ROADMAP P3 "Peripherals: I2C, SPI, RMT, DAC (C3 and classic ESP32)"; `DESIGN_AND_PLAN.md` §5 accuracy tiers, §10 fault injection | TWAI/CAN not planned anywhere; `COMPONENTS.md` notes the CAN transceiver is blocked on it |
+| Logic analyser | `slabvolt-instruments::logic`, `uart`, `i2c`, `spi` | UART, I2C and SPI decoders and export to VCD and sigrok `.sr` (#186) |
+| Plans | ROADMAP P3 "Peripherals: I2C, SPI, RMT, DAC (C3 and classic ESP32)"; `DESIGN_AND_PLAN.md` §5 accuracy tiers, §10 fault injection | TWAI/CAN is planned for P4 (0.4) as B6 |
 
 ## 2. Goals and non-goals
 

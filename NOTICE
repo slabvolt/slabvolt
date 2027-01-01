@@ -22,9 +22,16 @@ Creative Commons Attribution-ShareAlike 4.0 International licence
 CC-BY-SA-4.0; see circuits/LICENSE.md. Documentation under docs/ is
 CC-BY-SA-4.0 unless stated.
 
-No GPL-2.0-only or LGPL code is linked into this workspace. The planned
-optional QEMU sidecar will live in a separate repository and process (see
-docs/DESIGN_AND_PLAN.md section 13.1).
+No GPL-2.0-only or LGPL code is linked into the Rust crates in this workspace. The optional
+QEMU sidecar runs as a separate process, using a QEMU binary that the user
+installs, and is never linked into Slabvolt (see docs/design/qemu-sidecar.md).
+
+Committed test firmware under firmware/ is built from Slabvolt's source
+(AGPL-3.0-or-later). The ESP-IDF demo images under firmware/esp32c3-idf-*/
+are built against upstream ESP-IDF v5.3.2 (Apache-2.0). The Arduino demo
+images under firmware/esp32c3-arduino-*/ are built against upstream
+Arduino-ESP32 3.3.12 (LGPL-2.1) and ESP-IDF. The upstream source of these
+frameworks is not vendored in this repository.
 
 The font under assets/fonts/ (JetBrains Mono, no-ligature build, v2.304,
 used by the optional Cyber-brutalist theme) is Copyright 2020 The
