@@ -1,0 +1,310 @@
+# Espressif ESP32-C3-DevKitM-1, 30-pin (2x15) development board with the
+# ESP32-C3-MINI-1 module, SGM2212-3.3 LDO, CP2102N USB-UART bridge on
+# GPIO20/GPIO21 and an addressable SK68XXMINI-HS RGB LED on GPIO8.
+# Header tables: ESP32-C3-DevKitM-1 User Guide, "Header Block" (J1 and J3,
+# both numbered from the module/antenna end to the USB end).
+# Pin numbers here: 1-15 = J1 pins 1-15 (left header, module end first),
+# 16-30 = J3 pins 1-15 (right header, module end first). J1 and J3 both
+# start at 1, so the header and position are written as J1.n / J3.n in docs;
+# the part uses flat numbers so every pin number is unique.
+# Pin names must be unique, so repeated supply pins after the first carry
+# a suffix: GND_2..GND_10, 3V3_2, 5V_2. They are the same nets on the board,
+# and the model treats GND_n, 3V3_n and 5V_n as GND, 3V3 and 5V.
+# Board 25.40 x 38.91 mm, header rows 22.86 mm (9 x 2.54 mm) apart
+# (DIMENSION_ESP32-C3-DEVKITM-1_V1).
+# Runs on the native `Esp32c3Component` (`model = "rust:esp32c3"`).
+format = 1
+
+[part]
+id = "espressif.esp32-c3-devkitm-1"
+name = "ESP32-C3-DevKitM-1"
+category = "ic/mcu"
+datasheet = "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html"
+model = "rust:esp32c3"
+verification = "community"
+api = 1
+capabilities = ["rust.model", "symbol.schematic", "tests.datasheet"]
+
+[[pin]]
+number = "1"
+name = "GND"
+kind = "ground"
+
+[[pin]]
+number = "2"
+name = "3V3"
+kind = "power"
+
+[[pin]]
+number = "3"
+name = "3V3_2"
+kind = "power"
+
+[[pin]]
+number = "4"
+name = "GPIO2"
+kind = "io"
+
+[[pin]]
+number = "5"
+name = "GPIO3"
+kind = "io"
+
+[[pin]]
+number = "6"
+name = "GND_2"
+kind = "ground"
+
+[[pin]]
+number = "7"
+name = "RST"
+kind = "input"
+
+[[pin]]
+number = "8"
+name = "GND_3"
+kind = "ground"
+
+[[pin]]
+number = "9"
+name = "GPIO0"
+kind = "io"
+
+[[pin]]
+number = "10"
+name = "GPIO1"
+kind = "io"
+
+[[pin]]
+number = "11"
+name = "GPIO10"
+kind = "io"
+
+[[pin]]
+number = "12"
+name = "GND_4"
+kind = "ground"
+
+[[pin]]
+number = "13"
+name = "5V"
+kind = "power"
+
+[[pin]]
+number = "14"
+name = "5V_2"
+kind = "power"
+
+[[pin]]
+number = "15"
+name = "GND_5"
+kind = "ground"
+
+[[pin]]
+number = "16"
+name = "GND_6"
+kind = "ground"
+
+[[pin]]
+number = "17"
+name = "TX"
+kind = "io"
+
+[[pin]]
+number = "18"
+name = "RX"
+kind = "io"
+
+[[pin]]
+number = "19"
+name = "GND_7"
+kind = "ground"
+
+[[pin]]
+number = "20"
+name = "GPIO9"
+kind = "io"
+
+[[pin]]
+number = "21"
+name = "GPIO8"
+kind = "io"
+
+[[pin]]
+number = "22"
+name = "GND_8"
+kind = "ground"
+
+[[pin]]
+number = "23"
+name = "GPIO7"
+kind = "io"
+
+[[pin]]
+number = "24"
+name = "GPIO6"
+kind = "io"
+
+[[pin]]
+number = "25"
+name = "GPIO5"
+kind = "io"
+
+[[pin]]
+number = "26"
+name = "GPIO4"
+kind = "io"
+
+[[pin]]
+number = "27"
+name = "GND_9"
+kind = "ground"
+
+[[pin]]
+number = "28"
+name = "GPIO18"
+kind = "io"
+
+[[pin]]
+number = "29"
+name = "GPIO19"
+kind = "io"
+
+[[pin]]
+number = "30"
+name = "GND_10"
+kind = "ground"
+
+[[variant]]
+label = "ESP32-C3-DevKitM-1-N4X, ESP32-C3-MINI-1, 4 MB flash"
+mpn = "ESP32-C3-DevKitM-1-N4X"
+manufacturer = "Espressif"
+footprint = "Module:ESP32-C3-DevKitM-1"
+
+[electrical]
+vdd = { min = 3.0, typ = 3.3, max = 3.6, unit = "V" }
+
+[license]
+data = "CC-BY-SA-4.0"
+artwork = "CC-BY-SA-4.0"
+
+[symbol]
+class = "box"
+title = "ESP32-C3-DevKitM-1"
+body = [0.0, 0.0, 102.0, 200.0]
+# A box takes its pins (and their labels) from the placement.
+
+[interface.logic]
+vih_min_vdd_ratio = { value = 0.75, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+vil_max_vdd_ratio = { value = 0.25, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+voh_min_vdd_ratio = { value = 0.80, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+vol_max_vdd_ratio = { value = 0.10, source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+v_in_abs_max = { value = 3.6, unit = "V", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-1 Absolute Maximum Ratings", page = 39 } }
+v_in_max_vdd_offset = { value = 0.3, unit = "V", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics (VIH max = VDD + 0.3 V)", page = 40 } }
+
+[interface.limits]
+i_out_max = { value = 0.04, unit = "A", condition = "single GPIO pad, max drive strength", source = { document = "Espressif ESP32-C3 Series Datasheet", rev = "v2.5", clause = "Table 5-4 DC Characteristics", page = 40 } }
+
+[[test]]
+name = "modem-sleep-supply-current"
+kind = "dc"
+circuit = "tests/smoke.circuit.toml"
+expect = { signal = "i(R1)", typ = 0.023, tol = 0.1, unit = "A" }
+note = "Espressif ESP32-C3 Datasheet v2.5 Table 5-8: 23 mA typical supply current at 3.3 V."
+
+# Anchor hole on row E: J1 lands on row B, J3 on row I, so rows A and J
+# stay free beside the board.
+[breadboard]
+style = "module"
+body_mm = [38.91, 25.40]
+spans_gutter = true
+[[breadboard.pin]]
+pin = "1"
+at = [0, -3]
+[[breadboard.pin]]
+pin = "2"
+at = [1, -3]
+[[breadboard.pin]]
+pin = "3"
+at = [2, -3]
+[[breadboard.pin]]
+pin = "4"
+at = [3, -3]
+[[breadboard.pin]]
+pin = "5"
+at = [4, -3]
+[[breadboard.pin]]
+pin = "6"
+at = [5, -3]
+[[breadboard.pin]]
+pin = "7"
+at = [6, -3]
+[[breadboard.pin]]
+pin = "8"
+at = [7, -3]
+[[breadboard.pin]]
+pin = "9"
+at = [8, -3]
+[[breadboard.pin]]
+pin = "10"
+at = [9, -3]
+[[breadboard.pin]]
+pin = "11"
+at = [10, -3]
+[[breadboard.pin]]
+pin = "12"
+at = [11, -3]
+[[breadboard.pin]]
+pin = "13"
+at = [12, -3]
+[[breadboard.pin]]
+pin = "14"
+at = [13, -3]
+[[breadboard.pin]]
+pin = "15"
+at = [14, -3]
+[[breadboard.pin]]
+pin = "16"
+at = [0, 6]
+[[breadboard.pin]]
+pin = "17"
+at = [1, 6]
+[[breadboard.pin]]
+pin = "18"
+at = [2, 6]
+[[breadboard.pin]]
+pin = "19"
+at = [3, 6]
+[[breadboard.pin]]
+pin = "20"
+at = [4, 6]
+[[breadboard.pin]]
+pin = "21"
+at = [5, 6]
+[[breadboard.pin]]
+pin = "22"
+at = [6, 6]
+[[breadboard.pin]]
+pin = "23"
+at = [7, 6]
+[[breadboard.pin]]
+pin = "24"
+at = [8, 6]
+[[breadboard.pin]]
+pin = "25"
+at = [9, 6]
+[[breadboard.pin]]
+pin = "26"
+at = [10, 6]
+[[breadboard.pin]]
+pin = "27"
+at = [11, 6]
+[[breadboard.pin]]
+pin = "28"
+at = [12, 6]
+[[breadboard.pin]]
+pin = "29"
+at = [13, 6]
+[[breadboard.pin]]
+pin = "30"
+at = [14, 6]

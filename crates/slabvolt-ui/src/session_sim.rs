@@ -1004,7 +1004,12 @@ impl SessionSim {
             ..opts
         };
         let s = build_session_from_doc(kind, file, src, base_dir, opts)?;
-        let has_mcu = file.components.iter().any(|c| c.part_id() == "espressif.esp32-c3");
+        let has_mcu = file.components.iter().any(|c| {
+            matches!(
+                c.part_id(),
+                "espressif.esp32-c3" | "generic.esp32-c3-supermini" | "espressif.esp32-c3-devkitm-1"
+            )
+        });
         let style = if has_mcu {
             if kind == DemoKind::Open {
                 Loop::Blink

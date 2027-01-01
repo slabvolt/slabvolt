@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use slabvolt_analog::devices::Resistor;
+use slabvolt_analog::devices::{Diode, Resistor, SourceValue, VoltageSource};
 use slabvolt_analog::{AnalogEngine, Edge};
 use slabvolt_component_api::{
     AttachCtx, Component, ComponentInfo, ElabCtx, ElabError, Health, PinKind, PinSpec, SolutionView,
@@ -157,14 +157,100 @@ pub struct Esp32c3Component {
     unmodelled_blocks: Arc<Mutex<BTreeSet<u32>>>,
     /// Blocks already named in a [`Health::Warning`].
     unmodelled_reported: BTreeSet<u32>,
+    /// Board this placement is, which decides header aliases and on-board parts.
+    board: Board,
 }
 
-fn pin_specs(refdes: &str, pins: &[&str]) -> Result<Vec<PinSpec>, ElabError> {
+/// ESP32-C3 development boards that run on [`Esp32c3Component`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Board {
+    /// Bare chip or module (`espressif.esp32-c3`).
+    Chip,
+    /// 16-pin ESP32-C3 SuperMini; blue LED on GPIO8, active low, through 5.1 kΩ.
+    SuperMini,
+    /// 30-pin Espressif ESP32-C3-DevKitM-1; header `TX`/`RX` are GPIO21/GPIO20.
+    DevKitM1,
+}
+
+impl Board {
+    fn of(part_id: &str) -> Self {
+        match part_id {
+            SUPERMINI_PART => Self::SuperMini,
+            DEVKITM1_PART => Self::DevKitM1,
+            _ => Self::Chip,
+        }
+    }
+
+    fn is_board(self) -> bool {
+        self != Self::Chip
+    }
+}
+
+/// Part id of the ESP32-C3 SuperMini board.
+pub const SUPERMINI_PART: &str = "generic.esp32-c3-supermini";
+/// Part id of the Espressif ESP32-C3-DevKitM-1 board.
+pub const DEVKITM1_PART: &str = "espressif.esp32-c3-devkitm-1";
+
+/// Series resistor of the SuperMini's blue LED on GPIO8 (Ω), from the
+/// board maker's schematic (LED through 5.1 kΩ to 3V3, lit when GPIO8 is low).
+const SUPERMINI_LED_R: f64 = 5.1e3;
+
+/// Output resistance of the boards' 3.3 V LDO model (Ω).
+const LDO_ROUT: f64 = 1.0;
+/// Regulated 3.3 V rail of the boards' LDO (V).
+const LDO_VOUT: f64 = 3.3;
+
+/// Chip pin name for a board header pin, or `None` for a pin the chip model
+/// does not drive (the DevKitM-1 `RST` / CHIP_PU pin).
+fn board_pin(board: Board, name: &str) -> Option<&str> {
+    if !board.is_board() {
+        return Some(name);
+    }
+    match name {
+        "TX" => Some("GPIO21"),
+        "RX" => Some("GPIO20"),
+        "RST" | "EN" => None,
+        other => Some(supply_base(other).unwrap_or(other)),
+    }
+}
+
+/// `GND_3`, `3V3_2` and `5V_2` (repeated supply pins on a board header, which
+/// must have unique names) name the same rail as `GND`, `3V3` and `5V`.
+fn supply_base(name: &str) -> Option<&'static str> {
+    let (base, n) = name.rsplit_once('_')?;
+    if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match base {
+        "GND" => Some("GND"),
+        "3V3" => Some("3V3"),
+        "5V" => Some("5V"),
+        _ => None,
+    }
+}
+
+fn pin_specs(refdes: &str, board: Board, pins: &[&str]) -> Result<Vec<PinSpec>, ElabError> {
     let mut specs = Vec::new();
     let mut saw_vdd = false;
     let mut saw_gnd = false;
-    for &name in pins {
+    let mut saw_5v = false;
+    for &raw in pins {
+        let Some(name) = board_pin(board, raw) else {
+            continue;
+        };
+        if specs.iter().any(|p: &PinSpec| p.name == name) {
+            // Boards repeat GND, 3V3 and 5V on several header pins.
+            saw_vdd |= name == "3V3";
+            continue;
+        }
         match name {
+            "5V" if board.is_board() => {
+                saw_5v = true;
+                specs.push(PinSpec {
+                    name: "5V".into(),
+                    kind: PinKind::Power,
+                });
+            }
             "3V3" => {
                 saw_vdd = true;
                 specs.push(PinSpec {
@@ -191,7 +277,7 @@ fn pin_specs(refdes: &str, pins: &[&str]) -> Result<Vec<PinSpec>, ElabError> {
             }
         }
     }
-    if !saw_vdd || !saw_gnd {
+    if !(saw_vdd || saw_5v) || !saw_gnd {
         return Err(ElabError::msg(format!(
             "{refdes}: Esp32c3Component needs 3V3 and GND pins"
         )));
@@ -216,7 +302,11 @@ impl Esp32c3Component {
 
     /// Place the chip as `refdes`, loading or booting `boot` now.
     pub fn with_boot(refdes: &str, boot: BootImage, pins: &[&str]) -> Result<Self, ElabError> {
-        let specs = pin_specs(refdes, pins)?;
+        Self::with_board(refdes, boot, pins, Board::Chip)
+    }
+
+    fn with_board(refdes: &str, boot: BootImage, pins: &[&str], board: Board) -> Result<Self, ElabError> {
+        let specs = pin_specs(refdes, board, pins)?;
         let mut soc = boot.into_soc().map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
         let unmodelled_blocks = Arc::new(Mutex::new(BTreeSet::new()));
         soc.bus.share_unmodelled_blocks(&unmodelled_blocks);
@@ -240,6 +330,7 @@ impl Esp32c3Component {
             clamp_warned: BTreeMap::new(),
             unmodelled_blocks,
             unmodelled_reported: BTreeSet::new(),
+            board,
         })
     }
 
@@ -304,7 +395,8 @@ impl Esp32c3Component {
                 .collect(),
         };
         let pins: Vec<&str> = spec.pins.iter().map(String::as_str).collect();
-        let mut chip = Self::with_boot(refdes, boot, &pins)?;
+        let mut chip = Self::with_board(refdes, boot, &pins, Board::of(spec.part_id))?;
+        chip.info.part_id = spec.part_id.to_owned();
         chip.quiescent_a = quiescent_a;
         for name in &inputs {
             let n = parse_gpio(name)
@@ -522,8 +614,31 @@ impl Component for Esp32c3Component {
     }
 
     fn elaborate(&mut self, cx: &mut dyn ElabCtx) -> Result<(), ElabError> {
-        let vdd = cx.pin_node("3V3")?;
         let gnd = cx.pin_node("GND")?;
+        let has_3v3 = self.info.pins.iter().any(|p| p.name == "3V3");
+        let has_5v = self.info.pins.iter().any(|p| p.name == "5V");
+        // A board powered only through its 5V pin runs from the on-board
+        // 3.3 V LDO, whose output is an internal node.
+        let vdd = if has_3v3 {
+            cx.pin_node("3V3")?
+        } else {
+            cx.internal_node("3v3_ldo")
+        };
+        if has_5v {
+            let vin = cx.pin_node("5V")?;
+            let reg = cx.internal_node("ldo_out");
+            let base = self.info.refdes.to_ascii_lowercase();
+            cx.add_device(Box::new(VoltageSource::new(
+                &format!("{base}_ldo"),
+                reg,
+                gnd,
+                SourceValue::dc(LDO_VOUT),
+            )))?;
+            cx.add_device(Box::new(Resistor::new(&format!("{base}_ldo_rout"), reg, vdd, LDO_ROUT)))?;
+            // The ideal source does not draw from 5V, so the board's load
+            // is not reflected on the 5V pin.
+            let _ = vin;
+        }
         self.vdd_net = Some(net_of(cx.circuit_mut(), vdd));
         self.gnd_net = (gnd != 0).then(|| net_of(cx.circuit_mut(), gnd));
         self.gpios.clear();
@@ -549,6 +664,33 @@ impl Component for Esp32c3Component {
             if num <= 5 {
                 self.adc_pads.push(num);
             }
+        }
+
+        if self.board == Board::SuperMini {
+            let gpio8 = if self.gpios.contains(&8) {
+                cx.pin_node("GPIO8")?
+            } else {
+                let node = cx.internal_node("gpio8");
+                let initial = self.soc.as_ref().map_or(PinOut::HIZ, |soc| soc.pin(8));
+                add_pin_drivers(cx.circuit_mut(), &self.info.refdes, 8, node, vdd, gnd, initial)
+                    .map_err(ElabError::msg)?;
+                add_pin_clamps(cx.circuit_mut(), &self.info.refdes, 8, node, vdd, gnd).map_err(ElabError::msg)?;
+                self.gpios.push(8);
+                node
+            };
+            // Active-low blue LED: 3V3 -> 5.1 kΩ -> LED -> GPIO8.
+            let anode = cx.internal_node("led_a");
+            let base = self.info.refdes.to_ascii_lowercase();
+            cx.add_device(Box::new(Resistor::new(
+                &format!("{base}_led_r"),
+                vdd,
+                anode,
+                SUPERMINI_LED_R,
+            )))?;
+            let led = crate::pad::clamp_model();
+            cx.circuit_mut()
+                .add(Diode::new(&format!("{base}_led"), anode, gpio8, led, 1.0, false))
+                .map_err(|e| ElabError::msg(e.to_string()))?;
         }
 
         if self.quiescent_a > 0.0 {

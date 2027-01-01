@@ -568,6 +568,7 @@ fn add_component(
                 .or_insert_with(|| api_param(&ParamValue::Number(hi)));
         }
     }
+    let pins = &board_pin_aliases(c.part_id(), pins);
     let pin_names: Vec<String> = pins.iter().map(|(p, _)| p.clone()).collect();
     let seed = c.seed.unwrap_or(file.sim.seed);
     let spec = ComponentSpec {
@@ -658,6 +659,37 @@ fn rail_rating(
                 None => (p.min, p.max),
             })
         })
+}
+
+/// `GND_n`, `3V3_n` or `5V_n`: a repeated supply pin on a board header.
+fn supply_alias(name: &str) -> Option<&'static str> {
+    let (base, n) = name.rsplit_once('_')?;
+    if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match base {
+        "GND" => Some("GND"),
+        "3V3" => Some("3V3"),
+        "5V" => Some("5V"),
+        _ => None,
+    }
+}
+
+/// Header names on the ESP32-C3 development boards mapped to the chip pins
+/// the ESP32-C3 model knows: `TX` is GPIO21 and `RX` is GPIO20.
+fn board_pin_aliases(part_id: &str, pins: &[(String, String)]) -> Vec<(String, String)> {
+    let board = matches!(part_id, "espressif.esp32-c3-devkitm-1" | "generic.esp32-c3-supermini");
+    pins.iter()
+        .map(|(p, n)| {
+            let name = match p.as_str() {
+                "TX" if board => "GPIO21",
+                "RX" if board => "GPIO20",
+                other if board => supply_alias(other).unwrap_or(other),
+                other => other,
+            };
+            (name.to_owned(), n.clone())
+        })
+        .collect()
 }
 
 #[cfg(test)]
