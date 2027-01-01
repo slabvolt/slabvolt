@@ -122,7 +122,7 @@ Desktop preferences live in `config.toml` in the platform config directory (`%AP
 | Analog solver | Working | DC operating point and sweeps, AC and transient; R, C, L, sources, diodes and LEDs, BJT, MOSFET, switches; checked against ngspice |
 | RISC-V core | Working | RV32IMC with Zicsr and machine-mode traps; 75 of 77 riscv-tests pass |
 | ESP32-C3 SoC | Working | GPIO and IO MUX, UART0, SYSTIMER, timer groups and watchdogs, interrupt matrix, SPI flash with cache MMU, SAR ADC, LEDC PWM, I2C0 controller; boots from ELF, flash image or the real ROM |
-| Firmware demos | Partly | Blink, button (polled and interrupt), pot dimmer and LED fade run from unmodified esp-hal builds; ESP-IDF blink runs; the other Arduino-ESP32 and ESP-IDF builds are still to do (#60) |
+| Firmware demos | Done | Blink, button (polled and interrupt), pot dimmer and LED fade run from unmodified esp-hal, Arduino-ESP32 3.3.12 and ESP-IDF v5.3.2 builds (#60) |
 | Circuit files | Working | `*.circuit.toml` with line and column errors, canonical save, firmware hashes ([RFC 0003](rfcs/0003-circuit-file.md)) |
 | Instruments | Partly | Voltmeter with resistance mode, ammeter, scope, logic analyser with UART decode, UART console, bench supply face; ohms mode, mid-run meter re-elaboration and 10 ns digital capture landed in #185, which closed #49; only soft-front-panel hosting remains |
 | Desktop app | Partly | Nine bundled demos, opening any circuit file (**Open circuit...**), log console with time travel, current-flow view, classic and optional themes; the schematic editor is in the app (New, Save, Save As, parts palette, wiring, Inspector, live simulation and the Checks panel), with the starter analog and logic parts (Editor E6, #223) and onboarding (Editor E7, #228): a welcome panel, an **Examples** menu and five starter examples in `circuits/examples/`. The scope panel exports its traces as SPICE raw, and **Diff...** compares two circuit files or earlier versions from file history |
@@ -227,7 +227,7 @@ P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the 
 | P0 Foundations | Done (leftovers #57, #58) | Repo, CI, RFCs, parts validation | n/a |
 | RISC-V core | Done | RV32IMC, 75 of 77 riscv-tests | n/a |
 | P1 Analog core | Done | DC, AC and transient within 1 % of ngspice | n/a |
-| P2 ESP32-C3 MVP | Closing out | Boot, GPIO, ADC, PWM, UART, live demos, BOM; Arduino and ESP-IDF demos (#60) remain | 0.1 |
+| P2 ESP32-C3 MVP | Done | Boot, GPIO, ADC, PWM, UART, live demos, BOM; unmodified esp-hal, Arduino-ESP32 and ESP-IDF demos (#60) |
 | P3 Editor | Editor epic done | Schematic editor (place, wire, set values, save and load, run, readings, checks, BOM), engine E4 to E6, compatibility checks, examples | 0.2 |
 | P3b Breadth | Under way | I2C and SPI (landed in #186 and #187), classic ESP32 QEMU sidecar (landed in #240), breadboard view and editor, firmware-part placement, examples and sharing, part creator (C1 and C2 landed in #196), KiCad and XLSX/HTML BOM export (landed in #232 and #235) | 0.3 |
 | P4 Own Xtensa core and web | Planned | Own Xtensa core, web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
