@@ -6,26 +6,22 @@
 //! that are not GPIOs (EN, VIN, 5V) are passive, and every GND pin is tied
 //! to the others.
 //!
-//! Firmware runs in an external `qemu-system-xtensa` sidecar. The sidecar is
-//! started lazily, the first time the CPU engine advances or receives an
-//! input, so a circuit can be loaded, checked, breadboarded, put on a BOM and
-//! solved at DC without QEMU installed. A board without firmware never
-//! starts a sidecar.
+//! Firmware executes natively in Rust on [`slabvolt_cpu_xtensa::XtensaHart`]
+//! via [`Esp32NativeSoc`] and [`Esp32NativeEngine`] — no QEMU required, and
+//! fully supported on `wasm32-unknown-unknown`.
 
 use std::collections::BTreeMap;
-use std::process::Command;
 
 use slabvolt_analog::devices::{PinDriver, Resistor};
 use slabvolt_analog::{Edge, SetParam};
 use slabvolt_component_api::{AttachCtx, Component, ComponentInfo, ElabCtx, ElabError, PinKind, PinSpec, SolutionView};
-use slabvolt_core::{Engine, EngineError, Event, SimTime, SyncCtx};
-use slabvolt_cpu_qemu_ipc::{ProcessTransport, QemuLaunchConfig, SidecarClient, find_qemu_binary};
+use slabvolt_core::Engine;
 use slabvolt_engine::{ComponentSpec, Firmware, Registry};
 
-use crate::engine::{Esp32Engine, PinLink, all_pin_codes, initial_input_level};
+use crate::engine::{PinLink, all_pin_codes, initial_input_level, input_code};
 use crate::firmware::Esp32Image;
-use crate::gpio::{GPIO_COUNT, is_input_only};
-use crate::soc::Esp32Soc;
+use crate::gpio::{GPIO_COUNT, VIH_FRACTION, VIL_FRACTION, is_input_only};
+use crate::native_soc::{Esp32NativeEngine, Esp32NativeSoc};
 
 /// Model string of the classic ESP32 dev boards.
 pub const MODEL: &str = "rust:esp32";
@@ -53,16 +49,11 @@ pub fn register_all(
     register(reg);
 }
 
-/// A pin of a classic ESP32 dev board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BoardPin {
-    /// `3V3`.
     Vdd,
-    /// `GND`, `GND2`, `GND3`.
     Ground(String),
-    /// `GPIOn`.
     Gpio(u8),
-    /// `EN`, `VIN`, `5V`: connected but not modelled.
     Passive(String),
 }
 
@@ -108,67 +99,52 @@ fn net_of(circuit: &slabvolt_analog::Circuit, node: slabvolt_analog::Var) -> Str
             v.name
                 .strip_prefix("v(")
                 .and_then(|s| s.strip_suffix(')'))
-                .unwrap_or("gnd")
+                .unwrap_or(&v.name)
                 .to_owned()
         })
         .unwrap_or_else(|| "gnd".into())
 }
 
-/// Starts the sidecar process. Injectable so tests can use the loopback sidecar.
-type Launcher = Box<dyn Fn() -> Result<Command, String> + Send>;
-
-fn qemu_command() -> Result<Command, String> {
-    let bin = find_qemu_binary(None).map_err(|e| e.to_string())?;
-    Ok(QemuLaunchConfig::new(&bin).to_command())
-}
-
-/// Classic ESP32 dev board component.
+/// Classic ESP32 dev board component backed by the native Rust Xtensa LX6 SoC.
+#[derive(Debug)]
 pub struct Esp32BoardComponent {
     info: ComponentInfo,
     pins: Vec<BoardPin>,
     image: Option<Esp32Image>,
-    /// Connected GPIOs whose pad follows the analog circuit.
     input_pins: Vec<u8>,
     input_levels: BTreeMap<u8, bool>,
     gpio_nets: BTreeMap<u8, String>,
     vdd_net: Option<String>,
-    /// Supply voltage at `3V3` from the operating point (V), for pad drive levels.
     vdd: f64,
     analog_target: u32,
     engine_taken: bool,
-    launcher: Launcher,
-}
-
-impl std::fmt::Debug for Esp32BoardComponent {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Esp32BoardComponent")
-            .field("info", &self.info)
-            .field("pins", &self.pins)
-            .field("input_pins", &self.input_pins)
-            .finish_non_exhaustive()
-    }
 }
 
 impl Esp32BoardComponent {
     /// Build from a registry spec (model [`MODEL`]).
     ///
-    /// Firmware is optional: without it every pad stays high-impedance.
-    /// `inputs` (a list such as `["GPIO4"]`) names connected GPIOs that take
-    /// their level from the circuit.
-    ///
     /// # Errors
     ///
-    /// Unknown pins, a missing `3V3` or GND pin, firmware that is not a
-    /// classic ESP32 image, or an `inputs` entry that is not a connected GPIO.
+    /// Unknown pins, a missing `3V3` or GND pin, invalid classic ESP32 firmware,
+    /// or an `inputs` entry that is not a connected GPIO.
     pub fn from_spec(mut spec: ComponentSpec<'_>) -> Result<Self, ElabError> {
         let refdes = spec.refdes;
         let image = match spec.firmware.take() {
             None => None,
             Some(Firmware::Elf(bytes) | Firmware::Image(bytes)) => {
-                Some(Esp32Image::parse(&bytes).map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?)
+                let img = Esp32Image::parse(&bytes).map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+                // Validate segment headers and memory-map placement up-front so errors name the component.
+                Esp32NativeSoc::new()
+                    .load_image(&img)
+                    .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+                Some(img)
             }
             Some(Firmware::Rom { app, .. }) => {
-                Some(Esp32Image::parse(&app).map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?)
+                let img = Esp32Image::parse(&app).map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+                Esp32NativeSoc::new()
+                    .load_image(&img)
+                    .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+                Some(img)
             }
             Some(Firmware::Booted(_)) => {
                 return Err(ElabError::msg(format!(
@@ -230,7 +206,6 @@ impl Esp32BoardComponent {
             vdd: 3.3,
             analog_target: 1,
             engine_taken: false,
-            launcher: Box::new(qemu_command),
         };
         if let Some(v) = spec.param("inputs") {
             let list = v
@@ -286,7 +261,7 @@ impl Component for Esp32BoardComponent {
         let refdes = self.info.refdes.clone();
         let vdd = cx.pin_node("3V3")?;
         self.vdd_net = Some(net_of(cx.circuit_mut(), vdd));
-        let grounds = self.ground_pins().iter().map(|g| (*g).to_owned()).collect::<Vec<_>>();
+        let grounds: Vec<String> = self.ground_pins().iter().map(|g| (*g).to_owned()).collect();
         let mut gnd_nodes = Vec::with_capacity(grounds.len());
         for g in &grounds {
             gnd_nodes.push(cx.pin_node(g)?);
@@ -346,27 +321,22 @@ impl Component for Esp32BoardComponent {
                 );
             }
         }
-        if !self.input_pins.is_empty() {
-            let vdd_net = self.vdd_net.clone().unwrap_or_else(|| "gnd".into());
+        self.input_levels.clear();
+        if let Some(vdd_net) = self.vdd_net.clone() {
             let vdd_sig = format!("v({vdd_net})");
-            let vdd = cx.op_value(&vdd_sig).unwrap_or(3.3).max(0.1);
             for &pin in &self.input_pins {
-                let net = self.gpio_nets.get(&pin).cloned().unwrap_or_else(|| "gnd".into());
+                let Some(net) = self.gpio_nets.get(&pin) else {
+                    continue;
+                };
                 let sig = format!("v({net})");
-                for w in crate::engine::input_watches(pin, vdd) {
-                    cx.analog()
-                        .watch_relative(
-                            &sig,
-                            &vdd_sig,
-                            w.volts / vdd,
-                            if w.rising { Edge::Rising } else { Edge::Falling },
-                            cpu,
-                            w.code,
-                        )
-                        .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
-                }
-                let level = initial_input_level(cx.op_value(&sig).unwrap_or(0.0), vdd);
-                self.input_levels.insert(pin, level);
+                let initial = cx.op_value(&sig).is_some_and(|v| initial_input_level(v, self.vdd));
+                self.input_levels.insert(pin, initial);
+                cx.analog()
+                    .watch_relative(&sig, &vdd_sig, VIH_FRACTION, Edge::Rising, cpu, input_code(pin, true))
+                    .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
+                cx.analog()
+                    .watch_relative(&sig, &vdd_sig, VIL_FRACTION, Edge::Falling, cpu, input_code(pin, false))
+                    .map_err(|e| ElabError::msg(format!("{refdes}: {e}")))?;
             }
         }
         Ok(())
@@ -384,106 +354,24 @@ impl Component for Esp32BoardComponent {
         if !self.has_engine() {
             return None;
         }
+        let image = self.image.take()?;
         self.engine_taken = true;
-        let image = self.image.clone()?;
-        let engine = LazyEsp32Engine {
-            name: self.info.refdes.clone(),
-            image: Some(image),
-            inner: None,
-            links: self
-                .connected_gpios()
-                .into_iter()
-                .filter(|&p| !is_input_only(p))
-                .map(|pin| PinLink {
+        let mut soc = Esp32NativeSoc::new();
+        if soc.load_image(&image).is_err() {
+            return None;
+        }
+        let mut eng = Esp32NativeEngine::new(&self.info.refdes, soc);
+        for pin in self.connected_gpios() {
+            if !is_input_only(pin) {
+                eng.link_pin(PinLink {
                     pin,
                     target: self.analog_target,
-                })
-                .collect(),
-            inputs: self
-                .input_pins
-                .iter()
-                .map(|&p| (p, self.input_levels.get(&p).copied().unwrap_or(false)))
-                .collect(),
-            launcher: std::mem::replace(&mut self.launcher, Box::new(qemu_command)),
-        };
-        Some(Box::new(engine))
-    }
-}
-
-/// CPU engine that starts the QEMU sidecar on first use.
-struct LazyEsp32Engine {
-    name: String,
-    image: Option<Esp32Image>,
-    inner: Option<Esp32Engine>,
-    links: Vec<PinLink>,
-    inputs: Vec<(u8, bool)>,
-    launcher: Launcher,
-}
-
-impl LazyEsp32Engine {
-    fn err(&self, message: String) -> EngineError {
-        EngineError {
-            engine: self.name.clone(),
-            at: self.inner.as_ref().map_or(SimTime::ZERO, Engine::local_time),
-            message,
+                });
+            }
         }
-    }
-
-    fn start(&mut self) -> Result<(), EngineError> {
-        if self.inner.is_some() {
-            return Ok(());
-        }
-        let refdes = self.name.clone();
-        let fail = |why: String| EngineError {
-            engine: refdes.clone(),
-            at: SimTime::ZERO,
-            message: format!("{refdes}: cannot run classic ESP32 firmware: {why}"),
-        };
-        let cmd = (self.launcher)().map_err(fail)?;
-        let transport = ProcessTransport::spawn(cmd).map_err(|e| fail(e.to_string()))?;
-        let client = SidecarClient::connect(transport, "esp32", None).map_err(|e| fail(e.to_string()))?;
-        let mut soc = Esp32Soc::new(client);
-        if let Some(image) = self.image.take() {
-            soc.load_image(image).map_err(|e| fail(e.to_string()))?;
-        }
-        let mut eng = Esp32Engine::new(&refdes, soc);
-        for &link in &self.links {
-            eng.link_pin(link);
-        }
-        for &(pin, level) in &self.inputs {
+        for (&pin, &level) in &self.input_levels {
             eng.link_input(pin, level);
         }
-        self.inner = Some(eng);
-        Ok(())
-    }
-}
-
-impl Engine for LazyEsp32Engine {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn local_time(&self) -> SimTime {
-        self.inner.as_ref().map_or(SimTime::ZERO, Engine::local_time)
-    }
-
-    fn is_quiescent(&self) -> bool {
-        true
-    }
-
-    fn on_event(&mut self, ev: &Event, cx: &mut SyncCtx<'_>) -> Result<(), EngineError> {
-        self.start()?;
-        match &mut self.inner {
-            Some(inner) => inner.on_event(ev, cx),
-            None => Err(self.err(format!("{}: sidecar did not start", self.name))),
-        }
-    }
-
-    fn advance_to(&mut self, limit: SimTime, cx: &mut SyncCtx<'_>) -> Result<SimTime, EngineError> {
-        self.start()?;
-        match &mut self.inner {
-            Some(inner) => inner.advance_to(limit, cx),
-            None => Err(self.err(format!("{}: sidecar did not start", self.name))),
-        }
+        Some(Box::new(eng))
     }
 }

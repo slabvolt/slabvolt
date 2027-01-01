@@ -1,8 +1,12 @@
 //! [`Esp32Soc`] as a [`slabvolt_core::Engine`], mirroring `slabvolt-soc-esp32c3`.
 
+#[cfg(not(target_arch = "wasm32"))]
 use slabvolt_core::{Engine, EngineError, Event, SimTime, SyncCtx};
 
-use crate::gpio::{GPIO_COUNT, PinEdge, PinOut, VIH_FRACTION, VIL_FRACTION};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::gpio::{GPIO_COUNT, PinEdge};
+use crate::gpio::{PinOut, VIH_FRACTION, VIL_FRACTION};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::soc::Esp32Soc;
 
 /// Route changes on `pin` to engine `target` as [`pin_code`] events.
@@ -116,6 +120,7 @@ pub fn initial_input_level(volts: f64, vdd: f64) -> bool {
 }
 
 /// Classic ESP32 [`Engine`] adapter backed by an out-of-process QEMU sidecar.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub struct Esp32Engine {
     name: String,
@@ -128,6 +133,7 @@ pub struct Esp32Engine {
     edge_log: Option<Vec<PinEdge>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Esp32Engine {
     /// Wrap a classic ESP32 SoC for kernel co-simulation.
     #[must_use]
@@ -199,6 +205,7 @@ impl Esp32Engine {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Engine for Esp32Engine {
     fn name(&self) -> &str {
         &self.name

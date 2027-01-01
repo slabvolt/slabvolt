@@ -22,8 +22,7 @@ unchanged. [Your first schematic](first-schematic.md) walks through
 `led-resistor`.
 
 The same folder contains `esp32-devkit-blinky.circuit.toml` (#280), which is
-not in the **Examples** menu. Open it with **Open circuit...**. Its firmware is
-a placeholder, and running it needs an external QEMU sidecar.
+not in the **Examples** menu. Open it with **Open circuit...**. Its firmware runs on the native Xtensa LX6 core, toggles GPIO2 and writes to UART0.
 
 The ESP32-C3 firmware demos (blink, dimmer, fade, button and button IRQ) are in
 `circuits/demos/`.

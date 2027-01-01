@@ -5,8 +5,7 @@
 # GPIO6-11 (CLK, SD0, SD1, SD2, SD3, CMD) connect to the module's internal
 # SPI flash and should not be used as general GPIOs.
 # The model is `rust:esp32` in slabvolt-soc-esp32: classic ESP32 firmware
-# runs in an external qemu-system-xtensa sidecar, which is only started
-# when a run advances a board that has firmware.
+# runs on the native Rust Xtensa LX6 core when a board has firmware.
 format = 1
 
 [part]

@@ -1,10 +1,13 @@
 //! Classic ESP32 SoC state backed by an out-of-process QEMU sidecar client.
 
 use slabvolt_core::SimTime;
+#[cfg(not(target_arch = "wasm32"))]
 use slabvolt_cpu_qemu_ipc::{IpcError, SidecarClient, SidecarEvent};
 use thiserror::Error;
 
+#[cfg(not(target_arch = "wasm32"))]
 use crate::firmware::Esp32Image;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::gpio::{GPIO_COUNT, PinEdge, PinOut, is_input_only};
 
 /// Error returned by classic ESP32 SoC operations.
@@ -12,6 +15,7 @@ use crate::gpio::{GPIO_COUNT, PinEdge, PinOut, is_input_only};
 #[non_exhaustive]
 pub enum Esp32Error {
     /// Underlying out-of-process IPC failure.
+    #[cfg(not(target_arch = "wasm32"))]
     #[error("QEMU sidecar IPC error: {0}")]
     Ipc(#[from] IpcError),
 
@@ -36,6 +40,7 @@ pub struct PeripheralWrite {
 }
 
 /// Classic ESP32 (Xtensa LX6) SoC driven by an out-of-process QEMU sidecar.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub struct Esp32Soc {
     client: SidecarClient,
@@ -47,6 +52,7 @@ pub struct Esp32Soc {
     halted: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Esp32Soc {
     /// Wrap an already-connected [`SidecarClient`].
     #[must_use]

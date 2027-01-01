@@ -12,7 +12,7 @@
 
 Slabvolt™ is an open-source circuit simulator for the ESP32, written in Rust. It runs unmodified firmware built for a real board against an analog circuit solved the way SPICE solves it, and it keeps a bill of materials for the circuit as you build it.
 
-It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today, and the desktop app has a schematic editor. Classic ESP32 development boards run through a separate QEMU process. ESP32-S3 and the web app are planned. See [what works today](#what-works-today).
+It is pre-alpha (version 0.0.1). The ESP32-C3 path works end to end today, and the desktop app has a schematic editor. Classic ESP32 development boards run on Slabvolt's native Rust Xtensa LX6 core. ESP32-S3 and the web app are planned. See [what works today](#what-works-today).
 
 ## Why Slabvolt
 
@@ -134,7 +134,7 @@ Desktop preferences live in `config.toml` in the platform config directory (`%AP
 | BOM | Working | From any circuit file, CSV with MPN, supplier link and ZAR cost, plus a build checklist (CLI and desktop); the CLI also writes XLSX and offline interactive HTML BOMs (#139) |
 | Parts library | Working | 66 self-contained component packs under `parts/`, checked by `validate-parts` (with `--run` for pack `[[test]]` benches); more parts welcome |
 | Buses | Partly | I2C master and slave, SPI, UART1, and I2C, SPI and UART logic-analyser decoders with VCD and sigrok `.sr` export landed in #186 and #187; remaining limits from #187: GPSPI2 pins on IO MUX function 2 are not driven as SPI signals, and the SD card and ST7735 slaves are fixed at mode 0. The pin-level SPI clock follows `SPI_CLOCK_REG` since #266. RMT (2 TX and 2 RX channels) and a minimal 3-channel GDMA controller (memory-to-memory and GPSPI2) landed in #282; a DAC for the classic ESP32 and CAN are still planned |
-| Classic ESP32 and S3, Xtensa | Partly | `slabvolt-cpu-qemu-ipc` and `slabvolt-soc-esp32` co-simulate the classic ESP32 with the analog solver through a separate QEMU process, never linked (#131, [design note](docs/design/qemu-sidecar.md)). The 30-pin DevKit V1 and 38-pin DevKitC V4 board packs (#280) put it in circuit files for the desktop app and CLI; running their firmware needs a user-installed Espressif QEMU. Automated tests use a loopback sidecar. `slabvolt-cpu-xtensa` has a native Rust Xtensa LX6 core MVP (#279), not yet connected to a SoC or the circuit engine. ESP32-S3 is planned for P6 |
+| Classic ESP32 and S3, Xtensa | Partly | The 30-pin DevKit V1 and 38-pin DevKitC V4 board packs (#280) run classic ESP32 firmware in the desktop app and CLI on the native Rust `slabvolt-cpu-xtensa` core (#279), through `Esp32NativeEngine` in `slabvolt-soc-esp32`. This is the default `rust:esp32` backend and builds for `wasm32-unknown-unknown`. On non-wasm hosts, the optional QEMU adapter remains available for library use as a separate process, never linked (#131, [design note](docs/design/qemu-sidecar.md)). ESP32-S3 is planned for P6 |
 | Web app (WASM) | Planned | `slabvolt-web` is a stub today (P4) |
 | Editor integration, GDB | Partly | JSON-RPC control API, virtual serial port and firmware hot reload (`slabvolt serve`, #259), and a GDB server (`slabvolt gdb`, #247). VS Code and Arduino IDE plugins are planned for P4 |
 | KiCad export | Working | `slabvolt fab` writes a KiCad 8/9 schematic and netlist (#139) |
@@ -201,8 +201,8 @@ All 30 crates live in `crates/`. The interop crates are permissively licensed; e
 | `slabvolt-digital` | Event-driven 4-state logic kernel (`digital.logic`) | Working |
 | `slabvolt-cpu-z80` | Z80 CPU core (hg80) and Z80 breadboard digital companion models | Working |
 | `slabvolt-cpu-qemu-ipc` | Client for a separate QEMU process (QEMU is never linked) | Working |
-| `slabvolt-soc-esp32` | Classic ESP32 SoC adapter for the QEMU sidecar | Working |
-| `slabvolt-cpu-xtensa` | Own Xtensa LX6 core, MVP not yet connected to a SoC (P4) | Partly |
+| `slabvolt-soc-esp32` | Native classic ESP32 SoC and optional QEMU sidecar adapter | Working |
+| `slabvolt-cpu-xtensa` | Own Xtensa LX6 core, used by the native classic ESP32 SoC (P4) | Partly |
 | `slabvolt-plugin-wasm` | Sandboxed WASM component host | Stub |
 | `slabvolt-gdb` | GDB remote protocol server | Working |
 | `slabvolt-control` | JSON-RPC control server, virtual serial port and firmware hot reload | Working |
@@ -239,7 +239,7 @@ P3 (0.2) is the schematic editor: the user builds a circuit from scratch in the 
 | P2 ESP32-C3 MVP | Done | Boot, GPIO, ADC, PWM, UART, live demos, BOM; unmodified esp-hal, Arduino-ESP32 and ESP-IDF demos (#60) | 0.1 |
 | P3 Editor | Editor epic done | Schematic editor (place, wire, set values, save and load, run, readings, checks, BOM), engine E4 to E6, compatibility checks, examples | 0.2 |
 | P3b Breadth | Under way | I2C and SPI (landed in #186 and #187), RMT and minimal GDMA (#282), classic ESP32 QEMU sidecar (#240) and dev board packs (#280), breadboard view and editor (#275), firmware-part placement (#249), editor integration and GDB (#259, #247), examples and sharing, part creator (C1 and C2 landed in #196), KiCad and XLSX/HTML BOM export (landed in #232 and #235) | 0.3 |
-| P4 Own Xtensa core and web | Under way | Own Xtensa core (LX6 MVP landed in #279; integration into a classic ESP32 SoC remains), web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
+| P4 Own Xtensa core and web | Under way | Own Xtensa core (LX6 MVP landed in #279 and now runs the native classic ESP32 SoC; LX7 remains), web app, Wi-Fi, MicroPython on the C3, Verilog-A sidecar | 0.4 |
 | P5 Realism | Planned | Monte Carlo, thermal model, fault injection, IBIS, switch-mode converters | 0.5 |
 | P6 1.0 | Planned | Stable API, ESP32-S3 and ESP32-C6, standalone part creator | 1.0 |
 

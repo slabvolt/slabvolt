@@ -1,6 +1,6 @@
 //! Classic ESP32 dev boards (DOIT ESP32 DevKit V1 and ESP32-DevKitC V4):
-//! part packs, pin mapping onto `rust:esp32`, breadboard placement and the
-//! missing-`qemu-system-xtensa` error.
+//! part packs, pin mapping onto `rust:esp32`, breadboard placement and native
+//! Rust Xtensa LX6 simulation (zero QEMU).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -118,35 +118,43 @@ fn devkit_blinky_example_breadboards_on_rows_a_and_i() {
     assert_eq!(hole("3V3"), HoleId::parse("I24", view.kind).expect("I24"));
 }
 
-fn run_example(until: &str) -> Result<(), String> {
+#[test]
+fn running_classic_firmware_natively_toggles_led_and_logs_uart0_without_qemu() {
     let lib = parts();
     let path = repo().join("circuits/examples/esp32-devkit-blinky.circuit.toml");
     let src = std::fs::read_to_string(&path).expect("example");
     let file = parse(&src).expect("parse example");
     let reg = registry();
     let res = FsResolver::for_file(&path);
-    let mut b = build(&src, &file, &lib, &reg, &res).map_err(|e| e.to_string())?;
-    let target = slabvolt_core::SimTime::from_secs_f64(until.parse().expect("seconds"));
-    while b.session.now() < target {
-        b.session.run_until(target).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
+    let mut b = build(&src, &file, &lib, &reg, &res).expect("build esp32 blinky");
 
-#[test]
-fn running_classic_firmware_without_qemu_names_the_component() {
-    if std::env::var_os("SLABVOLT_QEMU_XTENSA").is_some() {
-        return;
+    let mut saw_on = false;
+    let mut saw_off = false;
+    for step in 1..=20 {
+        let t = slabvolt_core::SimTime::from_us(step * 150);
+        b.session.run_until(t).expect("native esp32 step");
+        let v_gpio2 = b.session.analog().value("v(gpio2)").expect("v(gpio2)");
+        let v_led = b.session.analog().value("v(led_a)").expect("v(led_a)");
+        let i_led = (v_gpio2 - v_led) / 330.0;
+        if v_gpio2 > 2.5 && i_led > 1e-3 {
+            saw_on = true;
+        }
+        if v_gpio2 < 0.5 && i_led.abs() < 1e-4 {
+            saw_off = true;
+        }
     }
-    // Only meaningful when qemu-system-xtensa is not on PATH either.
-    let on_path = std::env::var_os("PATH")
-        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("qemu-system-xtensa").is_file()));
-    if on_path {
-        return;
-    }
-    let err = run_example("0.001").expect_err("run must fail without qemu-system-xtensa");
-    assert!(err.contains("U1"), "{err}");
-    assert!(err.contains("qemu-system-xtensa"), "{err}");
+    assert!(
+        saw_on && saw_off,
+        "expected LED to blink on and off natively (on={saw_on}, off={saw_off})"
+    );
+
+    let cpu = b
+        .session
+        .engine_as::<slabvolt_soc_esp32::Esp32NativeEngine>("U1")
+        .expect("U1 should run on Esp32NativeEngine");
+    assert_eq!(cpu.soc.uart_text(), "slabvolt esp32 blinky\n");
+    let gpio2_edges = cpu.soc.pin_edges().iter().filter(|e| e.pin == 2).count();
+    assert!(gpio2_edges >= 4, "expected >= 4 GPIO2 edges, got {gpio2_edges}");
 }
 
 #[test]

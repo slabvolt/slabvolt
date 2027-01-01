@@ -76,10 +76,8 @@ The transport uses newline-delimited JSON (NDJSON) over `stdin` and `stdout`, on
 
 ## Circuit integration (#280)
 
-The `rust:esp32` model puts the classic ESP32 into circuit files, through the 30-pin DOIT ESP32 DevKit V1 (`doit.esp32-devkit-v1`) and 38-pin Espressif ESP32-DevKitC V4 (`espressif.esp32-devkitc-v4`) board packs. The CLI, desktop app, control server and sweeps register this model. It starts the external `qemu-system-xtensa` only when a run advances a board that has firmware; without QEMU, the circuit still loads, checks, shows on the breadboard, appears on the BOM and solves at DC. If a run needs QEMU and cannot find it, the run stops with an error naming the board.
-`circuits/examples/esp32-devkit-blinky.circuit.toml` is a DevKit V1 with an LED on GPIO2; its committed firmware is a 32-byte placeholder image header, not a compiled blink program.
-
-The native Rust Xtensa LX6 core MVP (`slabvolt-cpu-xtensa`, #279) is not yet connected to this SoC or the circuit engine.
+The `rust:esp32` model puts the classic ESP32 into circuit files, through the 30-pin DOIT ESP32 DevKit V1 (`doit.esp32-devkit-v1`) and 38-pin Espressif ESP32-DevKitC V4 (`espressif.esp32-devkitc-v4`) board packs. The CLI, desktop app, control server and sweeps register this model. It now runs firmware on the native Rust `Esp32NativeEngine`, including on wasm32. The QEMU adapter described here remains available on non-wasm hosts through the `Esp32Soc` and `Esp32Engine` library APIs.
+`circuits/examples/esp32-devkit-blinky.circuit.toml` is a DevKit V1 with an LED on GPIO2; its committed 224-byte firmware toggles GPIO2 and writes to UART0 on the native core.
 
 ## Testing strategy
 

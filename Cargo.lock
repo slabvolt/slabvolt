@@ -3450,6 +3450,7 @@ dependencies = [
  "slabvolt-components",
  "slabvolt-core",
  "slabvolt-cpu-qemu-ipc",
+ "slabvolt-cpu-xtensa",
  "slabvolt-engine",
  "slabvolt-soc-esp32c3",
  "thiserror 2.0.27",

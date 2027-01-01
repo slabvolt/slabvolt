@@ -47,9 +47,8 @@ tests.
 
 `examples/esp32-devkit-blinky.circuit.toml` (#280) puts a classic ESP32 DevKit V1
 in the same folder, with a red LED on GPIO2 through 330 Ω. Open it with **Open
-circuit...** in the desktop app. Its firmware is a 32-byte placeholder classic
-ESP32 image header, not a compiled blink program. The circuit opens and checks
-without QEMU; running it needs Espressif's `qemu-system-xtensa`.
+circuit...** in the desktop app. Its 224-byte Xtensa LX6 firmware runs on the native Rust
+core, toggles GPIO2 and writes to UART0.
 
 The bus examples in `buses/` are `i2c-mpu6050`, `spi-sd-card` and `uart1-tx`.
 

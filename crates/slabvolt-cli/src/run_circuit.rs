@@ -38,6 +38,7 @@ use slabvolt_core::{SimTime, Stop};
 use slabvolt_engine::Registry;
 use slabvolt_instruments::profile::{AmpInput, Profile, lookup};
 use slabvolt_instruments::{LogicInput, Probeable, Reading, Signal, UartDecoder, UartEvent};
+use slabvolt_soc_esp32::Esp32NativeEngine;
 use slabvolt_soc_esp32c3::Esp32c3Engine;
 
 use crate::report::{Diagnostic, Format, Json, RunReport};
@@ -547,12 +548,24 @@ pub fn run(a: &Args, mut cap: Option<&mut RunReport>) -> Result<(), String> {
             .file
             .components
             .iter()
-            .filter(|c| parts.get(c.part_id()).is_some_and(|p| p.part.model == "rust:esp32c3"))
+            .filter(|c| {
+                parts
+                    .get(c.part_id())
+                    .is_some_and(|p| matches!(p.part.model.as_str(), "rust:esp32c3" | "rust:esp32"))
+            })
             .map(|c| c.reference().to_owned())
             .collect();
         for r in mcus {
-            if let Some(cpu) = b.session.engine_as::<Esp32c3Engine>(&r) {
-                let text = cpu.soc.uart_text();
+            let uart_text = b
+                .session
+                .engine_as::<Esp32c3Engine>(&r)
+                .map(|cpu| cpu.soc.uart_text())
+                .or_else(|| {
+                    b.session
+                        .engine_as::<Esp32NativeEngine>(&r)
+                        .map(|cpu| cpu.soc.uart_text())
+                });
+            if let Some(text) = uart_text {
                 if let Some(c) = cap.as_deref_mut().filter(|c| c.json) {
                     c.readings.push(Json::obj(vec![
                         ("analysis", "uart".into()),

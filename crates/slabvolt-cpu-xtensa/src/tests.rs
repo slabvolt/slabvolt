@@ -829,3 +829,67 @@ fn remaining_branches_and_indirect_calls() {
     assert!(matches!(exit, RunExit::Halted { .. }));
     assert_eq!(hart.state().read_a(6), 42);
 }
+
+#[test]
+fn clamps_signed_values_to_range() {
+    let mut prog = Vec::new();
+    // a2 = 500, a3 = -500, a4 = 100
+    prog.extend_from_slice(&asm::movi(2, 500));
+    prog.extend_from_slice(&asm::movi(3, -500));
+    prog.extend_from_slice(&asm::movi(4, 100));
+    // CLAMPS bit=8 => [-256, 255]
+    prog.extend_from_slice(&asm::clamps(5, 2, 8));
+    prog.extend_from_slice(&asm::clamps(6, 3, 8));
+    prog.extend_from_slice(&asm::clamps(7, 4, 8));
+    prog.extend_from_slice(&asm::break_n(0));
+    let (hart, _, _) = run_program(&prog, 100);
+    assert_eq!(hart.state().read_a(5) as i32, 255);
+    assert_eq!(hart.state().read_a(6) as i32, -256);
+    assert_eq!(hart.state().read_a(7) as i32, 100);
+}
+
+#[test]
+fn excw_executes_as_sync_barrier() {
+    let mut prog = Vec::new();
+    prog.extend_from_slice(&asm::movi(2, 77));
+    prog.extend_from_slice(&asm::excw());
+    prog.extend_from_slice(&asm::addi_n(2, 2, 1));
+    prog.extend_from_slice(&asm::break_n(0));
+    let (hart, _, _) = run_program(&prog, 100);
+    assert_eq!(hart.state().read_a(2), 78);
+}
+
+#[test]
+fn rfi_restores_pc_and_ps_from_high_priority_level() {
+    let mut bus = FlatBus::new(BASE, 4096);
+    let mut prog = Vec::new();
+    // Entry at BASE: RFI 2 -> jumps to EPC2 (BASE + 0x40) and restores PS from EPS2
+    prog.extend_from_slice(&asm::rfi(2));
+    bus.load_bytes(BASE, &prog).unwrap();
+
+    let mut target = Vec::new();
+    target.extend_from_slice(&asm::movi(2, 99));
+    target.extend_from_slice(&asm::break_n(0));
+    bus.load_bytes(BASE + 0x40, &target).unwrap();
+
+    let mut hart = XtensaHart::new(HartConfig {
+        reset_pc: BASE,
+        ..HartConfig::default()
+    });
+    hart.state_mut().sr.epc[1] = BASE + 0x40; // EPC2
+    hart.state_mut().sr.eps[0] = Ps::WOE_BIT | Ps::UM_BIT | 1; // EPS2 (intlevel=1)
+    hart.state_mut().ps = Ps(Ps::WOE_BIT | Ps::UM_BIT | 2);
+
+    assert!(matches!(hart.run(&mut bus, 100), RunExit::Halted { .. }));
+    assert_eq!(hart.state().read_a(2), 99);
+    assert_eq!(hart.state().ps.intlevel(), 1);
+}
+
+#[test]
+fn clear_interrupt_clears_pending_bit() {
+    let mut hart = XtensaHart::new(HartConfig::default());
+    hart.raise_interrupt(7);
+    assert_eq!(hart.state().sr.interrupt & (1 << 7), 1 << 7);
+    hart.clear_interrupt(7);
+    assert_eq!(hart.state().sr.interrupt & (1 << 7), 0);
+}
