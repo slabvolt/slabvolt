@@ -30,8 +30,8 @@ ways to simulate and control circuits:
 
 * `slabvolt-control`: JSON-RPC 2.0 control server (`slabvolt serve`), virtual serial ports and firmware hot reload (#259).
 * `slabvolt-gdb`: GDB remote debugging (#247).
-* `slabvolt-soc-esp32` and `slabvolt-cpu-qemu-ipc`: classic ESP32 through an external QEMU sidecar (#240, #280).
-* `slabvolt-cpu-xtensa`: native Xtensa LX6 core, not yet connected to a SoC (#279).
+* `slabvolt-soc-esp32`: native classic ESP32 SoC and dev board model (#240, #280), with an optional external QEMU adapter through `slabvolt-cpu-qemu-ipc`.
+* `slabvolt-cpu-xtensa`: native Xtensa LX6 core (#279), used by the native classic ESP32 SoC.
 * `slabvolt-digital` and `slabvolt-cpu-z80`: digital logic kernel and the Z80 breadboard example (#248).
 * `slabvolt-kicad`: KiCad schematic export (#235).
 * `slabvolt-part-creator`: desktop part authoring (#196).

@@ -5,8 +5,7 @@
 # only on the BOOT button and is not brought out to the headers; GPIO6-11
 # connect to the module's internal SPI flash and are not on the headers.
 # The model is `rust:esp32` in slabvolt-soc-esp32: classic ESP32 firmware
-# runs in an external qemu-system-xtensa sidecar, which is only started
-# when a run advances a board that has firmware.
+# runs on the native Rust Xtensa LX6 core when a board has firmware.
 format = 1
 
 [part]

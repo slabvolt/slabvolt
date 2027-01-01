@@ -5,6 +5,7 @@
 //! module's internal SPI flash. Default UART0 pins are `GPIO1` (TX) and `GPIO3` (RX).
 
 use slabvolt_core::SimTime;
+#[cfg(not(target_arch = "wasm32"))]
 use slabvolt_cpu_qemu_ipc::PinState;
 
 /// Total number of GPIO pads on the classic ESP32 (`GPIO0`..=`GPIO39`).
@@ -85,6 +86,7 @@ impl PinOut {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<PinState> for PinOut {
     fn from(s: PinState) -> Self {
         Self {

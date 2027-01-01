@@ -35,7 +35,7 @@ The library has 66 official part packs:
 | `mcu/esp32-c3` | `espressif.esp32-c3` | ESP32-C3 (Rust SoC model; pins including 3V3 and GND) |
 | `mcu/esp32-c3-devkitm-1` | `espressif.esp32-c3-devkitm-1` | Espressif ESP32-C3-DevKitM-1, 30-pin (native `rust:esp32c3`) |
 | `mcu/esp32-c3-supermini` | `generic.esp32-c3-supermini` | ESP32-C3 SuperMini, 16-pin (native `rust:esp32c3`) |
-| `mcu/esp32-devkit-v1` | `doit.esp32-devkit-v1` | DOIT ESP32 DevKit V1, 30-pin, ESP32-WROOM-32 (classic ESP32 via `rust:esp32`; qemu-system-xtensa sidecar only when firmware runs) |
+| `mcu/esp32-devkit-v1` | `doit.esp32-devkit-v1` | DOIT ESP32 DevKit V1, 30-pin, ESP32-WROOM-32 (classic ESP32 via `rust:esp32`; native Rust Xtensa LX6 core) |
 | `mcu/esp32-devkitc` | `espressif.esp32-devkitc-v4` | Espressif ESP32-DevKitC V4, 38-pin, ESP32-WROOM-32 (classic ESP32 via `rust:esp32`) |
 | `discretes/2n3904` | `onsemi.2n3904` | 2N3904 NPN, 40 V 200 mA (Gummel-Poon fit to onsemi 2N3904/D) |
 | `discretes/2n7002` | `onsemi.2n7002` | 2N7002 N-channel MOSFET, 60 V 115 mA (level 3 fit to onsemi NDS7002A/D, with body diode and nonlinear Cgd) |

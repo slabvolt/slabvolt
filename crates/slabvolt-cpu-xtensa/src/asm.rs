@@ -724,6 +724,21 @@ pub const fn esync() -> [u8; 3] {
 pub const fn dsync() -> [u8; 3] {
     qrst(0, 0, 2, 0, 3)
 }
+/// `CLAMPS ar, as, bit` (`bit` in `7..=22`)
+#[must_use]
+pub const fn clamps(r: u8, s: u8, bit: u8) -> [u8; 3] {
+    qrst(3, 3, r, s, bit.saturating_sub(7) & 0xF)
+}
+/// `RFI level` (`level` in `1..=7`)
+#[must_use]
+pub const fn rfi(level: u8) -> [u8; 3] {
+    qrst(0, 0, 3, level & 0xF, 1)
+}
+/// `EXCW`
+#[must_use]
+pub const fn excw() -> [u8; 3] {
+    qrst(0, 0, 2, 0, 8)
+}
 /// `MEMW`
 #[must_use]
 pub const fn memw() -> [u8; 3] {

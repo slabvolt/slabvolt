@@ -104,6 +104,13 @@ impl XtensaHart {
         }
     }
 
+    /// De-assert an external interrupt bit (`0..32`) in `INTERRUPT`.
+    pub fn clear_interrupt(&mut self, bit: u8) {
+        if bit < 32 {
+            self.state.sr.interrupt &= !(1u32 << bit);
+        }
+    }
+
     /// Execute one instruction (or take a pending interrupt / idle wait cycle).
     pub fn step<B: Bus>(&mut self, bus: &mut B) -> StepOutcome {
         if let Some(reason) = self.halted {
@@ -387,6 +394,11 @@ impl XtensaHart {
                 if (self.state.read_a(t) as i32) >= 0 {
                     self.state.write_a(r, self.state.read_a(s));
                 }
+            }
+            Instr::Clamps { r, s, bit } => {
+                let val = self.state.read_a(s) as i32;
+                let bound = 1i32 << u32::from(bit);
+                self.state.write_a(r, val.clamp(-bound, bound - 1) as u32);
             }
             Instr::Sext { r, s, bit } => {
                 let shift = 31 - u32::from(bit);
@@ -1102,6 +1114,24 @@ impl XtensaHart {
                 self.state.pc = self.state.sr.epc[0];
                 pc_written = true;
             }
+            Instr::Rfi { level } => {
+                let lvl = usize::from(level);
+                if (2..=7).contains(&lvl) {
+                    self.state.pc = self.state.sr.epc[lvl - 1];
+                    self.state.ps = Ps(self.state.sr.eps[lvl - 2]);
+                    pc_written = true;
+                } else if lvl == 1 {
+                    self.state.ps.set_excm(false);
+                    self.state.pc = self.state.sr.epc[0];
+                    pc_written = true;
+                } else {
+                    self.take_general_exception(ExceptionCause::IllegalInstruction, pc, None);
+                    return StepOutcome::Trapped {
+                        cause: ExceptionCause::IllegalInstruction,
+                        cycles: 1,
+                    };
+                }
+            }
             Instr::Rfwo => {
                 let wb = self.state.window_base & 0xF;
                 self.state.window_start &= !(1 << wb);
@@ -1121,7 +1151,14 @@ impl XtensaHart {
             Instr::Rotw { imm } => {
                 self.state.window_base = self.state.window_base.wrapping_add(i32::from(imm) as u32) & 0xF;
             }
-            Instr::Memw | Instr::Isync | Instr::Dsync | Instr::Rsync | Instr::Esync | Instr::Extw | Instr::Nop => {}
+            Instr::Memw
+            | Instr::Isync
+            | Instr::Dsync
+            | Instr::Rsync
+            | Instr::Esync
+            | Instr::Extw
+            | Instr::Excw
+            | Instr::Nop => {}
             Instr::Waiti { level } => {
                 self.state.ps.set_intlevel(u32::from(level));
                 self.advance_pc_sequential(pc, len);
@@ -1243,9 +1280,11 @@ const fn max_reg_accessed(instr: Instr) -> u8 {
         | Instr::Srli { r, t, .. }
         | Instr::Srai { r, t, .. } => max2(r, t),
 
-        Instr::Sext { r, s, .. } | Instr::Sll { r, s } | Instr::Slli { r, s, .. } | Instr::AddiN { r, s, .. } => {
-            max2(r, s)
-        }
+        Instr::Sext { r, s, .. }
+        | Instr::Clamps { r, s, .. }
+        | Instr::Sll { r, s }
+        | Instr::Slli { r, s, .. }
+        | Instr::AddiN { r, s, .. } => max2(r, s),
 
         Instr::Movi { t, .. }
         | Instr::L32r { t, .. }
@@ -1299,6 +1338,7 @@ const fn max_reg_accessed(instr: Instr) -> u8 {
         | Instr::IllN
         | Instr::BreakN { .. }
         | Instr::Rfe
+        | Instr::Rfi { .. }
         | Instr::Rfwo
         | Instr::Rfwu
         | Instr::Rotw { .. }
@@ -1308,6 +1348,7 @@ const fn max_reg_accessed(instr: Instr) -> u8 {
         | Instr::Rsync
         | Instr::Esync
         | Instr::Extw
+        | Instr::Excw
         | Instr::Nop
         | Instr::Waiti { .. }
         | Instr::Break { .. }

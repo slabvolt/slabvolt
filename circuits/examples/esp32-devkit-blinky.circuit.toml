@@ -3,7 +3,7 @@ format = 1
 [circuit]
 name = "ESP32 DevKit V1 LED blink"
 ground = "gnd"
-description = "Classic ESP32 DevKit V1 with a red LED on GPIO2 through 330 ohm, powered from 3V3 by the bench PSU. The firmware file is a placeholder classic ESP32 image header, not a compiled blink program. Running it needs Espressif's qemu-system-xtensa (SLABVOLT_QEMU_XTENSA or PATH); without QEMU the circuit still opens, checks, breadboards and gives a BOM, and a run stops with an error naming U1."
+description = "Classic ESP32 DevKit V1 with a red LED on GPIO2 through 330 ohm, powered from 3V3 by the bench PSU. Runs a clean-room Xtensa LX6 blinky firmware natively in Rust (no QEMU required) that toggles GPIO2 and logs on UART0."
 
 [[component]]
 ref = "U1"
@@ -13,7 +13,7 @@ nc = ["EN"]
 
 [component.firmware]
 app = "../../firmware/esp32-devkit-blinky/blinky.bin"
-app_sha256 = "afcb463c753653cba22fae648a18c2f232236ac910cc4f4c7d664670cb6cfdd3"
+app_sha256 = "a0fb5f006b3a6baf867de97b2f212d6f3a4d94dc66a49b051db19dae4a138e97"
 boot = "image"
 
 [component.schematic]

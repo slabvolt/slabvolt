@@ -29,6 +29,7 @@ use slabvolt_instruments::{
     Averaging, ChannelId, MeasurementService, MeterMode, Multimeter, PartPins, Probeable, PsuReadout, Reading,
     SamplePlan, Scope, ScopeTrace, Signal,
 };
+use slabvolt_soc_esp32::Esp32NativeEngine;
 use slabvolt_soc_esp32c3::{Esp32c3Engine, UartByte};
 
 use crate::adc_pwm::{self, PwmKind};
@@ -227,7 +228,7 @@ pub(crate) fn load_circuit(path: &Path) -> Result<OpenedCircuit, String> {
                     .map_or_else(|| "the built-in parts".to_owned(), |d| d.display().to_string())
             ));
         };
-        if p.part.model == "rust:esp32c3" && mcu.is_none() {
+        if matches!(p.part.model.as_str(), "rust:esp32c3" | "rust:esp32") && mcu.is_none() {
             mcu = Some(c.reference().to_owned());
         }
     }
@@ -269,7 +270,7 @@ pub(crate) fn open_document(file: CircuitFile, path: Option<PathBuf>) -> Result<
     let mut mcu = None;
     for c in &file.components {
         if let Some(p) = index.get(c.part_id())
-            && p.part.model == "rust:esp32c3"
+            && matches!(p.part.model.as_str(), "rust:esp32c3" | "rust:esp32")
             && mcu.is_none()
         {
             mcu = Some(c.reference().to_owned());
@@ -1172,15 +1173,27 @@ impl SessionSim {
         self.try_cpu().expect("chip engine")
     }
 
+    fn mcu_ref(&self) -> &str {
+        match (self.kind, opened()) {
+            (DemoKind::Open, Some(o)) => o.mcu.as_deref().unwrap_or("U1"),
+            _ => "U1",
+        }
+    }
+
     fn try_cpu(&mut self) -> Option<&mut Esp32c3Engine> {
         if !self.kind.has_mcu() {
             return None;
         }
-        let chip = match (self.kind, opened()) {
-            (DemoKind::Open, Some(o)) => o.mcu.as_deref().unwrap_or("U1"),
-            _ => "U1",
-        };
-        self.s.engine_as::<Esp32c3Engine>(chip)
+        let chip = self.mcu_ref().to_owned();
+        self.s.engine_as::<Esp32c3Engine>(&chip)
+    }
+
+    fn try_esp32(&mut self) -> Option<&mut Esp32NativeEngine> {
+        if !self.kind.has_mcu() {
+            return None;
+        }
+        let chip = self.mcu_ref().to_owned();
+        self.s.engine_as::<Esp32NativeEngine>(&chip)
     }
 
     /// Live ESP32-C3 chip-view route snapshot (G2, #74).
@@ -1729,19 +1742,36 @@ impl SessionSim {
         if !self.kind.has_mcu() {
             return &[];
         }
-        self.cpu().soc.uart_bytes()
+        let chip = self.mcu_ref().to_owned();
+        if let Some(cpu) = self.s.engine_ref::<Esp32c3Engine>(&chip) {
+            return cpu.soc.uart_bytes();
+        }
+        if let Some(cpu) = self.s.engine_ref::<Esp32NativeEngine>(&chip) {
+            return cpu.soc.uart_bytes();
+        }
+        &[]
     }
 
     pub(crate) fn uart_baud(&mut self) -> Option<f64> {
         if !self.kind.has_mcu() {
             return None;
         }
-        self.cpu().soc.bus.uart0.baud(APB_HZ)
+        if let Some(cpu) = self.try_cpu() {
+            return cpu.soc.bus.uart0.baud(APB_HZ);
+        }
+        if let Some(cpu) = self.try_esp32() {
+            return cpu.soc.bus.uart0.baud(slabvolt_soc_esp32::map::APB_CLK_HZ);
+        }
+        None
     }
 
     pub(crate) fn push_uart_rx(&mut self, bytes: &[u8]) {
         if !bytes.is_empty() && self.kind.has_mcu() {
-            self.cpu().soc.push_uart_rx(bytes);
+            if let Some(cpu) = self.try_cpu() {
+                cpu.soc.push_uart_rx(bytes);
+            } else if let Some(cpu) = self.try_esp32() {
+                cpu.soc.push_uart_rx(bytes);
+            }
         }
     }
 

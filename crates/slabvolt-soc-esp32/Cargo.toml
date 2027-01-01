@@ -1,6 +1,6 @@
 [package]
 name = "slabvolt-soc-esp32"
-description = "Classic ESP32 (Xtensa LX6) SoC adapter over the out-of-process QEMU sidecar."
+description = "Classic ESP32 (Xtensa LX6) native Rust SoC and optional out-of-process QEMU sidecar adapter."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,13 +15,16 @@ path = "src/bin/slabvolt-esp32-loopback.rs"
 
 [dependencies]
 slabvolt-core.workspace = true
-slabvolt-cpu-qemu-ipc.workspace = true
+slabvolt-cpu-xtensa.workspace = true
 thiserror.workspace = true
 slabvolt-analog.workspace = true
 slabvolt-component-api.workspace = true
 slabvolt-engine.workspace = true
 slabvolt-components.workspace = true
 slabvolt-soc-esp32c3.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+slabvolt-cpu-qemu-ipc.workspace = true
 
 [dev-dependencies]
 
