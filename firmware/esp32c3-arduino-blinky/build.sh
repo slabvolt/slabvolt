@@ -41,7 +41,10 @@ compile_sketch() {
   local bp="$TMP_ROOT/build-$sketch_name"
   local od="$TMP_ROOT/out-$sketch_name"
   local root="$PWD"
-  local flags="-ffile-prefix-map=$root=/project -fdebug-prefix-map=$root=/project -ffile-prefix-map=$bp=/build -ffile-prefix-map=$abs_sketch=/sketch -ffile-prefix-map=$HOME=/home  -fdebug-prefix-map=$bp=/build -fdebug-prefix-map=$abs_sketch=/sketch -fdebug-prefix-map=$HOME=/home"
+  # GCC uses the last matching mapping, so general directories come first.
+  # The script runs from the firmware directory; CI checks the repository out
+  # inside HOME, which must not override the firmware and sketch mappings.
+  local flags="-ffile-prefix-map=$HOME=/home -fdebug-prefix-map=$HOME=/home -ffile-prefix-map=$root=/project -fdebug-prefix-map=$root=/project -ffile-prefix-map=$bp=/build -fdebug-prefix-map=$bp=/build -ffile-prefix-map=$abs_sketch=/sketch -fdebug-prefix-map=$abs_sketch=/sketch"
 
   "$ARDUINO_CLI" compile \
     --clean \
