@@ -1,0 +1,1548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PartFile",
+  "description": "A whole `part.toml` file.",
+  "type": "object",
+  "properties": {
+    "analog": {
+      "description": "Analog behaviour, if the part takes part in the analog solve.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AnalogModel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "breadboard": {
+      "description": "Optional physical breadboard dimensions and pin offsets (`[breadboard]`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BreadboardSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "electrical": {
+      "description": "Electrical parameters (free-form keys).",
+      "type": "object",
+      "additionalProperties": true,
+      "default": {}
+    },
+    "format": {
+      "description": "Schema generation (top level, like circuit files); absent on a\npre-pack part. [`parse_part`] refuses one newer than [`pack::FORMAT`].",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "default": null,
+      "minimum": 0
+    },
+    "interface": {
+      "description": "Cited electrical interface, decoupling, stress, and polarity metadata (`[interface]`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InterfaceSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "license": {
+      "description": "Licence block (required).",
+      "$ref": "#/$defs/PartLicense"
+    },
+    "model_source": {
+      "description": "Provenance and licence record for an imported SPICE model file.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelSource"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "part": {
+      "description": "Metadata.",
+      "$ref": "#/$defs/PartMeta"
+    },
+    "pin": {
+      "description": "Pins.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Pin"
+      }
+    },
+    "symbol": {
+      "description": "Schematic symbol.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Symbol"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "test": {
+      "description": "Pack-local test benches.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PackTest"
+      }
+    },
+    "variant": {
+      "description": "Purchasable variants.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Variant"
+      }
+    }
+  },
+  "required": [
+    "part",
+    "license"
+  ],
+  "$defs": {
+    "AnalogModel": {
+      "description": "How the part is simulated by the analog solver.",
+      "type": "object",
+      "properties": {
+        "curves": {
+          "description": "Tabulated curves the model reads, by name (`[analog.curves.<name>]`),\nsuch as a photodiode's `spectral` (relative sensitivity against\nwavelength in nm) and `angular` (against incidence angle in degrees).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Curve"
+          }
+        },
+        "file": {
+          "description": "SPICE library file, relative to the directory of `part.toml`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "One of [`ANALOG_KINDS`].",
+          "type": "string"
+        },
+        "note": {
+          "description": "Notes on the model's origin and limits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "params": {
+          "description": "Model parameters. Primitive kinds use `resistance`, `capacitance`\n(with `esr`, `esl`), `inductance` (with `rser`), SPICE diode/BJT model\nnames (`is`, `n`, `rs`, `bf`, ...), MOSFET `.model` names for `nmos`\nand `pmos` (`level` 1 or 3, `vto`, `kp`, `lambda`, `rd`, `rs`, ...;\npins drain, gate, source, with the bulk on the source, and `w`/`l`\nin metres, default 100 µm each as in SPICE), `photodiode` diode\nnames plus `sensitivity` (A per W/m², photocurrent from the\nplacement parameter `irradiance` in W/m²), LED extras (`vf`, `if`,\n`wavelength`, `eqe`), `tc1`/`tc2`, `voltage` and `current` for a\n`load`, `ron` and `roff` for a `switch` (state from the placement\nparameter `closed`), or `resistance` (end to end) for a\n`potentiometer` (pins: end, wiper, end; wiper from the placement\nparameter `position`). For `subckt` they are passed as subcircuit\nparameters.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ModelParam"
+          }
+        },
+        "pins": {
+          "description": "Part pins (numbers or names) in device terminal order, e.g.\nanode then cathode, or the subcircuit's port order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "subckt": {
+          "description": "Subcircuit name in `file`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "pins"
+      ]
+    },
+    "Anchor": {
+      "description": "Where a pin meets the symbol, relative to the body origin.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Position `[x, y]`.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "dir": {
+          "description": "Direction the wire leaves in: `N`, `E`, `S` or `W`.",
+          "type": "string"
+        },
+        "pin": {
+          "description": "Pin name or number.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pin",
+        "at",
+        "dir"
+      ]
+    },
+    "BreadboardPackage": {
+      "description": "Physical mounting style on a 2.54 mm solderless breadboard.",
+      "oneOf": [
+        {
+          "description": "Dual in-line IC package straddling the central gutter.",
+          "type": "string",
+          "const": "dip"
+        },
+        {
+          "description": "Development module or breakout board with pin headers.",
+          "type": "string",
+          "const": "module"
+        },
+        {
+          "description": "Axial two-lead passive (resistor, diode).",
+          "type": "string",
+          "const": "axial"
+        },
+        {
+          "description": "Radial passive or LED with bendable leads.",
+          "type": "string",
+          "const": "radial"
+        },
+        {
+          "description": "Tactile pushbutton switch (typically 4-pin gutter-straddling).",
+          "type": "string",
+          "const": "tactile"
+        },
+        {
+          "description": "Trimmer or panel potentiometer with inline pins.",
+          "type": "string",
+          "const": "potentiometer"
+        },
+        {
+          "description": "Single-row pin header.",
+          "type": "string",
+          "const": "header"
+        },
+        {
+          "description": "Off-board bench instrument connected via test leads / jumpers.",
+          "type": "string",
+          "const": "bench"
+        }
+      ]
+    },
+    "BreadboardPin": {
+      "description": "One pin's default position on the 2.54 mm breadboard grid.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Offset `[dx, dy]` in 2.54 mm hole steps from the component anchor hole.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "pin": {
+          "description": "Pin name or number matching `[[pin]]` in `part.toml`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pin",
+        "at"
+      ]
+    },
+    "BreadboardSpec": {
+      "description": "Physical breadboard dimensions and pin spacing (`[breadboard]` in `part.toml`).",
+      "type": "object",
+      "properties": {
+        "body_mm": {
+          "description": "Body outline `[width_mm, height_mm]` in millimetres.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "flex_span": {
+          "description": "Optional allowed `[min_holes, max_holes]` lead span for bendable leads.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "off_board": {
+          "description": "True for off-board bench gear (such as a bench PSU) wired by leads.",
+          "type": "boolean",
+          "default": false
+        },
+        "pin": {
+          "description": "Pin offsets in 2.54 mm grid steps relative to the anchor hole.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BreadboardPin"
+          }
+        },
+        "spans_gutter": {
+          "description": "True when the package naturally straddles the 7.62 mm central gutter.",
+          "type": "boolean",
+          "default": false
+        },
+        "style": {
+          "description": "Physical package style used for rendering and fit checks.",
+          "$ref": "#/$defs/BreadboardPackage"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "body_mm"
+      ]
+    },
+    "CitedValue": {
+      "description": "A single electrical rating or interface threshold with an optional citation.",
+      "type": "object",
+      "properties": {
+        "condition": {
+          "description": "Operating condition under which the figure holds (e.g. `\"VDD = 3.3 V\"`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "pending": {
+          "description": "True when the figure has not yet been verified against the datasheet.\nPending ratings are skipped by hard-fail checks.",
+          "type": "boolean",
+          "default": false
+        },
+        "source": {
+          "description": "Datasheet or standard source.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RatingSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "description": "SI unit label (e.g. `\"V\"`, `\"A\"`, `\"W\"`, `\"F\"`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "value": {
+          "description": "Numeric value in SI base units (`V`, `A`, `W`, `F`, or dimensionless ratio).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "Coord": {
+      "description": "One coordinate of a point: a number, or `[a, b]` added in turn.",
+      "anyOf": [
+        {
+          "description": "A single offset.",
+          "type": "number",
+          "format": "float"
+        },
+        {
+          "description": "Two offsets, added in order.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      ]
+    },
+    "Curve": {
+      "description": "A curve read off a datasheet figure: `y` against `x`, interpolated\nlinearly and held at its end values outside `x`'s range.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "Where the points come from (figure, reading method).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "x": {
+          "description": "Abscissae, strictly rising.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "x_unit": {
+          "description": "Unit of `x` (for example `nm` or `deg`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y": {
+          "description": "Values at `x`.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "DecouplingSpec": {
+      "description": "Decoupling / bypass capacitor requirement for a power pin (`[interface.decoupling]`).",
+      "type": "object",
+      "properties": {
+        "min_capacitance": {
+          "description": "Minimum recommended bypass capacitance (F).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "description": "Optional placement or capacitor-type guidance.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "pin": {
+          "description": "Power pin name or number that requires local decoupling (e.g. `\"VCC\"`, `\"VOUT\"`).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pin"
+      ]
+    },
+    "Expect": {
+      "description": "An expected reading with a cited band.",
+      "type": "object",
+      "properties": {
+        "max": {
+          "description": "Maximum.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "min": {
+          "description": "Minimum.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "signal": {
+          "description": "The signal, for example `i(D1.A)` or `v(out)`.",
+          "type": "string"
+        },
+        "tol": {
+          "description": "Relative tolerance about `typ`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "typ": {
+          "description": "Typical.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "unit": {
+          "description": "SI unit.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "signal"
+      ]
+    },
+    "I2cInterface": {
+      "description": "I2C bus interface metadata (`[interface.i2c]`).",
+      "type": "object",
+      "properties": {
+        "internal_pullup_ohms": {
+          "description": "On-board pull-up resistance (ohm) when the part is a breakout module with built-in pull-ups.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "pin_capacitance_pf": {
+          "description": "Input capacitance per I2C pin (pF), e.g. 10 pF max per UM10204 Table 10.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "InterfaceSpec": {
+      "description": "Cited electrical interface, decoupling, stress, and polarity metadata (`[interface]`).",
+      "type": "object",
+      "properties": {
+        "decoupling": {
+          "description": "Bypass / stability capacitor requirement.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecouplingSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "i2c": {
+          "description": "I2C bus properties (internal pull-ups, pin capacitance).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/I2cInterface"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limits": {
+          "description": "Current, power, and reverse-voltage stress limits.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "logic": {
+          "description": "Digital logic-level thresholds and input voltage limits.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LogicInterface"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "polarity": {
+          "description": "Polarity metadata for polarized parts.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PolaritySpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "LimitsSpec": {
+      "description": "Cited current, power, and reverse-voltage stress limits (`[interface.limits]`).",
+      "type": "object",
+      "properties": {
+        "i_out_max": {
+          "description": "Maximum output current (A), e.g. for regulators, drivers, or MCU GPIOs.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "if_max": {
+          "description": "Maximum continuous forward current (A), e.g. for LEDs and diodes.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "p_max": {
+          "description": "Maximum continuous power dissipation (W).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "v_rev_max": {
+          "description": "Maximum reverse voltage (V), e.g. LED `VR` or polarized capacitor rating.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "LogicInterface": {
+      "description": "Digital logic-level thresholds and input voltage limits (`[interface.logic]`).",
+      "type": "object",
+      "properties": {
+        "supply_v": {
+          "description": "Reference supply voltage (V) for fixed-voltage thresholds, if applicable.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "v_in_abs_max": {
+          "description": "Absolute maximum voltage allowed on a digital input/IO pin (V).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "v_in_max_vdd_offset": {
+          "description": "Maximum digital input voltage expressed as `VDD + offset` (V), e.g. `0.3` for `VDD + 0.3 V`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vih_min": {
+          "description": "Minimum input high voltage (V).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vih_min_vdd_ratio": {
+          "description": "Minimum input high voltage as a fraction of supply VDD/VCC (e.g. `0.75`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vil_max": {
+          "description": "Maximum input low voltage (V).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vil_max_vdd_ratio": {
+          "description": "Maximum input low voltage as a fraction of supply VDD/VCC (e.g. `0.25`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "voh_min": {
+          "description": "Minimum output high voltage (V).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "voh_min_vdd_ratio": {
+          "description": "Minimum output high voltage as a fraction of supply VDD/VCC (e.g. `0.8`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vol_max": {
+          "description": "Maximum output low voltage (V).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vol_max_vdd_ratio": {
+          "description": "Maximum output low voltage as a fraction of supply VDD/VCC (e.g. `0.1`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitedValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ModelParam": {
+      "description": "A model parameter: a bare number or a [`ParamSpec`] table.",
+      "anyOf": [
+        {
+          "description": "A plain value.",
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "description": "Value with spread and unit.",
+          "$ref": "#/$defs/ParamSpec"
+        }
+      ]
+    },
+    "ModelSource": {
+      "description": "Provenance and licence record for an imported third-party SPICE model.",
+      "type": "object",
+      "properties": {
+        "copyright": {
+          "description": "Original copyright notice, if any.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "fetch_hint": {
+          "description": "Instructions for user-side fetch when `redistributable` is `false`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "license": {
+          "description": "SPDX licence identifier or licence statement.",
+          "type": "string"
+        },
+        "redistributable": {
+          "description": "Whether the licence permits redistributing the model file inside the pack.",
+          "type": "boolean"
+        },
+        "retrieved": {
+          "description": "Retrieval date (ISO-8601).",
+          "type": "string"
+        },
+        "section": {
+          "description": "Optional `.lib` section name imported from the file.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "sha256": {
+          "description": "Lower-case hex SHA-256 of the exact imported model bytes.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Source URL where the unencrypted model was retrieved.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "retrieved",
+        "sha256",
+        "license",
+        "redistributable"
+      ]
+    },
+    "Offer": {
+      "description": "A supplier offer for a variant.",
+      "type": "object",
+      "properties": {
+        "price_zar_cents": {
+          "description": "Snapshot unit price in ZAR cents (dated; not live).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
+        "sku": {
+          "description": "Supplier SKU.",
+          "type": "string"
+        },
+        "supplier": {
+          "description": "Supplier key, for example `lcsc`.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Product page URL, if known.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "supplier",
+        "sku"
+      ]
+    },
+    "PackTest": {
+      "description": "A pack-local test bench.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "For `tran`: the simulation time (s) at which `expect.signal` is read.\nA `dc` bench reads the operating point and ignores it.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "circuit": {
+          "description": "The bench, a `*.circuit.toml` relative to the pack.",
+          "type": "string"
+        },
+        "expect": {
+          "description": "The expected reading.",
+          "$ref": "#/$defs/Expect"
+        },
+        "kind": {
+          "description": "`dc` (operating point) or `tran` (transient).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name, unique in the pack.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Conditions and source.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "params": {
+          "description": "Placement parameters for the part under test.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "format": "double"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "circuit",
+        "expect"
+      ]
+    },
+    "Paint": {
+      "description": "A stroke or fill.",
+      "type": "object",
+      "properties": {
+        "alpha": {
+          "description": "Opacity `a + b * brightness` (`[a, b]`), for light that follows a\nsimulated value; full opacity when absent.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "role": {
+          "description": "One of [`PAINT_ROLES`].",
+          "type": "string"
+        },
+        "width": {
+          "description": "Stroke width in points (the role's own width when absent).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "role"
+      ]
+    },
+    "ParamSpec": {
+      "description": "A model parameter with optional spread.",
+      "type": "object",
+      "properties": {
+        "max": {
+          "description": "Maximum value.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "description": "Minimum value.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "note": {
+          "description": "Free-text note (source of the value, conditions).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tol": {
+          "description": "Relative tolerance, e.g. 0.01 for 1 % (used when min/max are absent).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "typ": {
+          "description": "Typical value.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "unit": {
+          "description": "SI unit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PartLicense": {
+      "description": "Licence of the part data and artwork.",
+      "type": "object",
+      "properties": {
+        "artwork": {
+          "description": "Licence of symbols and breadboard art.",
+          "type": "string"
+        },
+        "data": {
+          "description": "Licence of the data, normally `CC-BY-SA-4.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "data",
+        "artwork"
+      ]
+    },
+    "PartMeta": {
+      "description": "Core metadata of a part.",
+      "type": "object",
+      "properties": {
+        "api": {
+          "description": "Component API generation the pack was written for ([`pack::API`]).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "bom": {
+          "description": "`false` for bench equipment that is never bought (default true).",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "capabilities": {
+          "description": "Engine features the pack needs ([`pack::CAPABILITIES`]).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "category": {
+          "description": "Category path.",
+          "type": "string"
+        },
+        "datasheet": {
+          "description": "Datasheet URL.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Unique id, for example `bosch.bme280`.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Behaviour model reference (`rust:`, `wasm:` or `spice:`).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "verification": {
+          "description": "`datasheet`, `bench-measured` or `community`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "model",
+        "verification"
+      ]
+    },
+    "Pin": {
+      "description": "A pin of the part.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "`power`, `ground`, `input`, `output`, `io` or `passive`\n([`PIN_KINDS`]).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Pin name, for example `VDD`.",
+          "type": "string"
+        },
+        "number": {
+          "description": "Pin number on the package, for example `1`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "name"
+      ]
+    },
+    "PolaritySpec": {
+      "description": "Polarity metadata for polarized 2-pin parts (`[interface.polarity]`).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "Part polarity class: `\"polarized_capacitor\"`, `\"led\"`, or `\"diode\"` ([`POLARITY_KINDS`]).",
+          "type": "string"
+        },
+        "negative": {
+          "description": "Pin number or name of the negative / cathode terminal.",
+          "type": "string"
+        },
+        "positive": {
+          "description": "Pin number or name of the positive / anode terminal.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "positive",
+        "negative",
+        "kind"
+      ]
+    },
+    "RatingSource": {
+      "description": "A traceable datasheet or standard citation for a rating or interface figure.",
+      "type": "object",
+      "properties": {
+        "clause": {
+          "description": "Section, table, or clause locator (e.g. `\"Table 5-4\"`, `\"Section 5.3\"`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "date": {
+          "description": "Publication or revision date (e.g. `\"2024-06\"`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "document": {
+          "description": "Document title, datasheet code, or standard (e.g. `\"ESP32-C3 Datasheet\"`, `\"UM10204\"`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "page": {
+          "description": "Page number in the document.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "rev": {
+          "description": "Document revision (e.g. `\"v2.5\"`, `\"SLFS022K\"`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "url": {
+          "description": "Source URL (optional when `document` or `[part].datasheet` is present).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "Symbol": {
+      "description": "The schematic symbol of a pack.\n\nShapes are in symbol units in a frame set by the placement: `u` runs\nalong the symbol's axis (from the start end to the far end) and `v` is\nat right angles to it (`v = (dir.y, -dir.x)`, \"up\" for an axis to the\nright). A point is `[u, v]` about the centre of the body, or\n`[u, v, end]` about the start end (`-1`) or the far end (`1`) of the\naxis, so leads reach the pins of a stretched body. The frame is the\nlonger side of the body (`body`), always top to bottom (`body-y`) or\nfrom the first to the second pin of `axis` (`pins`). The `box` frame\nruns left to right across the body with its start end at the top-left\ncorner and its far end at the bottom-right one (so `v` is up the\nscreen), for artwork laid out on the body like a panel.\n\nA point may also be `[u, v, eu, ev]`, measuring `u` from end `eu` and\n`v` from end `ev` (on axis-aligned frames, `x` from one and `y` from the\nother), and either coordinate may be a pair `[a, b]`, added in turn\n(`a` then `b`), so artwork that offsets one point from another lands\non exactly the same float the hand-written arithmetic did.",
+      "type": "object",
+      "properties": {
+        "anchor": {
+          "description": "Default pin anchors (a `box` takes its pins from the placement).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Anchor"
+          }
+        },
+        "axis": {
+          "description": "The two pins the `pins` frame runs between.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "body": {
+          "description": "Default body `[x0, y0, x1, y1]`; a circuit file may override it.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "class": {
+          "description": "One of [`SYMBOL_CLASSES`].",
+          "type": "string"
+        },
+        "frame": {
+          "description": "One of [`FRAMES`]; needed when there are shapes.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "shape": {
+          "description": "Artwork, painted in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SymbolShape"
+          }
+        },
+        "standard": {
+          "description": "Drawing standard, `iec` (the default) or later `ansi`.",
+          "type": "string",
+          "default": "iec"
+        },
+        "title": {
+          "description": "Text a `box` symbol prints under its reference (for example `NE555`).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "view": {
+          "description": "Alternative drawings by name (one of [`VIEWS`]).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/SymbolView"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "class",
+        "body"
+      ]
+    },
+    "SymbolShape": {
+      "description": "One drawing primitive of a [`Symbol`].",
+      "type": "object",
+      "properties": {
+        "align": {
+          "description": "A `text` shape's anchor, one of [`ALIGNS`].",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "amplitude": {
+          "description": "Zigzag amplitude.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "default": null
+        },
+        "centre": {
+          "description": "Circle centre (or a `text` anchor), a point like those in `points`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Coord"
+          }
+        },
+        "fill": {
+          "description": "Fill.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Paint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "join": {
+          "description": "A `line` the caller splices into the wire through the symbol's pins\n(painted with the wire's stroke, in one polyline) rather than paints.",
+          "type": "boolean",
+          "default": false
+        },
+        "kind": {
+          "description": "One of [`SHAPE_KINDS`]: `line` (open polyline), `segment` (two\npoints), `polygon` (closed, convex), `circle` (`centre`, `radius`)\nor `zigzag` (from the start end to the far end of the axis).",
+          "type": "string"
+        },
+        "lead": {
+          "description": "A lead to a pin: drawn only where the placement has pin ends.",
+          "type": "boolean",
+          "default": false
+        },
+        "lit": {
+          "description": "Outline while the part is lit (an LED conducting), instead of `stroke`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Paint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "description": "A `slot`'s name: where the class painter draws live content (the\nsupply's readout) in the shape order.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "outside": {
+          "description": "A `rect` stroked outside its edges (inside when false).",
+          "type": "boolean",
+          "default": false
+        },
+        "points": {
+          "description": "Points, see [`Symbol`].",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Coord"
+            }
+          }
+        },
+        "radius": {
+          "description": "Circle radius, or a `rect`'s corner radius.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "default": null
+        },
+        "segments": {
+          "description": "Zigzag peaks.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "size": {
+          "description": "A `text` shape's monospace font size (points).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float",
+          "default": null
+        },
+        "stroke": {
+          "description": "Outline.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Paint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "A `text` shape's text.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "when": {
+          "description": "One of [`CONDITIONS`]; always drawn when absent.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ]
+    },
+    "SymbolView": {
+      "description": "An alternative drawing of a [`Symbol`], in its own frame.",
+      "type": "object",
+      "properties": {
+        "axis": {
+          "description": "The two pins the `pins` frame runs between.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "frame": {
+          "description": "One of [`FRAMES`].",
+          "type": "string"
+        },
+        "shape": {
+          "description": "Artwork, painted in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SymbolShape"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "frame"
+      ]
+    },
+    "Variant": {
+      "description": "A purchasable variant of a part.",
+      "type": "object",
+      "properties": {
+        "footprint": {
+          "description": "Footprint reference (name only).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Human label.",
+          "type": "string"
+        },
+        "manufacturer": {
+          "description": "Manufacturer.",
+          "type": "string"
+        },
+        "mpn": {
+          "description": "Manufacturer part number.",
+          "type": "string"
+        },
+        "offers": {
+          "description": "Supplier offers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Offer"
+          }
+        },
+        "params": {
+          "description": "The values this variant is, for parts whose value is chosen per\nplacement ([`PartFile::value_params`]), for example\n`params = { resistance = 330.0 }`. A BOM picks the variant whose\nparams equal the placement's (or the `[analog]` default).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "format": "double"
+          },
+          "default": {}
+        }
+      },
+      "required": [
+        "label",
+        "mpn",
+        "manufacturer"
+      ]
+    }
+  }
+}

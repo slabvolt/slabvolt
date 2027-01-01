@@ -23,6 +23,7 @@ pub use interface::{
     CitedValue, DecouplingSpec, I2cInterface, InterfaceSpec, LimitsSpec, LogicInterface, POLARITY_KINDS, PolaritySpec,
     RatingSource,
 };
+pub mod schema;
 pub mod spice_import;
 pub use pack::{
     API, Anchor, CAPABILITIES, End, Expect, FORMAT, PackTest, Paint, SUPPORTED_CAPABILITIES, SYMBOL_CLASSES, Symbol,
@@ -30,7 +31,7 @@ pub use pack::{
 };
 
 /// A min/typ/max electrical parameter with a unit.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct Param {
     /// Minimum value.
     pub min: Option<f64>,
@@ -45,7 +46,7 @@ pub struct Param {
 }
 
 /// A supplier offer for a variant.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct Offer {
     /// Supplier key, for example `lcsc`.
     pub supplier: String,
@@ -60,7 +61,7 @@ pub struct Offer {
 }
 
 /// A purchasable variant of a part.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct Variant {
     /// Human label.
     pub label: String,
@@ -82,7 +83,7 @@ pub struct Variant {
 }
 
 /// Core metadata of a part.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct PartMeta {
     /// Unique id, for example `bosch.bme280`.
     pub id: String,
@@ -108,7 +109,7 @@ pub struct PartMeta {
 }
 
 /// Provenance and licence record for an imported third-party SPICE model.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ModelSource {
     /// Source URL where the unencrypted model was retrieved.
@@ -133,7 +134,7 @@ pub struct ModelSource {
 }
 
 /// Licence of the part data and artwork.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct PartLicense {
     /// Licence of the data, normally `CC-BY-SA-4.0`.
     pub data: String,
@@ -142,7 +143,7 @@ pub struct PartLicense {
 }
 
 /// A pin of the part.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct Pin {
     /// Pin number on the package, for example `1`.
     pub number: String,
@@ -172,7 +173,7 @@ pub enum Corner {
 }
 
 /// A model parameter with optional spread.
-#[derive(Debug, Clone, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Default, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ParamSpec {
     /// Minimum value.
@@ -243,7 +244,7 @@ impl ParamSpec {
 }
 
 /// A model parameter: a bare number or a [`ParamSpec`] table.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum ModelParam {
     /// A plain value.
@@ -288,7 +289,7 @@ pub const ANALOG_KINDS: &[&str] = &[
 ];
 
 /// How the part is simulated by the analog solver.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnalogModel {
     /// One of [`ANALOG_KINDS`].
@@ -327,7 +328,7 @@ pub struct AnalogModel {
 
 /// A curve read off a datasheet figure: `y` against `x`, interpolated
 /// linearly and held at its end values outside `x`'s range.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Curve {
     /// Unit of `x` (for example `nm` or `deg`).
@@ -387,7 +388,7 @@ impl Curve {
 }
 
 /// A whole `part.toml` file.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct PartFile {
     /// Schema generation (top level, like circuit files); absent on a
     /// pre-pack part. [`parse_part`] refuses one newer than [`pack::FORMAT`].
@@ -400,6 +401,7 @@ pub struct PartFile {
     pub pins: Vec<Pin>,
     /// Electrical parameters (free-form keys).
     #[serde(default)]
+    #[schemars(with = "BTreeMap<String, serde_json::Value>")]
     pub electrical: BTreeMap<String, toml::Value>,
     /// Cited electrical interface, decoupling, stress, and polarity metadata (`[interface]`).
     #[serde(default)]

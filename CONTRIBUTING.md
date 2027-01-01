@@ -54,6 +54,8 @@ The [pull request template](.github/pull_request_template.md) has the full check
 6. Make it a format-1 pack ([`docs/design/component-packs.md`](docs/design/component-packs.md)): top-level `format = 1`, `[part] api = 1`, the `capabilities` it uses, and a `[symbol]` (copy one from a similar part).
 7. Run `cargo run -p slabvolt-cli -- validate-parts parts/` and confirm your part prints `ok`.
 
+Editors can offer completion and inline checks for `part.toml` from the JSON Schema at [`docs/schema/part.schema.json`](docs/schema/part.schema.json), which is generated from the loader types. After changing those types, refresh it with `cargo run -p slabvolt-cli -- part schema > docs/schema/part.schema.json`; `cargo run -p slabvolt-cli -- part schema --check` fails while the file is stale.
+
 ## Labels
 
 Labels come in four groups; the maintainer sets them during triage.

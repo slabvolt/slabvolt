@@ -26,7 +26,8 @@ const USAGE: &str = "Usage:
   slabvolt part check <pack|parts-dir> [--official|--personal] [--model] [--report FILE.md|FILE.toml]
   slabvolt part fmt [--check] <pack|part.toml>...
   slabvolt part import-spice <file> --out <dir> --id ID --license L --url URL --retrieved DATE [--name NAME] [--category CAT] [--subckt NAME|--model NAME] [--section NAME] [--personal]
-  slabvolt part export-spice <pack> [--out FILE.cir] [--op|--tran]";
+  slabvolt part export-spice <pack> [--out FILE.cir] [--op|--tran]
+  slabvolt part schema [--check [FILE]]";
 
 /// Runs `slabvolt part ...`.
 pub fn run(args: &[String]) -> ExitCode {
@@ -36,6 +37,7 @@ pub fn run(args: &[String]) -> ExitCode {
         Some("fmt") => cmd_fmt(&args[1..]),
         Some("import-spice") => cmd_import(&args[1..]),
         Some("export-spice") => cmd_export(&args[1..]),
+        Some("schema") => cmd_schema(&args[1..]),
         Some("--help" | "-h") | None => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -595,4 +597,38 @@ fn cmd_check(args: &[String]) -> Result<ExitCode, String> {
         eprintln!("wrote report {report}");
     }
     Ok(if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}
+
+/// `slabvolt part schema [--check [FILE]]`: print the JSON Schema for
+/// `part.toml`, or with `--check` compare a schema file (default
+/// `docs/schema/part.schema.json`) with the one generated from the loader.
+fn cmd_schema(args: &[String]) -> Result<ExitCode, String> {
+    use slabvolt_parts::schema::{SCHEMA_PATH, part_toml_schema};
+    use std::io::Write;
+    let generated = part_toml_schema();
+    match args {
+        [] => {
+            std::io::stdout()
+                .write_all(generated.as_bytes())
+                .map_err(|e| format!("writing the schema: {e}"))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        [flag] if flag == "--check" => check_schema(Path::new(SCHEMA_PATH), &generated),
+        [flag, file] if flag == "--check" => check_schema(Path::new(file), &generated),
+        _ => Err(format!("part schema takes --check and an optional file\n{USAGE}")),
+    }
+}
+
+fn check_schema(file: &Path, generated: &str) -> Result<ExitCode, String> {
+    let on_disk = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if on_disk == generated {
+        eprintln!("{} matches the loader types", file.display());
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Err(format!(
+            "{} is out of date; regenerate it with `slabvolt part schema > {}`",
+            file.display(),
+            file.display()
+        ))
+    }
 }

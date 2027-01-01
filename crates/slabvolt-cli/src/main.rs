@@ -4,6 +4,7 @@
 //! slabvolt run <netlist.cir> [--out results.csv] [--vcd waves.vcd] [--fst [waves.fst]] [--format text|json] [--junit FILE.xml]
 //! slabvolt run <file.circuit.toml> [--format text|json] [--junit FILE.xml] [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
 //! slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
+//! slabvolt part schema [--check [FILE]]
 //! slabvolt bom <file.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html|json] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
 //! slabvolt fab <file.circuit.toml|demo> [--parts DIR]... [--out DIR] [--footprints DIR]
 //! slabvolt circuit check [--json | --format text|json] [--junit FILE.xml] [--parts DIR]... <file|dir>...
@@ -75,6 +76,7 @@ const USAGE: &str = "Usage:
   slabvolt run <netlist.cir> [--format text|json] [--junit FILE.xml] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw]
   slabvolt run <FILE.circuit.toml> [--format text|json] [--junit FILE.xml] [--until 10ms] [--step 10us] [--out FILE.csv] [--vcd FILE.vcd] [--fst [FILE.fst]] [--raw FILE.raw] [--log FILE.csv|FILE.vcd|FILE.fst|FILE.raw] [--uart] [--ohms] [--parts DIR]...
   slabvolt validate-parts <parts-dir> [--run] [--official|--personal]
+  slabvolt part schema [--check [FILE]]
   slabvolt bom <FILE.circuit.toml|demo> [--parts DIR]... [--out FILE] [--format csv|xlsx|html|json] [--xlsx FILE.xlsx] [--html FILE.html] [--checklist FILE.md]
   slabvolt bom check <FILE.circuit.toml|demo> [--qty N] [--offline] [--max-age 24h] [--cache FILE] [--bom-toml FILE] [--fx-file FILE] [--currency ZAR] [--out FILE.csv] [--fail-on-warn]
   slabvolt bom set <REF> --price R12.50 --supplier ID [--sku SKU] [--url URL] [--note TEXT] [--bom-toml FILE]

@@ -11,7 +11,7 @@
 use serde::Deserialize;
 
 /// Physical mounting style on a 2.54 mm solderless breadboard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum BreadboardPackage {
     /// Dual in-line IC package straddling the central gutter.
@@ -34,7 +34,7 @@ pub enum BreadboardPackage {
 }
 
 /// One pin's default position on the 2.54 mm breadboard grid.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BreadboardPin {
     /// Pin name or number matching `[[pin]]` in `part.toml`.
@@ -44,7 +44,7 @@ pub struct BreadboardPin {
 }
 
 /// Physical breadboard dimensions and pin spacing (`[breadboard]` in `part.toml`).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BreadboardSpec {
     /// Physical package style used for rendering and fit checks.
